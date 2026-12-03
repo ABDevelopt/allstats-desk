@@ -1,0 +1,67 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { MotionConfig } from "motion/react";
+import { Toaster } from "sonner";
+import { AlertTriangle, CheckCircle2, Info, Loader2 } from "lucide-react";
+
+interface AppProvidersProps {
+  children: ReactNode;
+}
+
+/**
+ * Root client providers configuring reduced-motion-safe Framer Motion defaults
+ * and neutral monochrome Sonner toast notifications.
+ */
+export function AppProviders({ children }: AppProvidersProps) {
+  return (
+    <MotionConfig reducedMotion="user">
+      {children}
+      <Toaster
+        position="bottom-right"
+        gap={10}
+        visibleToasts={3}
+        icons={{
+          success: (
+            <CheckCircle2
+              className="h-4 w-4 text-[#27630a] dark:text-lime-300"
+              aria-hidden="true"
+            />
+          ),
+          error: (
+            <AlertTriangle
+              className="h-4 w-4 text-[#9e4700] dark:text-orange-300"
+              aria-hidden="true"
+            />
+          ),
+          info: (
+            <Info
+              className="h-4 w-4 text-[#003c80] dark:text-sky-300"
+              aria-hidden="true"
+            />
+          ),
+          loading: (
+            <Loader2
+              className="h-4 w-4 animate-spin text-[#003c80] dark:text-sky-300"
+              aria-hidden="true"
+            />
+          ),
+        }}
+        toastOptions={{
+          duration: 2800,
+          style: {
+            background: "var(--bg-surface)",
+            color: "var(--text-primary)",
+            border: "none",
+            borderRadius: "12px",
+            boxShadow:
+              "var(--surface-shadow), 0 10px 26px rgba(15, 23, 42, 0.12)",
+            fontSize: "12.5px",
+            fontWeight: 500,
+            padding: "12px 14px",
+          },
+        }}
+      />
+    </MotionConfig>
+  );
+}
