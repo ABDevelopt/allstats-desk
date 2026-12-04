@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import { BarChart2, HelpCircle, MessageSquare } from "lucide-react";
 import { parseSlashCommand } from "@/lib/agent/slash-skills";
 import type { AgentResponsePayload, ChatMessage } from "@/lib/bps/types";
-import { EMIL_SPRING } from "@/lib/motion";
+import { EMIL_EASE, EMIL_SPRING } from "@/lib/motion";
 import {
   AllstatsMark,
   AllstatsSendIcon,
@@ -153,6 +153,8 @@ export default function HomePage() {
   const [activeResultTab, setActiveResultTab] = useState<ResultTab>("tables");
   const [chatPaneWidth, setChatPaneWidth] = useState<number>(42);
   const [isResizingPane, setIsResizingPane] = useState(false);
+  const [animateStage, setAnimateStage] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
   const workspaceRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -301,6 +303,7 @@ export default function HomePage() {
         createdAt,
       }));
 
+    setAnimateStage(true);
     setMessages((prev) => [...prev, userMsg].slice(-MAX_PERSISTED_MESSAGES));
     setTypingMessageId(null);
     setIsLoading(true);
@@ -388,10 +391,6 @@ export default function HomePage() {
     e?.preventDefault();
     const trimmed = heroInput.trim();
     if (!trimmed || isLoading) return;
-    setHeroInput("");
-    if (heroInputRef.current) {
-      heroInputRef.current.style.height = "auto";
-    }
     void handleSendMessage(trimmed);
   };
 
@@ -415,6 +414,8 @@ export default function HomePage() {
     if (messages.length > 0) {
       toast.info("Sesi pencarian baru dimulai");
     }
+    setAnimateStage(true);
+    setHeroInput("");
     setMessages([]);
     setActiveMessageId(null);
     setTypingMessageId(null);
@@ -427,18 +428,32 @@ export default function HomePage() {
   };
 
   const isLanding = messages.length === 0 && !isLoading;
+  const shouldAnimate = animateStage && !prefersReducedMotion;
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
-      {/* Floating Transparent Liquid Glass Header on Landing; Official Solid BPS Navy in Workspace */}
+      {/* Cross-dissolving Header: Transparent Liquid Glass on Landing -> Official Solid BPS Navy in Workspace */}
       <header
-        className={`z-20 pt-[env(safe-area-inset-top)] transition-colors ${
-          isLanding
-            ? "taka-liquid-glass-header absolute inset-x-0 top-0 text-[var(--text-primary)] dark:text-white"
-            : "relative shrink-0 bg-[#002b6a] text-white"
+        className={`relative z-30 shrink-0 pt-[env(safe-area-inset-top)] transition-colors duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isLanding ? "text-[var(--text-primary)] dark:text-white" : "text-white"
         }`}
       >
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2.5 px-3.5 sm:h-[72px] sm:gap-4 sm:px-8 lg:px-12">
+        {/* Surface Layer 1: Taka UI Liquid Glass (Landing) */}
+        <div
+          aria-hidden="true"
+          className={`taka-liquid-glass-header pointer-events-none absolute inset-0 transition-opacity duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isLanding ? "opacity-100" : "opacity-0"
+          }`}
+        />
+        {/* Surface Layer 2: Official BPS Navy (Workspace) */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 bg-[#002b6a] shadow-sm transition-opacity duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isLanding ? "opacity-0" : "opacity-100"
+          }`}
+        />
+
+        <div className="relative z-10 mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2.5 px-3.5 sm:h-[72px] sm:gap-4 sm:px-8 lg:px-12">
           <button
             type="button"
             onClick={handleClearChat}
@@ -446,45 +461,61 @@ export default function HomePage() {
             aria-label={isLanding ? "Allstats Desk" : "Kembali ke halaman pencarian utama"}
             className="flex min-h-[44px] min-w-0 items-center gap-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] disabled:cursor-default sm:gap-3"
           >
-            {isLanding ? (
-              <>
-                <AllstatsMark aria-hidden="true" className="h-6 w-auto shrink-0 sm:h-8" />
-                <div className="min-w-0 leading-tight">
-                  <span className="block truncate text-sm font-semibold tracking-tight text-[var(--text-primary)] dark:text-white">
-                    Allstats Desk
+            <AnimatePresence mode="wait" initial={false}>
+              {isLanding ? (
+                <motion.span
+                  key="brand-landing"
+                  initial={shouldAnimate ? { opacity: 0, y: 4 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: EMIL_EASE }}
+                  className="flex min-w-0 items-center gap-2.5 sm:gap-3"
+                >
+                  <AllstatsMark aria-hidden="true" className="h-6 w-auto shrink-0 sm:h-8" />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block truncate text-sm font-semibold tracking-tight text-[var(--text-primary)] dark:text-white">
+                      Allstats Desk
+                    </span>
+                    <span className="hidden truncate text-[13px] text-[var(--text-secondary)] min-[380px]:block dark:text-white/75">
+                      Badan Pusat Statistik
+                    </span>
                   </span>
-                  <span className="hidden truncate text-[13px] text-[var(--text-secondary)] min-[380px]:block dark:text-white/75">
-                    Badan Pusat Statistik
+                </motion.span>
+              ) : (
+                <motion.span
+                  key="brand-workspace"
+                  initial={shouldAnimate ? { opacity: 0, y: 4 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: prefersReducedMotion ? 0.01 : 0.18, ease: EMIL_EASE }}
+                  className="flex min-w-0 items-center gap-2.5 sm:gap-3"
+                >
+                  <img
+                    src="/assets/logo-allstats-search.png"
+                    alt="AllStats Search"
+                    width={336}
+                    height={106}
+                    fetchPriority="high"
+                    className="h-6 w-auto shrink-0 object-contain sm:h-8"
+                  />
+                  <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden="true" />
+                  <span className="hidden leading-tight sm:block">
+                    <span className="block text-sm font-semibold tracking-tight text-white">
+                      Allstats Desk
+                    </span>
+                    <span className="block text-[13.5px] text-white/75">
+                      Badan Pusat Statistik
+                    </span>
                   </span>
-                </div>
-              </>
-            ) : (
-              <>
-                <img
-                  src="/assets/logo-allstats-search.png"
-                  alt="AllStats Search"
-                  width={336}
-                  height={106}
-                  fetchPriority="high"
-                  className="h-6 w-auto shrink-0 object-contain sm:h-8"
-                />
-                <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden="true" />
-                <div className="hidden leading-tight sm:block">
-                  <span className="block text-sm font-semibold tracking-tight text-white">
-                    Allstats Desk
-                  </span>
-                  <span className="block text-[13.5px] text-white/75">
-                    Badan Pusat Statistik
-                  </span>
-                </div>
-              </>
-            )}
+                </motion.span>
+              )}
+            </AnimatePresence>
           </button>
 
           <nav aria-label="Navigasi utama" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href="/help"
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:px-3 ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-semibold transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:px-3 ${
                 isLanding
                   ? "taka-liquid-glass-pill text-[var(--text-primary)] dark:text-white/90"
                   : "text-white/90 hover:bg-white/10 hover:text-white"
@@ -500,65 +531,86 @@ export default function HomePage() {
         </div>
 
         {/* Mobile View Switcher when conversation is active */}
-        {!isLanding && (
-          <div className="grid grid-cols-2 bg-[var(--bg-surface)] lg:hidden">
-            <button
-              type="button"
-              onClick={() => setMobilePane("chat")}
-              className={`relative flex min-h-[44px] items-center justify-center gap-2 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] ${
-                mobilePane === "chat"
-                  ? "text-[#003c80] dark:text-sky-300"
-                  : "text-[var(--text-secondary)]"
-              }`}
+        <AnimatePresence initial={false}>
+          {!isLanding && (
+            <motion.div
+              key="mobile-switcher"
+              initial={shouldAnimate ? { height: 0, opacity: 0 } : false}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.28, ease: EMIL_EASE }}
+              className="relative z-10 overflow-hidden bg-[var(--bg-surface)] lg:hidden"
             >
-              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Percakapan</span>
-              {messages.length > 0 && (
-                <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 text-[13px] tabular-nums text-[var(--text-primary)]">
-                  {messages.length}
-                </span>
-              )}
-              {mobilePane === "chat" && (
-                <motion.span
-                  layoutId="mobile-pane-underline"
-                  transition={EMIL_SPRING}
-                  aria-hidden="true"
-                  className="absolute bottom-0 left-0 h-[3px] w-full rounded-full bg-[#003c80] dark:bg-sky-400"
-                />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobilePane("result")}
-              className={`relative flex min-h-[44px] items-center justify-center gap-2 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] ${
-                mobilePane === "result"
-                  ? "text-[#003c80] dark:text-sky-300"
-                  : "text-[var(--text-secondary)]"
-              }`}
-            >
-              <BarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Panel Hasil</span>
-              {resultBadgeCount > 0 && (
-                <span className="rounded-[6px] bg-[#003c80] px-2 py-0.5 text-[13px] tabular-nums text-white dark:bg-[#00669e]">
-                  {resultBadgeCount}
-                </span>
-              )}
-              {mobilePane === "result" && (
-                <motion.span
-                  layoutId="mobile-pane-underline"
-                  transition={EMIL_SPRING}
-                  aria-hidden="true"
-                  className="absolute bottom-0 left-0 h-[3px] w-full rounded-full bg-[#003c80] dark:bg-sky-400"
-                />
-              )}
-            </button>
-          </div>
-        )}
+              <div className="grid grid-cols-2 border-b border-[var(--border-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => setMobilePane("chat")}
+                  className={`relative flex min-h-[44px] items-center justify-center gap-2 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] ${
+                    mobilePane === "chat"
+                      ? "text-[#003c80] dark:text-sky-300"
+                      : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Percakapan</span>
+                  {messages.length > 0 && (
+                    <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 text-[13px] tabular-nums text-[var(--text-primary)]">
+                      {messages.length}
+                    </span>
+                  )}
+                  {mobilePane === "chat" && (
+                    <motion.span
+                      layoutId="mobile-pane-underline"
+                      transition={EMIL_SPRING}
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-0 h-[3px] w-full rounded-full bg-[#003c80] dark:bg-sky-400"
+                    />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobilePane("result")}
+                  className={`relative flex min-h-[44px] items-center justify-center gap-2 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] ${
+                    mobilePane === "result"
+                      ? "text-[#003c80] dark:text-sky-300"
+                      : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <BarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Panel Hasil</span>
+                  {resultBadgeCount > 0 && (
+                    <span className="rounded-[6px] bg-[#003c80] px-2 py-0.5 text-[13px] tabular-nums text-white dark:bg-[#00669e]">
+                      {resultBadgeCount}
+                    </span>
+                  )}
+                  {mobilePane === "result" && (
+                    <motion.span
+                      layoutId="mobile-pane-underline"
+                      transition={EMIL_SPRING}
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-0 h-[3px] w-full rounded-full bg-[#003c80] dark:bg-sky-400"
+                    />
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
-      {isLanding ? (
-        /* State 1: Full-Viewport Centered Canvas flowing cleanly behind Transparent Liquid Glass Header */
-        <main className="relative z-10 flex h-full flex-1 flex-col overflow-x-hidden overflow-y-auto bg-[var(--bg-app)]">
+      <AnimatePresence initial={false}>
+        {isLanding ? (
+          /* State 1: Full-Viewport Centered Canvas flowing cleanly behind Transparent Liquid Glass Header */
+          <motion.main
+            key="landing"
+            initial={shouldAnimate ? { opacity: 0, y: -14, scale: 0.988 } : false}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -26, scale: 0.982 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.3, ease: EMIL_EASE }}
+            className={`absolute inset-0 z-10 flex flex-col overflow-x-hidden overflow-y-auto bg-[var(--bg-app)] ${
+              isLanding ? "" : "pointer-events-none"
+            }`}
+          >
           <div className="relative z-10 mx-auto my-auto flex w-full max-w-[760px] flex-col px-3.5 pt-[calc(4.75rem+env(safe-area-inset-top))] pb-6 sm:px-6 sm:pt-28 sm:pb-12">
             {/* Editorial Greeting & Bespoke AllStats Search Prism Brand Mark */}
             <div className="mb-5 text-center sm:mb-8">
@@ -735,104 +787,131 @@ export default function HomePage() {
               </div>
             </div>
           </footer>
-        </main>
-      ) : (
-        /* State 2: Accessible Resizable Split-Pane Workspace */
-        <main
-          ref={workspaceRef}
-          style={{ "--chat-pane-width": `${chatPaneWidth}%` } as React.CSSProperties}
-          className={`flex min-h-0 flex-1 flex-col lg:flex-row ${
-            isResizingPane ? "select-none" : ""
-          }`}
-        >
-          <h1 className="sr-only">Ruang Kerja Pencarian dan Analisis Statistik BPS</h1>
-          {/* Left Pane (Resizable desktop %): ChatPanel */}
-          <div
-            className={`min-h-0 flex-1 lg:flex lg:w-[var(--chat-pane-width)] lg:min-w-[280px] lg:flex-none ${
-              mobilePane === "chat" ? "flex" : "hidden"
-            }`}
+          </motion.main>
+        ) : (
+          /* State 2: Accessible Resizable Split-Pane Workspace with Smooth Entrance Choreography */
+          <motion.main
+            key="workspace"
+            ref={workspaceRef}
+            style={{ "--chat-pane-width": `${chatPaneWidth}%` } as React.CSSProperties}
+            initial={shouldAnimate ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.28, ease: EMIL_EASE }}
+            className={`relative z-20 flex min-h-0 flex-1 flex-col bg-[var(--bg-app)] lg:flex-row ${
+              isResizingPane ? "select-none" : ""
+            } ${isLanding ? "pointer-events-none" : ""}`}
           >
-            <div className="h-full w-full">
-              <ChatPanel
-                messages={messages}
-                activeMessageId={activeMessageId}
-                isLoading={isLoading}
-                typingMessageId={typingMessageId}
-                onTypingComplete={(id) =>
-                  setTypingMessageId((prev) => (prev === id ? null : prev))
+            <h1 className="sr-only">Ruang Kerja Pencarian dan Analisis Statistik BPS</h1>
+            {/* Left Pane (Resizable desktop %): ChatPanel */}
+            <motion.div
+              initial={shouldAnimate ? { opacity: 0, y: 20 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.01 : 0.38,
+                delay: shouldAnimate ? 0.05 : 0,
+                ease: EMIL_EASE,
+              }}
+              className={`min-h-0 flex-1 lg:flex lg:w-[var(--chat-pane-width)] lg:min-w-[280px] lg:flex-none ${
+                mobilePane === "chat" ? "flex" : "hidden"
+              }`}
+            >
+              <div className="h-full w-full">
+                <ChatPanel
+                  messages={messages}
+                  activeMessageId={activeMessageId}
+                  isLoading={isLoading}
+                  typingMessageId={typingMessageId}
+                  onTypingComplete={(id) =>
+                    setTypingMessageId((prev) => (prev === id ? null : prev))
+                  }
+                  onSendMessage={handleSendMessage}
+                  onSelectMessage={handleSelectMessage}
+                  onSelectCitation={handleSelectCitation}
+                />
+              </div>
+            </motion.div>
+
+            {/* Desktop Pane Divider & Drag Handle */}
+            <motion.div
+              initial={shouldAnimate ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.01 : 0.26,
+                delay: shouldAnimate ? 0.14 : 0,
+                ease: EMIL_EASE,
+              }}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Atur lebar panel chat dan panel hasil"
+              aria-valuemin={28}
+              aria-valuemax={65}
+              aria-valuenow={Math.round(chatPaneWidth)}
+              tabIndex={0}
+              title="Seret untuk mengatur lebar panel (klik ganda untuk reset 42%)"
+              onPointerDown={(event) => {
+                event.preventDefault();
+                setIsResizingPane(true);
+              }}
+              onDoubleClick={() => setChatPaneWidth(42)}
+              onKeyDown={(event) => {
+                const step = event.shiftKey ? 5 : 2;
+                if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  setChatPaneWidth((prev) => Math.max(28, prev - step));
+                } else if (event.key === "ArrowRight") {
+                  event.preventDefault();
+                  setChatPaneWidth((prev) => Math.min(65, prev + step));
+                } else if (event.key === "Home") {
+                  event.preventDefault();
+                  setChatPaneWidth(42);
                 }
-                onSendMessage={handleSendMessage}
-                onSelectMessage={handleSelectMessage}
-                onSelectCitation={handleSelectCitation}
+              }}
+              className="group relative hidden w-4 shrink-0 cursor-col-resize select-none items-center justify-center bg-[var(--bg-app)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] lg:flex"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-full transition-colors ${
+                  isResizingPane
+                    ? "w-[2px] bg-[#003c80] dark:bg-sky-400"
+                    : "w-px bg-slate-200 group-hover:w-[2px] group-hover:bg-[#003c80] dark:bg-slate-700 dark:group-hover:bg-sky-400"
+                }`}
               />
-            </div>
-          </div>
-
-          {/* Desktop Pane Divider & Drag Handle */}
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Atur lebar panel chat dan panel hasil"
-            aria-valuemin={28}
-            aria-valuemax={65}
-            aria-valuenow={Math.round(chatPaneWidth)}
-            tabIndex={0}
-            title="Seret untuk mengatur lebar panel (klik ganda untuk reset 42%)"
-            onPointerDown={(event) => {
-              event.preventDefault();
-              setIsResizingPane(true);
-            }}
-            onDoubleClick={() => setChatPaneWidth(42)}
-            onKeyDown={(event) => {
-              const step = event.shiftKey ? 5 : 2;
-              if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                setChatPaneWidth((prev) => Math.max(28, prev - step));
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                setChatPaneWidth((prev) => Math.min(65, prev + step));
-              } else if (event.key === "Home") {
-                event.preventDefault();
-                setChatPaneWidth(42);
-              }
-            }}
-            className="group relative hidden w-4 shrink-0 cursor-col-resize select-none items-center justify-center bg-[var(--bg-app)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] lg:flex"
-          >
-            <span
-              aria-hidden="true"
-              className={`h-full transition-colors ${
-                isResizingPane
-                  ? "w-[2px] bg-[#003c80] dark:bg-sky-400"
-                  : "w-px bg-slate-200 group-hover:w-[2px] group-hover:bg-[#003c80] dark:bg-slate-700 dark:group-hover:bg-sky-400"
-              }`}
-            />
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute flex h-10 w-1.5 rounded-full transition-colors ${
-                isResizingPane
-                  ? "bg-[#003c80] dark:bg-sky-400"
-                  : "bg-slate-300 group-hover:bg-[#003c80] dark:bg-slate-600 dark:group-hover:bg-sky-400"
-              }`}
-            />
-          </div>
-
-          {/* Right Pane (Remaining flex-1 desktop): ResultPanel */}
-          <div
-            className={`min-h-0 flex-1 lg:flex lg:min-w-0 lg:flex-1 ${
-              mobilePane === "result" ? "flex" : "hidden"
-            }`}
-          >
-            <div className="h-full w-full">
-              <ResultPanel
-                payload={activePayload}
-                isLoading={isLoading}
-                activeTab={activeResultTab}
-                onTabChange={setActiveResultTab}
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute flex h-10 w-1.5 rounded-full transition-colors ${
+                  isResizingPane
+                    ? "bg-[#003c80] dark:bg-sky-400"
+                    : "bg-slate-300 group-hover:bg-[#003c80] dark:bg-slate-600 dark:group-hover:bg-sky-400"
+                }`}
               />
-            </div>
-          </div>
-        </main>
-      )}
+            </motion.div>
+
+            {/* Right Pane (Remaining flex-1 desktop): ResultPanel */}
+            <motion.div
+              initial={shouldAnimate ? { opacity: 0, y: 16 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.01 : 0.42,
+                delay: shouldAnimate ? 0.1 : 0,
+                ease: EMIL_EASE,
+              }}
+              className={`min-h-0 flex-1 lg:flex lg:min-w-0 lg:flex-1 ${
+                mobilePane === "result" ? "flex" : "hidden"
+              }`}
+            >
+              <div className="h-full w-full">
+                <ResultPanel
+                  payload={activePayload}
+                  isLoading={isLoading}
+                  activeTab={activeResultTab}
+                  onTabChange={setActiveResultTab}
+                />
+              </div>
+            </motion.div>
+          </motion.main>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
