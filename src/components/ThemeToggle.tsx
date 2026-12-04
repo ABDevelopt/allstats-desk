@@ -5,7 +5,11 @@ import { Moon, Sun } from "lucide-react";
 
 type Theme = "light" | "dark";
 
-export function ThemeToggle() {
+interface ThemeToggleProps {
+  variant?: "navy" | "adaptive";
+}
+
+export function ThemeToggle({ variant = "navy" }: ThemeToggleProps) {
   const [theme, setTheme] = useState<Theme>("light");
   const [mounted, setMounted] = useState(false);
 
@@ -38,6 +42,13 @@ export function ThemeToggle() {
   };
 
   const isDark = theme === "dark";
+  const isAdaptive = variant === "adaptive";
+  const btnTone = isAdaptive
+    ? "text-[var(--text-primary)] hover:bg-black/5 dark:text-white dark:hover:bg-white/12"
+    : "text-white hover:bg-white/12 hover:text-white";
+  const iconTone = isAdaptive
+    ? "text-[var(--text-primary)] dark:text-white"
+    : "text-white";
 
   return (
     <button
@@ -45,16 +56,16 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={isDark ? "Beralih ke mode terang" : "Beralih ke mode gelap"}
       title={isDark ? "Beralih ke mode terang" : "Beralih ke mode gelap"}
-      className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-white transition hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd]"
+      className={`inline-flex h-11 w-11 items-center justify-center rounded-[10px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] ${btnTone}`}
     >
       {mounted ? (
         isDark ? (
-          <Sun className="h-5 w-5 text-white" aria-hidden="true" />
+          <Sun className={`h-5 w-5 ${iconTone}`} aria-hidden="true" />
         ) : (
-          <Moon className="h-5 w-5 text-white" aria-hidden="true" />
+          <Moon className={`h-5 w-5 ${iconTone}`} aria-hidden="true" />
         )
       ) : (
-        <Moon className="h-5 w-5 text-white opacity-75" aria-hidden="true" />
+        <Moon className={`h-5 w-5 opacity-75 ${iconTone}`} aria-hidden="true" />
       )}
     </button>
   );

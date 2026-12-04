@@ -20,15 +20,39 @@ const jetbrainsMono = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://searchengine.bpsppu.com"),
   title: "Allstats Desk | Pencari Data Statistik Resmi Indonesia",
   description:
     "Asisten pencarian, analisis tabel, grafik tren, publikasi, dan Berita Resmi Statistik (BRS) Badan Pusat Statistik.",
   icons: {
     icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
       { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
       { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
     ],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  openGraph: {
+    title: "Allstats Desk | Pencari Data Statistik Resmi Indonesia",
+    description:
+      "Cari tabel interaktif, grafik tren, infografis, publikasi PDF, dan Berita Resmi Statistik resmi Badan Pusat Statistik.",
+    type: "website",
+    locale: "id_ID",
+    images: [
+      {
+        url: "/assets/og-allstats-desk.png",
+        width: 1200,
+        height: 630,
+        alt: "Allstats Desk, Pencarian Data Statistik Resmi Indonesia",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Allstats Desk | Pencari Data Statistik Resmi Indonesia",
+    description:
+      "Cari tabel interaktif, grafik tren, infografis, publikasi PDF, dan Berita Resmi Statistik resmi Badan Pusat Statistik.",
+    images: ["/assets/og-allstats-desk.png"],
   },
 };
 

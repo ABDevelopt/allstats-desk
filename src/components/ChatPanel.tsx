@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -12,12 +12,13 @@ import {
   ExternalLink,
   MapPin,
   RotateCcw,
-  Send,
 } from "lucide-react";
 import { filterSlashSkills, type SlashSkillDef } from "@/lib/agent/slash-skills";
 import { formatRegionLabel } from "@/lib/bps/region-label";
 import type { ChatMessage } from "@/lib/bps/types";
+import { getTypingStepMs, tokenizeMarkdownForTyping } from "@/lib/chat/typing";
 import { EMIL_ENTER } from "@/lib/motion";
+import { AllstatsSendIcon } from "./AllstatsBrandIcons";
 import { AgentThinkingLoader } from "./AgentThinkingLoader";
 
 function getSlashQueryPrefix(value: string): string | null {
@@ -221,6 +222,8 @@ interface ChatPanelProps {
   messages: ChatMessage[];
   activeMessageId: string | null;
   isLoading: boolean;
+  typingMessageId?: string | null;
+  onTypingComplete?: (messageId: string) => void;
   onSendMessage: (text: string) => void;
   onSelectMessage: (messageId: string) => void;
   onSelectCitation?: (messageId: string) => void;
@@ -312,7 +315,13 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return parts.map((node, idx) => <Fragment key={idx}>{node}</Fragment>);
 }
 
-function FormattedMessageBody({ content }: { content: string }) {
+function FormattedMessageBody({
+  content,
+  showCaret = false,
+}: {
+  content: string;
+  showCaret?: boolean;
+}) {
   const normalizedContent = content.replace(/^\s*<br\s*\/?>\s*$/gim, "");
   const lines = normalizedContent.split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
@@ -451,13 +460,107 @@ function FormattedMessageBody({ content }: { content: string }) {
   flushTable("end");
   flushList("end");
 
-  return <div className="space-y-2">{blocks}</div>;
+  return (
+    <div className="space-y-2">
+      {blocks}
+      {showCaret && (
+        <span
+          aria-hidden="true"
+          className="inline-block h-4 w-[2px] animate-pulse rounded-full bg-[#003c80] align-middle dark:bg-sky-400"
+        />
+      )}
+    </div>
+  );
+}
+
+function TypedMessageBody({
+  content,
+  isAnimating,
+  onProgress,
+  onComplete,
+}: {
+  content: string;
+  isAnimating: boolean;
+  onProgress?: () => void;
+  onComplete?: () => void;
+}) {
+  const chunks = useMemo(() => tokenizeMarkdownForTyping(content), [content]);
+  const [visibleCount, setVisibleCount] = useState<number>(() =>
+    isAnimating ? Math.min(1, chunks.length) : chunks.length,
+  );
+  const onProgressRef = useRef(onProgress);
+  const onCompleteRef = useRef(onComplete);
+
+  useEffect(() => {
+    onProgressRef.current = onProgress;
+    onCompleteRef.current = onComplete;
+  }, [onProgress, onComplete]);
+
+  useEffect(() => {
+    if (!isAnimating) {
+      setVisibleCount(chunks.length);
+      return;
+    }
+
+    if (chunks.length <= 1) {
+      setVisibleCount(chunks.length);
+      onCompleteRef.current?.();
+      return;
+    }
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReducedMotion) {
+      setVisibleCount(chunks.length);
+      onCompleteRef.current?.();
+      return;
+    }
+
+    const stepMs = getTypingStepMs(chunks.length);
+    const startTime = performance.now();
+    let rafId = 0;
+    let lastCount = 1;
+    setVisibleCount(1);
+
+    const tick = (now: number) => {
+      const elapsed = Math.max(0, now - startTime);
+      const nextCount = Math.min(chunks.length, Math.max(1, Math.floor(elapsed / stepMs) + 1));
+
+      if (nextCount !== lastCount) {
+        lastCount = nextCount;
+        setVisibleCount(nextCount);
+        onProgressRef.current?.();
+      }
+
+      if (nextCount >= chunks.length) {
+        onCompleteRef.current?.();
+        return;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [chunks, isAnimating]);
+
+  const isStillTyping = isAnimating && visibleCount < chunks.length;
+  const visibleContent = isStillTyping
+    ? chunks.slice(0, visibleCount).join("")
+    : content;
+
+  return <FormattedMessageBody content={visibleContent} showCaret={isStillTyping} />;
 }
 
 export function ChatPanel({
   messages,
   activeMessageId,
   isLoading,
+  typingMessageId,
+  onTypingComplete,
   onSendMessage,
   onSelectMessage,
   onSelectCitation,
@@ -468,6 +571,15 @@ export function ChatPanel({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const slashMenu = useSlashAutocomplete(input, setInput, textareaRef);
+
+  const handleTypingProgress = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distanceFromBottom < 120) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
 
   const handleCopyMessage = async (id: string, text: string) => {
     try {
@@ -551,6 +663,7 @@ export function ChatPanel({
           const isUser = msg.role === "user";
           const isActive = !isUser && msg.id === activeMessageId && !!msg.payload;
           const hasPayload = !isUser && !!msg.payload;
+          const isCurrentlyTyping = !isUser && !msg.isError && msg.id === typingMessageId;
           const prevUserQuery =
             msg.isError && msgIdx > 0 && messages[msgIdx - 1]?.role === "user"
               ? messages[msgIdx - 1].content
@@ -619,6 +732,15 @@ export function ChatPanel({
                     </div>
 
                     <div className="flex items-center gap-2">
+                      {isCurrentlyTyping && (
+                        <button
+                          type="button"
+                          onClick={() => onTypingComplete?.(msg.id)}
+                          className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[10px] px-3 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                        >
+                          Tampilkan langsung
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => void handleCopyMessage(msg.id, msg.content)}
@@ -657,7 +779,12 @@ export function ChatPanel({
                 )}
 
                 <div className="text-[var(--text-primary)]">
-                  <FormattedMessageBody content={msg.content} />
+                  <TypedMessageBody
+                    content={msg.content}
+                    isAnimating={isCurrentlyTyping}
+                    onProgress={handleTypingProgress}
+                    onComplete={() => onTypingComplete?.(msg.id)}
+                  />
                 </div>
 
                 {msg.isError && prevUserQuery && (
@@ -675,7 +802,7 @@ export function ChatPanel({
                 )}
 
                 {/* Completed Chain-of-Thought Trace (vertical checklist stepper) */}
-                {(() => {
+                {!isCurrentlyTyping && (() => {
                   const steps = msg.payload ? formatHumanSteps(msg.payload.toolsCalled) : [];
                   if (steps.length === 0) return null;
                   return (
@@ -720,7 +847,7 @@ export function ChatPanel({
                 })()}
 
                 {/* Clickable Source Citations (>=44px touch targets, max 2 displayed) */}
-                {msg.payload && msg.payload.sources.length > 0 && (
+                {!isCurrentlyTyping && msg.payload && msg.payload.sources.length > 0 && (
                   <div className="mt-5 flex flex-wrap gap-2.5 pt-2.5">
                     {msg.payload.sources.slice(0, 2).map((src, idx) => {
                       const label =
@@ -831,7 +958,7 @@ export function ChatPanel({
               aria-label="Kirim pertanyaan"
               className="inline-flex h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:disabled:bg-slate-700 dark:disabled:text-slate-300"
             >
-              <Send className="h-4 w-4" aria-hidden="true" />
+              <AllstatsSendIcon className="h-[18px] w-[18px]" />
               <span className="hidden sm:inline">Kirim</span>
             </button>
           </div>

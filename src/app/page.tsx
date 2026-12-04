@@ -4,11 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { BarChart2, HelpCircle, MessageSquare, Search } from "lucide-react";
+import { BarChart2, HelpCircle, MessageSquare } from "lucide-react";
+import { parseSlashCommand } from "@/lib/agent/slash-skills";
 import type { AgentResponsePayload, ChatMessage } from "@/lib/bps/types";
 import { EMIL_SPRING } from "@/lib/motion";
+import {
+  AllstatsMark,
+  AllstatsSendIcon,
+  LandingModeIcon,
+} from "@/components/AllstatsBrandIcons";
 import { ChatPanel, SlashCommandMenu, useSlashAutocomplete } from "@/components/ChatPanel";
-import { LandingPreviewShowcase } from "@/components/LandingPreviewShowcase";
 import { ResultPanel, type ResultTab } from "@/components/ResultPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -102,37 +107,47 @@ function persistChatSnapshot(
   }
 }
 
-const FEATURED_TOPIC = {
-  category: "Harga & Indeks Konsumen",
-  prompt: "Cari inflasi bulanan kabupaten/kota menurut kelompok komoditas",
-  note: "Lihat angka bulanan, bandingkan per komoditas, atau unduh tabel siap olah ke Excel/CSV.",
-};
+const LANDING_MODE_CHIPS: Array<{
+  command: string;
+  label: string;
+}> = [
+  { command: "/table", label: "Tabel" },
+  { command: "/dinamis", label: "Dinamis" },
+  { command: "/infographic", label: "Infografis" },
+  { command: "/pdf", label: "PDF" },
+  { command: "/brs", label: "BRS" },
+];
 
-const QUICK_TOPICS: Array<{
-  category: string;
+const LANDING_SUGGESTIONS: Array<{
+  label: string;
   prompt: string;
 }> = [
   {
-    category: "Sosial & Kemiskinan",
+    label: "Tabel & Grafik",
     prompt: "Persentase penduduk miskin Indonesia terbaru",
   },
   {
-    category: "Ketenagakerjaan Wilayah",
+    label: "Tabel Statis",
+    prompt: "Inflasi Kota Surabaya tahun 2021",
+  },
+  {
+    label: "Tabel Dinamis",
     prompt: "Tingkat pengangguran Kalimantan Timur",
   },
   {
-    category: "Perdagangan Luar Negeri",
-    prompt: "Publikasi ekspor impor BPS 2026",
+    label: "Publikasi PDF",
+    prompt: "Publikasi Penajam Paser Utara Dalam Angka 2025",
   },
 ];
 
 export default function HomePage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
+  const [typingMessageId, setTypingMessageId] = useState<string | null>(null);
   const [hasHydratedStorage, setHasHydratedStorage] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [heroInput, setHeroInput] = useState("");
-  const heroInputRef = useRef<HTMLInputElement>(null);
+  const heroInputRef = useRef<HTMLTextAreaElement>(null);
   const heroSlashMenu = useSlashAutocomplete(heroInput, setHeroInput, heroInputRef);
   const [mobilePane, setMobilePane] = useState<"chat" | "result">("chat");
   const [activeResultTab, setActiveResultTab] = useState<ResultTab>("tables");
@@ -287,6 +302,7 @@ export default function HomePage() {
       }));
 
     setMessages((prev) => [...prev, userMsg].slice(-MAX_PERSISTED_MESSAGES));
+    setTypingMessageId(null);
     setIsLoading(true);
 
     try {
@@ -319,6 +335,7 @@ export default function HomePage() {
 
       setMessages((prev) => [...prev, assistantMsg].slice(-MAX_PERSISTED_MESSAGES));
       setActiveMessageId(assistantMsg.id);
+      setTypingMessageId(assistantMsg.id);
     } catch (error) {
       const errorMessage =
         error instanceof Error
@@ -337,11 +354,44 @@ export default function HomePage() {
     }
   };
 
-  const handleHeroSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const activeHeroSkillCommand = useMemo(() => {
+    const parsed = parseSlashCommand(heroInput);
+    return parsed.skill?.command ?? null;
+  }, [heroInput]);
+
+  const resizeHeroTextarea = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  };
+
+  const handleToggleLandingMode = (command: string) => {
+    const { skill, cleanQuery } = parseSlashCommand(heroInput);
+    const nextValue =
+      skill?.command === command
+        ? cleanQuery
+        : cleanQuery
+          ? `${command} ${cleanQuery}`
+          : `${command} `;
+    setHeroInput(nextValue);
+    requestAnimationFrame(() => {
+      const el = heroInputRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextValue.length, nextValue.length);
+        resizeHeroTextarea(el);
+      }
+    });
+  };
+
+  const handleHeroSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
     const trimmed = heroInput.trim();
     if (!trimmed || isLoading) return;
     setHeroInput("");
+    if (heroInputRef.current) {
+      heroInputRef.current.style.height = "auto";
+    }
     void handleSendMessage(trimmed);
   };
 
@@ -367,6 +417,7 @@ export default function HomePage() {
     }
     setMessages([]);
     setActiveMessageId(null);
+    setTypingMessageId(null);
     setMobilePane("chat");
     try {
       localStorage.removeItem(CHAT_STORAGE_KEY);
@@ -378,44 +429,73 @@ export default function HomePage() {
   const isLanding = messages.length === 0 && !isLoading;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
-      {/* Authentic bps.go.id Dark Navy Header */}
-      <header className="shrink-0 bg-[#002b6a] text-white">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
+      {/* Floating Transparent Liquid Glass Header on Landing; Official Solid BPS Navy in Workspace */}
+      <header
+        className={`z-20 transition-colors ${
+          isLanding
+            ? "taka-liquid-glass-header absolute inset-x-0 top-0 text-[var(--text-primary)] dark:text-white"
+            : "relative shrink-0 bg-[#002b6a] text-white"
+        }`}
+      >
         <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-4 px-5 sm:h-[72px] sm:px-8 lg:px-12">
           <button
             type="button"
             onClick={handleClearChat}
             disabled={isLoading || isLanding}
             aria-label={isLanding ? "Allstats Desk" : "Kembali ke halaman pencarian utama"}
-            className="flex min-h-[44px] items-center gap-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] disabled:cursor-default"
+            className="flex min-h-[44px] items-center gap-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] disabled:cursor-default"
           >
-            <img
-              src="/assets/logo-allstats-search.png"
-              alt="AllStats Search"
-              width={336}
-              height={106}
-              className="h-7 w-auto shrink-0 object-contain sm:h-8"
-            />
-            <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden="true" />
-            <div className="hidden leading-tight sm:block">
-              <span className="block text-sm font-semibold tracking-tight text-white">
-                Allstats Desk
-              </span>
-              <span className="block text-[13.5px] text-white/75">
-                Badan Pusat Statistik
-              </span>
-            </div>
+            {isLanding ? (
+              <>
+                <AllstatsMark aria-hidden="true" className="h-7 w-auto shrink-0 sm:h-8" />
+                <div className="leading-tight">
+                  <span className="block text-sm font-semibold tracking-tight text-[var(--text-primary)] dark:text-white">
+                    Allstats Desk
+                  </span>
+                  <span className="block text-[13px] text-[var(--text-secondary)] dark:text-white/75">
+                    Badan Pusat Statistik
+                  </span>
+                </div>
+              </>
+            ) : (
+              <>
+                <img
+                  src="/assets/logo-allstats-search.png"
+                  alt="AllStats Search"
+                  width={336}
+                  height={106}
+                  fetchPriority="high"
+                  className="h-7 w-auto shrink-0 object-contain sm:h-8"
+                />
+                <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden="true" />
+                <div className="hidden leading-tight sm:block">
+                  <span className="block text-sm font-semibold tracking-tight text-white">
+                    Allstats Desk
+                  </span>
+                  <span className="block text-[13.5px] text-white/75">
+                    Badan Pusat Statistik
+                  </span>
+                </div>
+              </>
+            )}
           </button>
 
           <nav aria-label="Navigasi utama" className="flex items-center gap-2">
             <Link
               href="/help"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold text-white/90 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd]"
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] ${
+                isLanding
+                  ? "taka-liquid-glass-pill text-[var(--text-primary)] dark:text-white/90"
+                  : "text-white/90 hover:bg-white/10 hover:text-white"
+              }`}
             >
               <HelpCircle className="h-4 w-4" aria-hidden="true" />
               <span>Panduan</span>
             </Link>
-            <ThemeToggle />
+            <div className={isLanding ? "taka-liquid-glass-pill rounded-[10px]" : ""}>
+              <ThemeToggle variant={isLanding ? "adaptive" : "navy"} />
+            </div>
           </nav>
         </div>
 
@@ -477,163 +557,184 @@ export default function HomePage() {
       </header>
 
       {isLanding ? (
-        /* State 1: Authentic bps.go.id Hero Scenery & Spacious Discovery */
-        <main className="flex-1 overflow-y-auto">
-          <section className="bps-hero-backdrop relative z-20 px-5 py-14 sm:px-8 sm:py-20 lg:py-24">
-            <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-              <img
-                src="/assets/bg-scenery.png"
-                alt=""
-                width={1920}
-                height={751}
-                fetchPriority="high"
-                className="h-full w-full object-cover object-right-top opacity-75"
+        /* State 1: Full-Viewport Centered Canvas flowing cleanly behind Transparent Liquid Glass Header */
+        <main className="relative z-10 flex h-full flex-1 flex-col overflow-x-hidden overflow-y-auto bg-[var(--bg-app)]">
+          <div className="relative z-10 mx-auto my-auto flex w-full max-w-[760px] flex-col px-4 pt-24 pb-8 sm:px-6 sm:pt-28 sm:pb-12">
+            {/* Editorial Greeting & Bespoke AllStats Search Prism Brand Mark */}
+            <div className="mb-7 text-center sm:mb-8">
+              <AllstatsMark
+                aria-hidden="true"
+                className="mx-auto mb-4 h-9 w-auto sm:h-10"
               />
-              <div className="absolute inset-0 bg-[#002b6a]/55" />
-            </div>
 
-            <div className="relative z-10 mx-auto max-w-3xl text-center">
-              <h1 className="text-balance text-2xl font-bold leading-snug tracking-tight text-white sm:text-3xl lg:text-[2.32rem] lg:leading-[1.25]">
-                Cari Data, Tabel, dan Publikasi Resmi BPS
+              <h1 className="text-balance text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[2.1rem] sm:leading-[1.2]">
+                Mau cari data statistik apa hari ini?
               </h1>
 
-              <p className="mx-auto mt-4 max-w-xl text-pretty text-sm leading-relaxed text-white/90 sm:text-base">
-                Tulis indikator, nama daerah, atau topik statistik yang Anda butuhkan. Dapatkan
-                angka resmi beserta tabel, grafik, dan rujukan siap unduh.
+              <p className="mx-auto mt-2.5 max-w-xl text-pretty text-sm leading-relaxed text-[var(--text-secondary)]">
+                Tanyakan indikator, wilayah, tabel, grafik, publikasi PDF, atau Berita Resmi
+                Statistik BPS.
               </p>
+            </div>
 
-              {/* Concentric Apple-style Pill Search Box (20px outer - 8px padding = 12px inner button) */}
-              <form onSubmit={handleHeroSubmit} className="mx-auto mt-8 max-w-2xl sm:mt-10">
-                <div ref={heroSlashMenu.containerRef} className="relative">
-                  <div className="flex items-center gap-3 rounded-[20px] bg-white p-2.5 ps-5 shadow-[0_10px_28px_rgba(0,18,51,0.22)] focus-within:ring-4 focus-within:ring-[#0093dd]/60 sm:ps-6">
-                    <Search
-                      className="h-5 w-5 shrink-0 text-[#003c80]"
-                      aria-hidden="true"
-                    />
-                    <input
-                      ref={heroInputRef}
-                      type="text"
-                      autoFocus
-                      value={heroInput}
-                      onChange={(e) => setHeroInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        heroSlashMenu.handleSlashKeyDown(e);
-                      }}
-                      role="combobox"
-                      aria-autocomplete="list"
-                      aria-expanded={heroSlashMenu.isOpen}
-                      aria-controls={heroSlashMenu.isOpen ? "hero-slash-command-menu" : undefined}
-                      aria-activedescendant={
-                        heroSlashMenu.isOpen
-                          ? `hero-slash-command-menu-option-${heroSlashMenu.activeIndex}`
-                          : undefined
+            {/* Single Focal Point: Multi-line Composer Card with Rotating 3-Color BPS Aurora Neon Rim */}
+            <form onSubmit={handleHeroSubmit} className="w-full">
+              <div ref={heroSlashMenu.containerRef} className="relative">
+                <div className="allstats-prompt-aurora-shell shadow-[0_8px_28px_rgba(0,43,106,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.5)]">
+                  <div className="allstats-prompt-aurora-glow" aria-hidden="true" />
+                  <div className="allstats-prompt-aurora-ring" aria-hidden="true" />
+                  <div className="relative z-10 rounded-[23px] bg-[var(--bg-surface)] px-4 pt-3.5 pb-3 sm:px-5 sm:pt-4 sm:pb-3.5">
+                  <label
+                    htmlFor="landing-prompt-input"
+                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                  >
+                    Pertanyaan data BPS
+                  </label>
+
+                  <textarea
+                    id="landing-prompt-input"
+                    ref={heroInputRef}
+                    rows={2}
+                    autoFocus
+                    value={heroInput}
+                    onChange={(e) => {
+                      setHeroInput(e.target.value);
+                      resizeHeroTextarea(e.target);
+                    }}
+                    onKeyDown={(e) => {
+                      if (heroSlashMenu.handleSlashKeyDown(e)) return;
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleHeroSubmit();
                       }
-                      placeholder="Contoh: inflasi Kalimantan Timur atau ketik / untuk perintah..."
-                      aria-label="Cari data statistik BPS"
-                      className="min-h-[44px] min-w-0 flex-1 bg-transparent py-2 text-sm text-[#111111] placeholder:text-slate-600 focus:outline-none sm:text-base"
-                    />
+                    }}
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={heroSlashMenu.isOpen}
+                    aria-controls={heroSlashMenu.isOpen ? "hero-slash-command-menu" : undefined}
+                    aria-activedescendant={
+                      heroSlashMenu.isOpen
+                        ? `hero-slash-command-menu-option-${heroSlashMenu.activeIndex}`
+                        : undefined
+                    }
+                    placeholder="Contoh: inflasi Kalimantan Timur terbaru, atau ketik / untuk perintah cepat..."
+                    className="max-h-[180px] min-h-[54px] w-full resize-none bg-transparent py-1 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:text-base"
+                  />
+
+                  {/* Integrated Mode Selector Bar with Custom BPS Geometric Icons & Tactile Send Button */}
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                    <div
+                      role="group"
+                      aria-label="Pilih mode pencarian BPS"
+                      className="flex flex-wrap items-center gap-1.5"
+                    >
+                      {LANDING_MODE_CHIPS.map((chip) => {
+                        const isSelected = activeHeroSkillCommand === chip.command;
+                        return (
+                          <button
+                            key={chip.command}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => handleToggleLandingMode(chip.command)}
+                            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 ${
+                              isSelected
+                                ? "bg-[#003c80] text-white dark:bg-[#00669e]"
+                                : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-slate-200/80 dark:hover:bg-slate-700/70"
+                            }`}
+                          >
+                            <LandingModeIcon
+                              command={chip.command}
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                isSelected
+                                  ? "text-white"
+                                  : "text-[#003c80] dark:text-sky-300"
+                              }`}
+                            />
+                            <span>{chip.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     <button
                       type="submit"
                       disabled={!heroInput.trim()}
-                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[12px] bg-[#003c80] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 disabled:bg-slate-200 disabled:text-slate-700"
+                      aria-label="Kirim pertanyaan"
+                      title="Kirim pertanyaan (Enter)"
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#003c80] text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] disabled:bg-slate-200 disabled:text-slate-500 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
                     >
-                      Cari Data
+                      <AllstatsSendIcon className="h-5 w-5" />
                     </button>
                   </div>
-                  {heroSlashMenu.isOpen && (
-                    <SlashCommandMenu
-                      id="hero-slash-command-menu"
-                      skills={heroSlashMenu.matchedSkills}
-                      activeIndex={heroSlashMenu.activeIndex}
-                      onSelect={heroSlashMenu.selectSkill}
-                      onHoverIndex={heroSlashMenu.setActiveIndex}
-                      placement="bottom"
-                    />
-                  )}
+                  </div>
                 </div>
-              </form>
-            </div>
-          </section>
 
-          {/* Editorial Discovery Section with clear hierarchy & bps.go.id card styling */}
-          <section className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-16">
-            <div className="mb-7">
-              <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                Contoh Penelusuran Populer
-              </h2>
-              <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                Pilih topik untuk langsung menampilkan tabel data, grafik tren, dan sitasi resmi BPS.
-              </p>
-            </div>
+                {heroSlashMenu.isOpen && (
+                  <SlashCommandMenu
+                    id="hero-slash-command-menu"
+                    skills={heroSlashMenu.matchedSkills}
+                    activeIndex={heroSlashMenu.activeIndex}
+                    onSelect={heroSlashMenu.selectSkill}
+                    onHoverIndex={heroSlashMenu.setActiveIndex}
+                    placement="bottom"
+                  />
+                )}
+              </div>
+            </form>
 
-            <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
-              {/* Primary Highlight Query */}
-              <button
-                type="button"
-                onClick={() => void handleSendMessage(FEATURED_TOPIC.prompt)}
-                className="flex min-h-[44px] flex-col justify-between rounded-[16px] bg-[var(--bg-surface)] p-6 text-left shadow-[var(--surface-shadow)] transition hover:bg-[var(--bg-elevated)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:p-7 lg:col-span-5"
-              >
-                <p className="text-base font-semibold leading-snug text-[var(--text-primary)]">
-                  {FEATURED_TOPIC.prompt}
-                </p>
-                <div className="mt-6 space-y-2">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#e27303]" aria-hidden="true" />
-                    {FEATURED_TOPIC.category}
-                  </p>
-                  <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {FEATURED_TOPIC.note}
-                  </p>
-                </div>
-              </button>
-
-              {/* Secondary Topics Directory List */}
-              <div className="flex flex-col gap-3 sm:gap-3.5 lg:col-span-7">
-                {QUICK_TOPICS.map((item) => (
+            {/* Quiet Matte Quick-Prompt Suggestions */}
+            <section aria-label="Contoh pertanyaan cepat" className="mt-5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {LANDING_SUGGESTIONS.map((item) => (
                   <button
                     key={item.prompt}
                     type="button"
                     onClick={() => void handleSendMessage(item.prompt)}
-                    className="flex min-h-[64px] w-full flex-col justify-center gap-1 rounded-[16px] bg-[var(--bg-surface)] px-6 py-4 text-left shadow-[var(--surface-shadow)] transition hover:bg-[var(--bg-elevated)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400"
+                    className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-[14px] border border-slate-200/80 bg-[var(--bg-surface)]/80 px-4 py-3 text-left transition hover:border-[#003c80]/35 hover:bg-[var(--bg-surface)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:bg-[var(--bg-surface)]/75 dark:hover:border-sky-400/40 dark:hover:bg-[var(--bg-surface)] dark:focus-visible:ring-sky-400"
                   >
-                    <span className="text-sm font-semibold text-[var(--text-primary)]">
+                    <span className="text-sm font-medium leading-snug text-[var(--text-primary)]">
                       {item.prompt}
                     </span>
-                    <span className="text-xs font-medium text-[var(--text-secondary)]">
-                      {item.category}
+                    <span className="text-xs text-[var(--text-secondary)]">
+                      {item.label}
                     </span>
                   </button>
                 ))}
               </div>
-            </div>
+            </section>
+          </div>
 
-            <LandingPreviewShowcase
-              onRunSampleQuery={(q) => void handleSendMessage(q)}
-            />
-
-            <footer className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-6 text-xs text-[var(--text-secondary)] sm:mt-14">
-              <div className="flex items-center gap-2.5">
+          {/* Slim Institutional Footer Anchored at Bottom */}
+          <footer className="relative z-10 mt-auto border-t border-[var(--border-subtle)] px-5 py-3.5 sm:px-8">
+            <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
+              <div className="flex items-center gap-2">
                 <img
                   src="/assets/logo-bps.png"
                   alt="Logo Badan Pusat Statistik"
-                  width={24}
-                  height={24}
-                  className="h-6 w-6 shrink-0 object-contain"
+                  width={20}
+                  height={20}
+                  className="h-5 w-5 shrink-0 object-contain"
                 />
-                <span>Terintegrasi dengan layanan resmi Badan Pusat Statistik.</span>
+                <span>Sumber data resmi Badan Pusat Statistik.</span>
               </div>
               <div className="flex flex-wrap items-center gap-1">
+                <Link
+                  href="/help"
+                  className="inline-flex min-h-[44px] items-center rounded-[10px] px-3 font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                >
+                  Panduan Penggunaan
+                </Link>
                 <a
                   href="https://www.bps.go.id/id"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] items-center rounded-md px-2.5 font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-4 hover:bg-[var(--bg-elevated)] dark:text-sky-300"
+                  className="inline-flex min-h-[44px] items-center rounded-[10px] px-3 font-semibold text-[#003c80] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300"
                 >
                   Portal bps.go.id
                 </a>
               </div>
-            </footer>
-          </section>
+            </div>
+          </footer>
         </main>
       ) : (
         /* State 2: Accessible Resizable Split-Pane Workspace */
@@ -656,6 +757,10 @@ export default function HomePage() {
                 messages={messages}
                 activeMessageId={activeMessageId}
                 isLoading={isLoading}
+                typingMessageId={typingMessageId}
+                onTypingComplete={(id) =>
+                  setTypingMessageId((prev) => (prev === id ? null : prev))
+                }
                 onSendMessage={handleSendMessage}
                 onSelectMessage={handleSelectMessage}
                 onSelectCitation={handleSelectCitation}

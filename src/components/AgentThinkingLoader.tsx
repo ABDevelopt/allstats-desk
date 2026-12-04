@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Loader2 } from "lucide-react";
 import { EMIL_ENTER, EMIL_STAGE_TRANSITION } from "@/lib/motion";
+import { AllstatsMark } from "./AllstatsBrandIcons";
 
 interface AgentThinkingLoaderProps {
   query?: string;
@@ -60,23 +61,12 @@ export function AgentThinkingLoader({ query, compact = false }: AgentThinkingLoa
       className="rounded-[16px] bg-[var(--bg-elevated)] p-5 sm:p-6"
     >
       <div className="flex items-center gap-3.5">
-        {/* 3-bar BPS palette signal visualizer (minor color markers on neutral chip) */}
+        {/* Bespoke AllStats Search prism mark in neutral chip */}
         <div
-          className="flex h-7 items-end gap-1 rounded-[8px] bg-[var(--bg-surface)] px-2 py-1.5 shadow-[var(--surface-shadow)]"
+          className="flex h-8 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-surface)] px-1.5 py-1.5 shadow-[var(--surface-shadow)]"
           aria-hidden="true"
         >
-          <span
-            className="allstats-bar h-3.5 w-1 rounded-full bg-[#5dab2c]"
-            style={{ animationDelay: "0ms" }}
-          />
-          <span
-            className="allstats-bar h-4 w-1 rounded-full bg-[#e27303]"
-            style={{ animationDelay: "180ms" }}
-          />
-          <span
-            className="allstats-bar h-4 w-1 rounded-full bg-[#0093dd]"
-            style={{ animationDelay: "360ms" }}
-          />
+          <AllstatsMark className="h-5 w-auto" />
         </div>
 
         <div className="min-w-0 flex-1 overflow-hidden">

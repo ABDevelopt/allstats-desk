@@ -169,6 +169,164 @@ body {
   }
 }
 
+/* Taka UI Liquid Glass transparent floating navbar (blur 32px, saturate 220%, dual-rim highlight) */
+.taka-liquid-glass-header {
+  background: linear-gradient(
+    180deg,
+    rgba(246, 247, 249, 0.52) 0%,
+    rgba(246, 247, 249, 0.24) 100%
+  );
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+:root.dark .taka-liquid-glass-header,
+[data-theme="dark"] .taka-liquid-glass-header {
+  background: linear-gradient(
+    180deg,
+    rgba(18, 22, 32, 0.44) 0%,
+    rgba(11, 15, 23, 0.22) 100%
+  );
+  -webkit-backdrop-filter: blur(32px) saturate(220%);
+  backdrop-filter: blur(32px) saturate(220%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+.taka-liquid-glass-pill {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.08s ease-out;
+}
+
+.taka-liquid-glass-pill:hover {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+:root.dark .taka-liquid-glass-pill,
+[data-theme="dark"] .taka-liquid-glass-pill {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+:root.dark .taka-liquid-glass-pill:hover,
+[data-theme="dark"] .taka-liquid-glass-pill:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.taka-liquid-glass-pill:active {
+  transform: scale(0.975);
+  transition: transform 0.08s ease-out;
+}
+
+/* Soft, eye-friendly rotating 3-color AllStats Search aurora perimeter */
+@keyframes allstats-prompt-rim-spin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.allstats-prompt-aurora-shell {
+  position: relative;
+  isolation: isolate;
+  border-radius: 25px;
+  padding: 1.5px;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+:root.dark .allstats-prompt-aurora-shell,
+[data-theme="dark"] .allstats-prompt-aurora-shell {
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.allstats-prompt-aurora-glow,
+.allstats-prompt-aurora-ring {
+  pointer-events: none;
+  position: absolute;
+  overflow: hidden;
+}
+
+.allstats-prompt-aurora-glow {
+  inset: -5px;
+  z-index: 0;
+  border-radius: 30px;
+  filter: blur(20px);
+  opacity: 0.14;
+  transition: opacity 0.35s ease;
+}
+
+.allstats-prompt-aurora-ring {
+  inset: 0;
+  z-index: 1;
+  border-radius: 25px;
+  opacity: 0.62;
+  transition: opacity 0.35s ease;
+}
+
+.allstats-prompt-aurora-glow::before,
+.allstats-prompt-aurora-ring::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 220%;
+  aspect-ratio: 1;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(0, 147, 221, 0.55) 45deg,
+    rgba(56, 189, 248, 0.62) 95deg,
+    rgba(104, 185, 46, 0.46) 150deg,
+    rgba(236, 138, 28, 0.48) 205deg,
+    transparent 265deg,
+    transparent 360deg
+  );
+  animation: allstats-prompt-rim-spin 14s linear infinite;
+  will-change: transform;
+}
+
+.allstats-prompt-aurora-shell:focus-within .allstats-prompt-aurora-glow {
+  opacity: 0.24;
+}
+
+.allstats-prompt-aurora-shell:focus-within .allstats-prompt-aurora-ring {
+  opacity: 0.85;
+}
+
+:root.dark .allstats-prompt-aurora-glow,
+[data-theme="dark"] .allstats-prompt-aurora-glow {
+  opacity: 0.2;
+}
+
+:root.dark .allstats-prompt-aurora-shell:focus-within .allstats-prompt-aurora-glow,
+[data-theme="dark"] .allstats-prompt-aurora-shell:focus-within .allstats-prompt-aurora-glow {
+  opacity: 0.34;
+}
+
+:root.dark .allstats-prompt-aurora-ring,
+[data-theme="dark"] .allstats-prompt-aurora-ring {
+  opacity: 0.72;
+}
+
+:root.dark .allstats-prompt-aurora-shell:focus-within .allstats-prompt-aurora-ring,
+[data-theme="dark"] .allstats-prompt-aurora-shell:focus-within .allstats-prompt-aurora-ring {
+  opacity: 0.9;
+}
+
 .allstats-shimmer-text {
   background-image: linear-gradient(
     110deg,
