@@ -144,6 +144,73 @@ describe("webapi", () => {
     ]);
   });
 
+  it("parseBpsHtmlTable cleans Excel-exported BPS static tables with title banner, multi-row td headers, and footer notes", () => {
+    const html = `
+      <table>
+        <tbody>
+          <tr><td colspan="4">Inflasi Kota Surabaya Tahun 2021</td></tr>
+          <tr>
+            <td rowspan="3">Bulan</td>
+            <td colspan="3">2021</td>
+          </tr>
+          <tr>
+            <td rowspan="2">Bulanan</td>
+            <td rowspan="2">Kumulatif</td>
+            <td rowspan="2">YoY</td>
+          </tr>
+          <tr></tr>
+          <tr><td>Januari</td><td>0,37</td><td>0,37</td><td>1,18</td></tr>
+          <tr><td>Februari</td><td>0,29</td><td>0,66</td><td>1,15</td></tr>
+          <tr><td>Maret</td><td>0,09</td><td>0,74</td><td>1,23</td></tr>
+          <tr><td colspan="4">Sumber: Badan Pusat Statistik Kota Surabaya</td></tr>
+        </tbody>
+      </table>
+    `;
+
+    const parsed = parseBpsHtmlTable(html);
+    expect(parsed.headers).toEqual([
+      "Bulan",
+      "2021 - Bulanan",
+      "2021 - Kumulatif",
+      "2021 - YoY",
+    ]);
+    expect(parsed.rows).toEqual([
+      { Bulan: "Januari", "2021 - Bulanan": 0.37, "2021 - Kumulatif": 0.37, "2021 - YoY": 1.18 },
+      { Bulan: "Februari", "2021 - Bulanan": 0.29, "2021 - Kumulatif": 0.66, "2021 - YoY": 1.15 },
+      { Bulan: "Maret", "2021 - Bulanan": 0.09, "2021 - Kumulatif": 0.74, "2021 - YoY": 1.23 },
+    ]);
+  });
+
+  it("parseBpsHtmlTable strips column-index rows (1)(2)(3), phantom empty columns, and unmerged repeated td headers", () => {
+    const html = `
+      <table>
+        <tbody>
+          <tr><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td>Inflasi Kota Surabaya</td><td>Inflasi Kota Surabaya</td><td>Inflasi Kota Surabaya</td><td>Inflasi Kota Surabaya</td><td></td></tr>
+          <tr><td>Bulan</td><td>2021</td><td>2021</td><td>2021</td><td></td></tr>
+          <tr><td>Bulan</td><td>Bulanan</td><td>Kumulatif</td><td>YoY</td><td></td></tr>
+          <tr><td>Bulan</td><td>Bulanan</td><td>Kumulatif</td><td>YoY</td><td></td></tr>
+          <tr><td>(1)</td><td>(2)</td><td>(3)</td><td>(4)</td><td></td></tr>
+          <tr><td>April</td><td>0.09</td><td>0.84</td><td>1.49</td><td></td></tr>
+          <tr><td>Mei</td><td>0.27</td><td>1.03</td><td>1.61</td><td></td></tr>
+          <tr><td colspan="4">Catatan: * Angka sementara</td><td></td></tr>
+        </tbody>
+      </table>
+    `;
+
+    const parsed = parseBpsHtmlTable(html);
+    expect(parsed.headers).toEqual([
+      "Bulan",
+      "2021 - Bulanan",
+      "2021 - Kumulatif",
+      "2021 - YoY",
+    ]);
+    expect(parsed.rows).toEqual([
+      { Bulan: "April", "2021 - Bulanan": 0.09, "2021 - Kumulatif": 0.84, "2021 - YoY": 1.49 },
+      { Bulan: "Mei", "2021 - Bulanan": 0.27, "2021 - Kumulatif": 1.03, "2021 - YoY": 1.61 },
+    ]);
+  });
+
   it("dynamicDataToTableAndChart decodes composite keys into table and time-series chart", () => {
     const dynamic: BpsDynamicData = {
       varId: 361,

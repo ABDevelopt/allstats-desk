@@ -248,27 +248,66 @@ interface RawCell {
   colspan: number;
 }
 
-function expandTableRowsToGrid(
+interface GridRowMeta {
+  hasTh: boolean;
+  hasTd: boolean;
+  rawCellCount: number;
+  maxRowspanEnd: number;
+  hasColspan: boolean;
+  isEmpty: boolean;
+  isSingleValueAcrossRow: boolean;
+}
+
+function expandTableRowsToGridWithMeta(
   $: cheerio.CheerioAPI,
   rowElements: cheerio.Cheerio<any>
-): string[][] {
+): { grid: string[][]; metas: GridRowMeta[] } {
   const grid: string[][] = [];
   const occupied: boolean[][] = [];
+  const rawMeta: Array<{
+    hasTh: boolean;
+    hasTd: boolean;
+    rawCellCount: number;
+    maxRowspanEnd: number;
+    hasColspan: boolean;
+  }> = [];
 
   rowElements.each((rowIdx, trEl) => {
     if (!grid[rowIdx]) grid[rowIdx] = [];
     if (!occupied[rowIdx]) occupied[rowIdx] = [];
 
+    const $tr = $(trEl);
+    const $children = $tr.children("th, td");
+    let hasTh = false;
+    let hasTd = false;
+    let hasColspan = false;
+    let maxRowspanEnd = rowIdx;
+
     const cells: RawCell[] = [];
-    $(trEl)
-      .children("th, td")
-      .each((_, cellEl) => {
-        const $cell = $(cellEl);
-        const text = $cell.text().replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
-        const rowspan = Math.max(1, Number.parseInt($cell.attr("rowspan") || "1", 10) || 1);
-        const colspan = Math.max(1, Number.parseInt($cell.attr("colspan") || "1", 10) || 1);
-        cells.push({ text, rowspan, colspan });
-      });
+    $children.each((_, cellEl) => {
+      const tag = (cellEl as { tagName?: string; name?: string }).tagName ?? (cellEl as { name?: string }).name ?? "";
+      if (tag.toLowerCase() === "th") hasTh = true;
+      if (tag.toLowerCase() === "td") hasTd = true;
+
+      const $cell = $(cellEl);
+      const rawHtml = $cell.html();
+      const text = cleanBpsText(rawHtml !== null ? rawHtml : $cell.text());
+      const rowspan = Math.max(1, Number.parseInt($cell.attr("rowspan") || "1", 10) || 1);
+      const colspan = Math.max(1, Number.parseInt($cell.attr("colspan") || "1", 10) || 1);
+      if (colspan > 1) hasColspan = true;
+      if (rowspan > 1) {
+        maxRowspanEnd = Math.max(maxRowspanEnd, rowIdx + rowspan - 1);
+      }
+      cells.push({ text, rowspan, colspan });
+    });
+
+    rawMeta[rowIdx] = {
+      hasTh,
+      hasTd,
+      rawCellCount: cells.length,
+      maxRowspanEnd,
+      hasColspan,
+    };
 
     let colCursor = 0;
     for (const cell of cells) {
@@ -290,18 +329,97 @@ function expandTableRowsToGrid(
   });
 
   const maxCols = grid.reduce((max, row) => Math.max(max, row.length), 0);
-  return grid.map((row) => {
+  const normalizedGrid: string[][] = [];
+  const metas: GridRowMeta[] = [];
+
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r] ?? [];
     const normalized: string[] = [];
-    for (let i = 0; i < maxCols; i++) {
-      normalized.push(row[i] ?? "");
+    const nonEmpty = new Set<string>();
+    for (let c = 0; c < maxCols; c++) {
+      const val = (row[c] ?? "").trim();
+      normalized.push(val);
+      if (val) nonEmpty.add(val.toLowerCase());
     }
-    return normalized;
-  });
+    const base = rawMeta[r] ?? {
+      hasTh: false,
+      hasTd: false,
+      rawCellCount: 0,
+      maxRowspanEnd: r,
+      hasColspan: false,
+    };
+    const isEmpty = nonEmpty.size === 0;
+    const isSingleValueAcrossRow = maxCols >= 2 && nonEmpty.size === 1;
+    normalizedGrid.push(normalized);
+    metas.push({
+      ...base,
+      isEmpty,
+      isSingleValueAcrossRow,
+    });
+  }
+
+  return { grid: normalizedGrid, metas };
+}
+
+function isFourDigitYear(val: string | number | null): boolean {
+  if (typeof val === "number") {
+    return Number.isInteger(val) && val >= 1900 && val <= 2100;
+  }
+  if (typeof val === "string") {
+    return /^(?:19|20)\d{2}(?:\s*\/\s*(?:19|20)?\d{2})?$/.test(val.trim());
+  }
+  return false;
+}
+
+function isColumnIndexRow(row: string[]): boolean {
+  const nonEmpty = row.filter((c) => c.trim().length > 0);
+  if (nonEmpty.length < 2) return false;
+  return nonEmpty.every((c) => /^\(\d+\)$/.test(c.trim()) || /^\[\d+\]$/.test(c.trim()));
+}
+
+function isMissingDataMarker(rawText: string): boolean {
+  const cleaned = rawText.trim();
+  return (
+    cleaned === "-" ||
+    cleaned === "..." ||
+    cleaned === ".." ||
+    /^n\/a$/i.test(cleaned) ||
+    cleaned === "–" ||
+    cleaned === "—"
+  );
+}
+
+function hasMeasurementValuesInDataCols(row: string[]): boolean {
+  for (let c = 1; c < row.length; c++) {
+    const raw = (row[c] ?? "").trim();
+    if (!raw) continue;
+    const parsed = parseCellValue(raw);
+    if (typeof parsed === "number" && !isFourDigitYear(parsed)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isFooterNoteRow(row: string[], meta?: GridRowMeta): boolean {
+  const nonEmpty = row.map((c) => c.trim()).filter(Boolean);
+  if (nonEmpty.length === 0) return true;
+  const first = nonEmpty[0];
+  const looksLikeNotePrefix =
+    /^(?:sumber|catatan|keterangan|ket\.|source|notes?|diolah dari|publikasi|\*+\s*[a-zA-Z]|\d+\)\s*[a-zA-Z])/i.test(
+      first
+    );
+  if (!looksLikeNotePrefix) return false;
+  // Footer notes span the row (single value repeated) or only occupy the first cell
+  const distinct = new Set(nonEmpty.map((v) => v.toLowerCase()));
+  return distinct.size === 1 || Boolean(meta?.isSingleValueAcrossRow) || nonEmpty.length === 1;
 }
 
 /**
- * Parses an HTML `<table>` string (including multi-level `rowspan` and `colspan` headers/rows)
- * into flat `headers` and typed `rows` objects.
+ * Parses an HTML `<table>` string (including Excel-exported BPS static tables with
+ * full-width title banners, multi-level `<td>` `rowspan`/`colspan` headers,
+ * column-numbering rows `(1) (2)`, and footer source/note rows) into clean flat
+ * `headers` and typed `rows` objects.
  */
 export function parseBpsHtmlTable(html: string): {
   headers: string[];
@@ -318,36 +436,163 @@ export function parseBpsHtmlTable(html: string): {
     return { headers: [], rows: [] };
   }
 
-  let $headerRows = $table.find("> thead > tr");
-  let $bodyRows = $table.find("> tbody > tr");
+  const $theadRows = $table.find("> thead > tr");
+  const $tbodyRows = $table.find("> tbody > tr");
 
-  if ($headerRows.length === 0) {
+  let headerGrid: string[][];
+  let bodyGrid: string[][];
+  let bodyMetas: GridRowMeta[];
+
+  if ($theadRows.length > 0) {
+    const expandedHead = expandTableRowsToGridWithMeta($, $theadRows);
+    const expandedBody = expandTableRowsToGridWithMeta($, $tbodyRows);
+    headerGrid = expandedHead.grid;
+    const headMetas = expandedHead.metas;
+
+    // Drop leading blank or full-width title banner rows inside <thead> if real headers follow
+    let headStart = 0;
+    while (
+      headStart < headerGrid.length - 1 &&
+      (headMetas[headStart].isEmpty || headMetas[headStart].isSingleValueAcrossRow)
+    ) {
+      headStart++;
+    }
+    headerGrid = headerGrid.slice(headStart);
+    bodyGrid = expandedBody.grid;
+    bodyMetas = expandedBody.metas;
+  } else {
     const $allRows = $table.find("> tbody > tr, > tr");
     if ($allRows.length === 0) {
       return { headers: [], rows: [] };
     }
 
-    // Detect leading header rows: rows that contain <th> and no <td>
-    let headerCount = 0;
-    $allRows.each((idx, tr) => {
-      const $tr = $(tr);
-      const hasTh = $tr.children("th").length > 0;
-      const hasTd = $tr.children("td").length > 0;
-      if (idx === headerCount && hasTh && !hasTd) {
-        headerCount++;
-      }
-    });
-
-    if (headerCount === 0) {
-      headerCount = 1;
+    const { grid: allGrid, metas: allMetas } = expandTableRowsToGridWithMeta($, $allRows);
+    if (allGrid.length === 0) {
+      return { headers: [], rows: [] };
     }
 
-    $headerRows = $allRows.slice(0, headerCount);
-    $bodyRows = $allRows.slice(headerCount);
+    // Check whether the table has at least one row with >= 2 distinct non-empty cells
+    const hasMultiValueRow = allMetas.some(
+      (m) => !m.isEmpty && !m.isSingleValueAcrossRow
+    );
+
+    // 1. Skip leading blank rows and full-width title/subtitle banner rows
+    let headerStart = 0;
+    while (
+      headerStart < allGrid.length - 1 &&
+      (allMetas[headerStart].isEmpty ||
+        (hasMultiValueRow && allMetas[headerStart].isSingleValueAcrossRow))
+    ) {
+      headerStart++;
+    }
+
+    // 2. Detect multi-level header block (supports both <th> and Excel-exported <td> headers)
+    let headerEnd = headerStart;
+    let headerRowspanReach = Math.min(
+      allGrid.length - 1,
+      allMetas[headerStart].maxRowspanEnd
+    );
+
+    const startsWithThOnly =
+      allMetas[headerStart].hasTh && !allMetas[headerStart].hasTd;
+
+    if (startsWithThOnly) {
+      for (let r = headerStart + 1; r < allGrid.length; r++) {
+        const isThOnly = allMetas[r].hasTh && !allMetas[r].hasTd;
+        if (isThOnly || r <= headerRowspanReach) {
+          headerEnd = r;
+          headerRowspanReach = Math.max(
+            headerRowspanReach,
+            Math.min(allGrid.length - 1, allMetas[r].maxRowspanEnd)
+          );
+        } else {
+          break;
+        }
+      }
+    } else {
+      const tableHasNumericDataRows = allGrid
+        .slice(headerStart + 1)
+        .some((row) => hasMeasurementValuesInDataCols(row));
+
+      const maxHeaderRows = Math.min(allGrid.length - 1, headerStart + 6);
+      for (let r = headerStart + 1; r < maxHeaderRows; r++) {
+        const row = allGrid[r];
+        const meta = allMetas[r];
+
+        // Any row spanned by a header rowspan above belongs to the header
+        if (r <= headerRowspanReach) {
+          headerEnd = r;
+          headerRowspanReach = Math.max(
+            headerRowspanReach,
+            Math.min(allGrid.length - 1, meta.maxRowspanEnd)
+          );
+          continue;
+        }
+
+        if (meta.isEmpty || isColumnIndexRow(row)) {
+          break;
+        }
+
+        if (hasMeasurementValuesInDataCols(row)) {
+          break;
+        }
+
+        const prevFirstCol = (allGrid[headerEnd][0] ?? "").trim().toLowerCase();
+        const currFirstCol = (row[0] ?? "").trim().toLowerCase();
+        const firstColContinuesHeader =
+          currFirstCol === "" || (prevFirstCol !== "" && currFirstCol === prevFirstCol);
+
+        const dataCols = row.slice(1).map((c) => c.trim()).filter(Boolean);
+        const hasMissingMarker = dataCols.some((c) => isMissingDataMarker(c));
+        const hasAnyNonYearNumber = dataCols.some((c) => {
+          const parsed = parseCellValue(c);
+          return typeof parsed === "number" && !isFourDigitYear(parsed);
+        });
+        const allDataColsAreHeaderLike =
+          dataCols.length > 0 && !hasMissingMarker && !hasAnyNonYearNumber;
+
+        const isMergedSubheader = meta.hasColspan && !meta.isSingleValueAcrossRow;
+
+        if (
+          isMergedSubheader ||
+          (firstColContinuesHeader && allDataColsAreHeaderLike) ||
+          (tableHasNumericDataRows && allDataColsAreHeaderLike)
+        ) {
+          headerEnd = r;
+          headerRowspanReach = Math.max(
+            headerRowspanReach,
+            Math.min(allGrid.length - 1, meta.maxRowspanEnd)
+          );
+        } else {
+          break;
+        }
+      }
+    }
+
+    headerGrid = allGrid.slice(headerStart, headerEnd + 1);
+    bodyGrid = allGrid.slice(headerEnd + 1);
+    bodyMetas = allMetas.slice(headerEnd + 1);
   }
 
-  const headerGrid = expandTableRowsToGrid($, $headerRows);
-  const bodyGrid = expandTableRowsToGrid($, $bodyRows);
+  // Drop leading blank rows and BPS column numbering rows like (1) | (2) | (3)
+  let bodyStart = 0;
+  while (
+    bodyStart < bodyGrid.length &&
+    (bodyMetas[bodyStart]?.isEmpty || isColumnIndexRow(bodyGrid[bodyStart]))
+  ) {
+    bodyStart++;
+  }
+  bodyGrid = bodyGrid.slice(bodyStart);
+  bodyMetas = bodyMetas.slice(bodyStart);
+
+  // Drop trailing blank rows and footer source/note rows
+  while (
+    bodyGrid.length > 0 &&
+    isFooterNoteRow(bodyGrid[bodyGrid.length - 1], bodyMetas[bodyGrid.length - 1])
+  ) {
+    bodyGrid.pop();
+    bodyMetas.pop();
+  }
 
   const colCount = Math.max(
     headerGrid[0]?.length ?? 0,
@@ -358,17 +603,36 @@ export function parseBpsHtmlTable(html: string): {
     return { headers: [], rows: [] };
   }
 
-  // Build unique column headers from multi-row header grid
+  // Build clean multi-level column headers and filter completely empty phantom columns
+  const keptColIndices: number[] = [];
   const rawHeaders: string[] = [];
+
   for (let c = 0; c < colCount; c++) {
     const parts: string[] = [];
+    const seenLower = new Set<string>();
     for (let r = 0; r < headerGrid.length; r++) {
       const val = (headerGrid[r]?.[c] ?? "").trim();
-      if (val && parts[parts.length - 1] !== val) {
+      if (!val) continue;
+      const lower = val.toLowerCase();
+      if (!seenLower.has(lower)) {
+        seenLower.add(lower);
         parts.push(val);
       }
     }
-    rawHeaders.push(parts.length > 0 ? parts.join(" - ") : `Kolom ${c + 1}`);
+
+    const hasBodyDataInCol = bodyGrid.some(
+      (row) => (row[c] ?? "").trim().length > 0
+    );
+    if (parts.length === 0 && !hasBodyDataInCol) {
+      continue;
+    }
+
+    keptColIndices.push(c);
+    rawHeaders.push(parts.length > 0 ? parts.join(" - ") : `Kolom ${keptColIndices.length}`);
+  }
+
+  if (keptColIndices.length === 0) {
+    return { headers: [], rows: [] };
   }
 
   // Ensure unique header names
@@ -383,9 +647,10 @@ export function parseBpsHtmlTable(html: string): {
   for (const rowCells of bodyGrid) {
     const record: Record<string, string | number | null> = {};
     let hasNonNull = false;
-    for (let c = 0; c < headers.length; c++) {
-      const val = parseCellValue(rowCells[c] ?? "");
-      record[headers[c]] = val;
+    for (let idx = 0; idx < keptColIndices.length; idx++) {
+      const colIdx = keptColIndices[idx];
+      const val = parseCellValue(rowCells[colIdx] ?? "");
+      record[headers[idx]] = val;
       if (val !== null) hasNonNull = true;
     }
     if (hasNonNull) {
