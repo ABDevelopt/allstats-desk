@@ -19,7 +19,7 @@ export function AppProviders({ children }: AppProvidersProps) {
       {children}
       <Toaster
         position="bottom-right"
-        gap={10}
+        gap={12}
         visibleToasts={3}
         icons={{
           success: (
@@ -49,6 +49,12 @@ export function AppProviders({ children }: AppProvidersProps) {
         }}
         toastOptions={{
           duration: 2800,
+          classNames: {
+            toast:
+              "bg-[var(--bg-surface)]! text-[var(--text-primary)]! border-none!",
+            title: "text-[var(--text-primary)]!",
+            description: "text-[var(--text-secondary)]!",
+          },
           style: {
             background: "var(--bg-surface)",
             color: "var(--text-primary)",
@@ -56,9 +62,9 @@ export function AppProviders({ children }: AppProvidersProps) {
             borderRadius: "12px",
             boxShadow:
               "var(--surface-shadow), 0 10px 26px rgba(15, 23, 42, 0.12)",
-            fontSize: "12.5px",
+            fontSize: "15px",
             fontWeight: 500,
-            padding: "12px 14px",
+            padding: "14px 16px",
           },
         }}
       />

@@ -32,3 +32,7 @@ cookie*.txt
 *.db
 *.pem
 *.key
+allstats-desk-cpanel.zip
+__pycache__/
+*.pyc
+

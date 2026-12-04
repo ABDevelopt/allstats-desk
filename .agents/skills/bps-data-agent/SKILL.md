@@ -143,6 +143,7 @@ Every statistical claim, table, chart, publication, or press release presented t
 2. **Domain / Region**: Official BPS unit name and 4-digit domain code (e.g., `BPS Kabupaten Penajam Paser Utara (6409)` or `BPS RI / Nasional (0000)`).
 3. **Period**: Exact data period or release date (e.g., `2025`, `Oktober 2026`, `Rilis 01 Desember 2026`).
 4. **Official URL**: Direct official BPS portal or download URL returned by the source (e.g., `https://www.bps.go.id/id/...` or `https://[domain].bps.go.id/...`). Never fabricate URLs.
+5. **Concise & Backdoor-Clean Output**: Keep explanations concise and essential, presenting only numbers, tables, covers, and direct `bps.go.id` content links the user actually needs. Treat `Web API BPS` strictly as an internal retrieval layer; never advertise `"Web API BPS"` labels or raw `webapi.bps.go.id/v1/api/...` endpoints in user-facing UI or prose.
 
 #### Standard Citation Template
 Use this concise format inline or in a dedicated **Sumber Resmi BPS** section at the end of the response:

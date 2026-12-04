@@ -47,12 +47,24 @@ export interface BpsTableResult {
   officialUrl?: string;
   /** Sanitized Web API endpoint path when table is generated from Web API BPS. */
   apiEndpoint?: string;
+  /** Raw multidimensional metadata attached to dynamic tables for interactive pivoting. */
+  dynamicMeta?: BpsDynamicTableMeta;
 }
 
 /** Dimension option entry used in BPS Dynamic Data (Query Builder). */
 export interface BpsDimensionItem {
   val: string | number;
   label: string;
+}
+
+/** Multidimensional metadata attached to a dynamic table for client-side pivoting. */
+export interface BpsDynamicTableMeta {
+  varId: string | number;
+  vervar: BpsDimensionItem[];
+  turvar: BpsDimensionItem[];
+  tahun: BpsDimensionItem[];
+  turtahun: BpsDimensionItem[];
+  datacontent: Record<string, string | number | null>;
 }
 
 /** Multidimensional dynamic variable response from `/list/model/data/`. */
@@ -147,6 +159,7 @@ export interface BpsSearchResult {
   domainName?: string;
   date?: string;
   url: string;
+  coverUrl?: string;
   source: "webapi" | "scraper";
 }
 
@@ -173,7 +186,7 @@ export interface BpsChartSeries {
 /** Unified resource card item rendered in the Publications / BRS / Indicators tab. */
 export interface BpsResourceItem {
   id: string;
-  kind: "publication" | "pressrelease" | "indicator" | "search";
+  kind: "publication" | "pressrelease" | "indicator" | "infographic" | "search";
   title: string;
   domain?: string;
   domainName?: string;
@@ -202,6 +215,7 @@ export interface AgentSourceCitation {
     | "publication"
     | "pressrelease"
     | "indicator"
+    | "infographic"
     | "search";
   domain?: string;
   domainName?: string;
@@ -210,6 +224,9 @@ export interface AgentSourceCitation {
   apiEndpoint?: string;
   toolUsed?: string;
 }
+
+/** Preferred workspace tab for presenting the primary agent output. */
+export type AgentPreferredTab = "tables" | "charts" | "resources" | "sources";
 
 /** Structured response payload returned by `POST /api/chat` and the Agent Orchestrator. */
 export interface AgentResponsePayload {
@@ -231,6 +248,10 @@ export interface AgentResponsePayload {
   toolsCalled?: string[];
   /** Non-fatal warnings (e.g. missing API key fallback notice). */
   warnings?: string[];
+  /** Preferred workspace result tab hinted by the active skill or output shape. */
+  preferredTab?: AgentPreferredTab;
+  /** Canonical slash command skill applied to this response (e.g. "/table"). */
+  activeSkill?: string;
 }
 
 /** Single message item stored in client chat history and sent to `POST /api/chat`. */

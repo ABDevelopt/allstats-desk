@@ -95,6 +95,13 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
+  if (body.rows.length === 0) {
+    return NextResponse.json(
+      { error: "Data baris kosong tidak dapat diekspor." },
+      { status: 400 },
+    );
+  }
+
   const headers = body.headers as string[];
   const rows = body.rows as ExportRowInput[];
   const filename = buildSafeFilename(body.title, format);

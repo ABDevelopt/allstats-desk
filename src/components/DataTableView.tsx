@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   ArrowUpDown,
   ChevronDown,
@@ -17,6 +18,7 @@ import {
   Table2,
   X,
 } from "lucide-react";
+import { formatRegionLabel } from "@/lib/bps/region-label";
 import type { BpsTableResult } from "@/lib/bps/types";
 
 interface DataTableViewProps {
@@ -30,12 +32,11 @@ interface SortState {
   direction: SortDirection;
 }
 
-const SOURCE_LABELS: Record<BpsTableResult["source"], string> = {
-  webapi: "Web API BPS",
-  dynamic: "Web API BPS (Dinamis)",
+const SOURCE_LABELS: Partial<Record<BpsTableResult["source"], string>> = {
+  dynamic: "Tabel Dinamis BPS",
   scraper: "Portal bps.go.id",
   "publication-pdf": "Dari Publikasi PDF",
-  yearbook: "Web API BPS (Buku Tahunan)",
+  yearbook: "Buku Tahunan BPS",
 };
 
 /**
@@ -103,8 +104,65 @@ function makeUniqueHeaderKeys(headers: string[]): string[] {
   });
 }
 
+type PeriodCountOption = "3" | "5" | "all";
+
 function stripHtmlTags(text: string): string {
   return text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function isTrivialDimensionLabel(label: string, trivialWords: string[]): boolean {
+  const norm = stripHtmlTags(label).toLowerCase();
+  return !norm || trivialWords.includes(norm);
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function buildSpreadsheetMlXml(
+  title: string,
+  headers: string[],
+  rows: (string | number | null)[][],
+): string {
+  const safeSheetTitle = escapeXml(stripHtmlTags(title).slice(0, 31) || "Data BPS").replace(
+    /[:\\/?*\[\]]/g,
+    " ",
+  );
+
+  const renderCell = (cell: string | number | null | undefined, isHeader = false) => {
+    if (isHeader) {
+      return `<Cell ss:StyleID="Header"><Data ss:Type="String">${escapeXml(String(cell ?? ""))}</Data></Cell>`;
+    }
+    if (cell === null || cell === undefined || String(cell).trim() === "") {
+      return `<Cell><Data ss:Type="String"></Data></Cell>`;
+    }
+    const numVal = typeof cell === "number" ? (Number.isFinite(cell) ? cell : null) : parseNumericValue(cell);
+    if (numVal !== null) {
+      return `<Cell><Data ss:Type="Number">${numVal}</Data></Cell>`;
+    }
+    return `<Cell><Data ss:Type="String">${escapeXml(String(cell))}</Data></Cell>`;
+  };
+
+  const headerRowXml = `<Row>${headers.map((h) => renderCell(h, true)).join("")}</Row>`;
+  const bodyRowsXml = rows
+    .map((row) => `<Row>${headers.map((_, idx) => renderCell(row[idx])).join("")}</Row>`)
+    .join("");
+
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<?mso-application progid="Excel.Sheet"?>`,
+    `<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">`,
+    `<Styles><Style ss:ID="Header"><Font ss:Bold="1"/></Style></Styles>`,
+    `<Worksheet ss:Name="${safeSheetTitle}">`,
+    `<Table>${headerRowXml}${bodyRowsXml}</Table>`,
+    `</Worksheet>`,
+    `</Workbook>`,
+  ].join("");
 }
 
 function slugifyFilename(title: string): string {
@@ -132,18 +190,27 @@ function extractFilenameFromHeader(header: string | null, fallback: string): str
 
 export function DataTableView({ tables }: DataTableViewProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [searchQuery, setSearchQuery] = useState("");
   const [sortState, setSortState] = useState<SortState>({ columnIndex: -1, direction: null });
-  const [exportingFormat, setExportingFormat] = useState<"csv" | "json" | null>(null);
+  const [rowFilter, setRowFilter] = useState("");
+  const [selectedTurvar, setSelectedTurvar] = useState<string>("all");
+  const [periodCount, setPeriodCount] = useState<PeriodCountOption>("all");
+  const [isTransposed, setIsTransposed] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<"csv" | "json" | "excel" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [freezeColumns, setFreezeColumns] = useState(true);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
   const downloadMenuRef = useRef<HTMLDivElement>(null);
 
+  const resetDynamicControls = () => {
+    setRowFilter("");
+    setSelectedTurvar("all");
+    setPeriodCount("all");
+    setIsTransposed(false);
+  };
+
   useEffect(() => {
     setSelectedIndex(0);
-    setSearchQuery("");
     setSortState({ columnIndex: -1, direction: null });
+    resetDynamicControls();
     setExportError(null);
     setDownloadMenuOpen(false);
   }, [tables]);
@@ -169,13 +236,168 @@ export function DataTableView({ tables }: DataTableViewProps) {
   }, [downloadMenuOpen]);
 
   const activeTable = tables[selectedIndex] ?? tables[0];
+  const dynamicMeta = activeTable?.dynamicMeta;
+
+  const { viewHeaders, viewRows, exportTitle } = useMemo(() => {
+    if (!activeTable) {
+      return {
+        viewHeaders: [] as string[],
+        viewRows: [] as (string | number | null)[][],
+        exportTitle: "data-bps",
+      };
+    }
+
+    let baseHeaders = activeTable.headers;
+    let baseRows = activeTable.rows;
+    let resolvedTitle = stripHtmlTags(activeTable.title);
+
+    if (
+      dynamicMeta &&
+      dynamicMeta.vervar.length > 0 &&
+      (selectedTurvar !== "all" || periodCount !== "all")
+    ) {
+      const varIdStr = String(dynamicMeta.varId);
+      const turvarList =
+        dynamicMeta.turvar.length > 0 ? dynamicMeta.turvar : [{ val: 0, label: "" }];
+      const tahunList =
+        dynamicMeta.tahun.length > 0 ? dynamicMeta.tahun : [{ val: "", label: "Nilai" }];
+      const turtahunList =
+        dynamicMeta.turtahun.length > 0 ? dynamicMeta.turtahun : [{ val: 0, label: "" }];
+
+      const matchedTurvar =
+        selectedTurvar === "all"
+          ? null
+          : turvarList.find((tv) => String(tv.val) === selectedTurvar) ?? null;
+      const activeTurvars = matchedTurvar ? [matchedTurvar] : turvarList;
+
+      if (matchedTurvar && stripHtmlTags(String(matchedTurvar.label))) {
+        resolvedTitle = `${resolvedTitle} - ${stripHtmlTags(String(matchedTurvar.label))}`;
+      }
+
+      let activeTahuns = tahunList;
+      if (periodCount !== "all") {
+        const limit = periodCount === "3" ? 3 : 5;
+        if (tahunList.length > limit) {
+          const indexed = tahunList.map((th, idx) => {
+            const numericLabel = Number(
+              stripHtmlTags(String(th.label)).replace(/[^\d.-]/g, ""),
+            );
+            const numericVal = Number(th.val);
+            const sortKey =
+              Number.isFinite(numericLabel) && numericLabel > 0
+                ? numericLabel
+                : Number.isFinite(numericVal)
+                  ? numericVal
+                  : idx;
+            return { idx, sortKey };
+          });
+          const newestIndices = new Set(
+            [...indexed]
+              .sort((a, b) => b.sortKey - a.sortKey)
+              .slice(0, limit)
+              .map((item) => item.idx),
+          );
+          activeTahuns = tahunList.filter((_, idx) => newestIndices.has(idx));
+        }
+      }
+
+      const includeTurvar =
+        selectedTurvar === "all" &&
+        (turvarList.length > 1 ||
+          !isTrivialDimensionLabel(turvarList[0]?.label ?? "", ["tidak ada", "none"]));
+      const includeTurtahun =
+        turtahunList.length > 1 ||
+        !isTrivialDimensionLabel(turtahunList[0]?.label ?? "", ["tahun", "tahunan", "annual"]);
+
+      const columns: Array<{
+        header: string;
+        turvarVal: string | number;
+        thVal: string | number;
+        turthVal: string | number;
+      }> = [];
+
+      for (const tv of activeTurvars) {
+        for (const th of activeTahuns) {
+          for (const tth of turtahunList) {
+            const periodParts: string[] = [];
+            if (includeTurtahun && tth.label) periodParts.push(stripHtmlTags(String(tth.label)));
+            if (th.label) periodParts.push(stripHtmlTags(String(th.label)));
+            const periodLabel = periodParts.join(" ") || String(th.val);
+
+            const headerParts: string[] = [];
+            if (includeTurvar && tv.label) headerParts.push(stripHtmlTags(String(tv.label)));
+            headerParts.push(periodLabel);
+
+            columns.push({
+              header: headerParts.join(" - "),
+              turvarVal: tv.val,
+              thVal: th.val,
+              turthVal: tth.val,
+            });
+          }
+        }
+      }
+
+      baseHeaders = ["Wilayah / Kategori", ...columns.map((c) => c.header)];
+      baseRows = dynamicMeta.vervar.map((vv) => {
+        const row: (string | number | null)[] = [stripHtmlTags(String(vv.label))];
+        for (const col of columns) {
+          const compositeKey = `${vv.val}${varIdStr}${col.turvarVal}${col.thVal}${col.turthVal}`;
+          const val = dynamicMeta.datacontent[compositeKey];
+          row.push(val !== undefined ? val : null);
+        }
+        return row;
+      });
+    }
+
+    const filterQuery = rowFilter.trim().toLowerCase();
+    const filteredRows = filterQuery
+      ? baseRows.filter((row) =>
+          stripHtmlTags(String(row[0] ?? "")).toLowerCase().includes(filterQuery),
+        )
+      : baseRows;
+
+    if (!isTransposed) {
+      return {
+        viewHeaders: baseHeaders,
+        viewRows: filteredRows,
+        exportTitle: resolvedTitle,
+      };
+    }
+
+    if (filteredRows.length === 0) {
+      return {
+        viewHeaders: ["Periode / Kategori"],
+        viewRows: [] as (string | number | null)[][],
+        exportTitle: resolvedTitle,
+      };
+    }
+
+    const transposedHeaders = [
+      "Periode / Kategori",
+      ...filteredRows.map((row) => stripHtmlTags(String(row[0] ?? "-")) || "-"),
+    ];
+    const transposedRows = baseHeaders.slice(1).map((colHeader, colOffset) => {
+      const origColIdx = colOffset + 1;
+      return [
+        stripHtmlTags(colHeader),
+        ...filteredRows.map((row) => row[origColIdx] ?? null),
+      ];
+    });
+
+    return {
+      viewHeaders: transposedHeaders,
+      viewRows: transposedRows,
+      exportTitle: resolvedTitle,
+    };
+  }, [activeTable, dynamicMeta, selectedTurvar, periodCount, rowFilter, isTransposed]);
 
   const numericColumns = useMemo(() => {
     if (!activeTable) return [] as boolean[];
-    return activeTable.headers.map((_, colIdx) => {
+    return viewHeaders.map((_, colIdx) => {
       let nonEmpty = 0;
       let numericCount = 0;
-      for (const row of activeTable.rows) {
+      for (const row of viewRows) {
         const val = row[colIdx];
         if (val === null || val === undefined || String(val).trim() === "") continue;
         nonEmpty += 1;
@@ -185,29 +407,20 @@ export function DataTableView({ tables }: DataTableViewProps) {
       }
       return nonEmpty > 0 && numericCount / nonEmpty >= 0.6;
     });
-  }, [activeTable]);
+  }, [activeTable, viewHeaders, viewRows]);
 
-  const filteredAndSortedRows = useMemo(() => {
+  const sortedRows = useMemo(() => {
     if (!activeTable) return [];
 
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = q
-      ? activeTable.rows.filter((row) =>
-          row.some((cell) =>
-            cell !== null && cell !== undefined && String(cell).toLowerCase().includes(q)
-          )
-        )
-      : activeTable.rows;
-
     if (sortState.columnIndex < 0 || !sortState.direction) {
-      return filtered;
+      return viewRows;
     }
 
     const colIdx = sortState.columnIndex;
     const dir = sortState.direction === "asc" ? 1 : -1;
     const isNumCol = numericColumns[colIdx] ?? false;
 
-    return [...filtered].sort((rowA, rowB) => {
+    return [...viewRows].sort((rowA, rowB) => {
       const a = rowA[colIdx];
       const b = rowB[colIdx];
 
@@ -232,7 +445,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
         }) * dir
       );
     });
-  }, [activeTable, searchQuery, sortState, numericColumns]);
+  }, [activeTable, viewRows, sortState, numericColumns]);
 
   const handleToggleSort = (colIdx: number) => {
     setSortState((prev) => {
@@ -246,14 +459,35 @@ export function DataTableView({ tables }: DataTableViewProps) {
     });
   };
 
-  const handleExport = async (format: "csv" | "json") => {
-    if (!activeTable) return;
+  const handleExport = async (format: "csv" | "json" | "excel") => {
+    if (!activeTable || sortedRows.length === 0) return;
     setExportingFormat(format);
     setExportError(null);
 
     try {
-      const uniqueHeaders = makeUniqueHeaderKeys(activeTable.headers);
-      const rowRecords: Record<string, string | number | null>[] = filteredAndSortedRows.map(
+      const uniqueHeaders = makeUniqueHeaderKeys(viewHeaders);
+
+      if (format === "excel") {
+        const xmlContent = buildSpreadsheetMlXml(exportTitle, uniqueHeaders, sortedRows);
+        const blob = new Blob([xmlContent], {
+          type: "application/vnd.ms-excel;charset=utf-8",
+        });
+        const filename = `${slugifyFilename(exportTitle)}.xls`;
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+        toast.success("Berkas Excel siap diunduh", {
+          description: filename,
+        });
+        return;
+      }
+
+      const rowRecords: Record<string, string | number | null>[] = sortedRows.map(
         (row) => {
           const record: Record<string, string | number | null> = {};
           uniqueHeaders.forEach((header, idx) => {
@@ -268,7 +502,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           format,
-          title: activeTable.title,
+          title: exportTitle,
           headers: uniqueHeaders,
           rows: rowRecords,
         }),
@@ -280,7 +514,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
       }
 
       const blob = await res.blob();
-      const fallbackName = `${slugifyFilename(activeTable.title)}.${format}`;
+      const fallbackName = `${slugifyFilename(exportTitle)}.${format}`;
       const filename = extractFilenameFromHeader(
         res.headers.get("Content-Disposition"),
         fallbackName
@@ -313,7 +547,8 @@ export function DataTableView({ tables }: DataTableViewProps) {
     const shareTitle = stripHtmlTags(activeTable.title);
     const shareUrl =
       activeTable.officialUrl || (typeof window !== "undefined" ? window.location.href : "");
-    const shareText = `${shareTitle} (${SOURCE_LABELS[activeTable.source]})`;
+    const sourceLabel = SOURCE_LABELS[activeTable.source];
+    const shareText = sourceLabel ? `${shareTitle} (${sourceLabel})` : shareTitle;
 
     try {
       if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -359,9 +594,9 @@ export function DataTableView({ tables }: DataTableViewProps) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {tables.length > 1 && (
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Pilih tabel statistik">
+        <div className="flex flex-wrap gap-2.5" role="tablist" aria-label="Pilih tabel statistik">
           {tables.map((tbl, idx) => {
             const isSelected = idx === selectedIndex;
             return (
@@ -372,8 +607,8 @@ export function DataTableView({ tables }: DataTableViewProps) {
                 aria-selected={isSelected}
                 onClick={() => {
                   setSelectedIndex(idx);
-                  setSearchQuery("");
                   setSortState({ columnIndex: -1, direction: null });
+                  resetDynamicControls();
                   setExportError(null);
                   setDownloadMenuOpen(false);
                 }}
@@ -385,7 +620,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
               >
                 <span className="max-w-[240px] truncate">{stripHtmlTags(tbl.title)}</span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-[11px] ${
+                  className={`rounded-full px-2 py-0.5 text-[13.5px] tabular-nums ${
                     isSelected
                       ? "bg-white/20 text-white"
                       : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
@@ -399,10 +634,10 @@ export function DataTableView({ tables }: DataTableViewProps) {
         </div>
       )}
 
-      <div className="rounded-[16px] bg-[var(--bg-surface)] p-4 shadow-[var(--surface-shadow)] sm:p-6">
-        {/* Official BPS Table Header & Action Toolbar */}
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="space-y-2">
+      <div className="rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)] sm:p-7">
+        {/* Official BPS Table Header & Simplified Action Toolbar */}
+        <div className="flex flex-col gap-4">
+          <div className="space-y-2.5">
             <h3 className="text-base font-bold leading-snug text-[#1f630e] dark:text-lime-300 sm:text-xl">
               {stripHtmlTags(activeTable.title)}
             </h3>
@@ -416,20 +651,19 @@ export function DataTableView({ tables }: DataTableViewProps) {
               </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-semibold text-[var(--text-primary)]">
-                <span
-                  className="h-2 w-2 rounded-full bg-[#1f630e] dark:bg-lime-400"
-                  aria-hidden="true"
-                />
-                {SOURCE_LABELS[activeTable.source]}
-              </span>
+            <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+              {SOURCE_LABELS[activeTable.source] && (
+                <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-semibold text-[var(--text-primary)]">
+                  <span
+                    className="h-2 w-2 rounded-full bg-[#1f630e] dark:bg-lime-400"
+                    aria-hidden="true"
+                  />
+                  {SOURCE_LABELS[activeTable.source]}
+                </span>
+              )}
               {(activeTable.domainName || activeTable.domain) && (
                 <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-primary)]">
-                  {activeTable.domainName ??
-                    (activeTable.domain === "all"
-                      ? "Semua Domain BPS"
-                      : `Domain ${activeTable.domain}`)}
+                  Wilayah: {formatRegionLabel(activeTable.domain, activeTable.domainName)}
                 </span>
               )}
               {activeTable.subject && (
@@ -447,26 +681,20 @@ export function DataTableView({ tables }: DataTableViewProps) {
                 </span>
               )}
             </div>
-
-            {activeTable.apiEndpoint && (
-              <p className="break-all font-mono text-[11px] text-[var(--text-secondary)]">
-                Endpoint Web API: {activeTable.apiEndpoint}
-              </p>
-            )}
           </div>
 
-          {/* BPS Action Buttons: Unduh (Orange Pull-down), JSON (Sky Blue), Bagikan, Halaman Konten */}
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {/* Simplified Action Toolbar: Unduh (CSV/JSON/Excel), Bagikan, Halaman Konten */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <div ref={downloadMenuRef} className="relative">
               <button
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={downloadMenuOpen}
                 onClick={() => setDownloadMenuOpen((prev) => !prev)}
-                disabled={exportingFormat !== null || filteredAndSortedRows.length === 0}
+                disabled={exportingFormat !== null || sortedRows.length === 0}
                 className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] bg-[#eb891b] px-4 py-2 text-xs font-bold text-[#111111] shadow-sm transition hover:bg-[#d97b12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#135208] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-700 dark:disabled:bg-slate-700 dark:disabled:text-slate-200"
               >
-                {exportingFormat === "csv" ? (
+                {exportingFormat !== null ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 ) : (
                   <Download className="h-4 w-4" aria-hidden="true" />
@@ -484,7 +712,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
                 <div
                   role="menu"
                   aria-label="Opsi unduhan tabel"
-                  className="absolute right-0 z-40 mt-2 w-52 overflow-hidden rounded-[12px] bg-[var(--bg-surface)] p-1.5 shadow-[var(--surface-shadow)] ring-1 ring-black/10 dark:ring-white/15"
+                  className="absolute left-0 z-40 mt-2 w-56 overflow-hidden rounded-[12px] bg-[var(--bg-surface)] p-1.5 shadow-[var(--surface-shadow)] ring-1 ring-black/10 dark:ring-white/15"
                 >
                   <button
                     type="button"
@@ -495,6 +723,24 @@ export function DataTableView({ tables }: DataTableViewProps) {
                     <Download className="h-4 w-4 text-[#1f630e] dark:text-lime-300" aria-hidden="true" />
                     <span>Unduh CSV (UTF-8)</span>
                   </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleExport("json")}
+                    className="flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                  >
+                    <Code2 className="h-4 w-4 text-[#0077b6] dark:text-sky-300" aria-hidden="true" />
+                    <span>Unduh JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleExport("excel")}
+                    className="flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                  >
+                    <FileSpreadsheet className="h-4 w-4 text-[#1f630e] dark:text-lime-300" aria-hidden="true" />
+                    <span>Unduh Excel (.xls)</span>
+                  </button>
                   {activeTable.excelUrl && (
                     <a
                       role="menuitem"
@@ -504,27 +750,13 @@ export function DataTableView({ tables }: DataTableViewProps) {
                       onClick={() => setDownloadMenuOpen(false)}
                       className="flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
                     >
-                      <FileSpreadsheet className="h-4 w-4 text-[#1f630e] dark:text-lime-300" aria-hidden="true" />
+                      <ExternalLink className="h-4 w-4 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
                       <span>Excel Resmi BPS</span>
                     </a>
                   )}
                 </div>
               )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => handleExport("json")}
-              disabled={exportingFormat !== null || filteredAndSortedRows.length === 0}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#0077b6] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#005f92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-700 dark:disabled:bg-slate-700 dark:disabled:text-slate-200"
-            >
-              {exportingFormat === "json" ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Code2 className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span>JSON</span>
-            </button>
 
             <button
               type="button"
@@ -547,83 +779,127 @@ export function DataTableView({ tables }: DataTableViewProps) {
               </a>
             )}
           </div>
-        </div>
 
-        {/* Search & Freeze Column Switch Strip */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex min-w-[220px] flex-1 flex-wrap items-center gap-3">
-            <div className="relative min-w-[200px] max-w-sm flex-1">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari baris, wilayah, atau nilai..."
-                aria-label="Filter baris tabel"
-                className="min-h-[44px] w-full rounded-[10px] bg-[var(--bg-elevated)] py-2 pl-9 pr-11 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:bg-[var(--bg-surface)] focus:outline-none focus:ring-2 focus:ring-[#1f630e]/40 dark:focus:ring-lime-400/40"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  aria-label="Bersihkan pencarian"
-                  className="absolute right-0.5 top-1/2 flex h-[44px] w-[44px] -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-
-            <span className="text-xs font-medium text-[var(--text-secondary)] tabular-nums">
-              Menampilkan {filteredAndSortedRows.length} dari {activeTable.rows.length} baris
-            </span>
-          </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={freezeColumns}
-            onClick={() => setFreezeColumns((prev) => !prev)}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-[10px] px-2 py-1 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f630e]"
-          >
-            <span
-              className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors duration-200 ${
-                freezeColumns ? "bg-[#1f630e]" : "bg-slate-400 dark:bg-slate-600"
-              }`}
-              aria-hidden="true"
+          {dynamicMeta && (
+            <div
+              className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border-subtle)] pt-3.5"
+              role="region"
+              aria-label="Kontrol interaktif tabel dinamis"
             >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200 ${
-                  freezeColumns ? "translate-x-5" : "translate-x-1"
+              <div className="relative flex min-h-[44px] min-w-[200px] flex-1 items-center sm:max-w-[260px]">
+                <Search
+                  className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--text-secondary)]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={rowFilter}
+                  onChange={(e) => setRowFilter(e.target.value)}
+                  placeholder="Filter wilayah/kategori..."
+                  aria-label="Filter wilayah atau kategori"
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] py-2 pl-9 pr-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[#003c80] focus:outline-none focus:ring-2 focus:ring-[#003c80]/20 dark:focus:border-sky-400"
+                />
+                {rowFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setRowFilter("")}
+                    aria-label="Hapus filter wilayah"
+                    className="absolute right-1 inline-flex h-[36px] w-[36px] cursor-pointer items-center justify-center rounded-[8px] text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {dynamicMeta.turvar.length > 1 && (
+                <select
+                  value={selectedTurvar}
+                  onChange={(e) => {
+                    setSelectedTurvar(e.target.value);
+                    setSortState({ columnIndex: -1, direction: null });
+                  }}
+                  aria-label="Pilih sub-variabel"
+                  className="min-h-[44px] max-w-full cursor-pointer rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-[#003c80] focus:outline-none focus:ring-2 focus:ring-[#003c80]/20 sm:max-w-[230px] dark:focus:border-sky-400"
+                >
+                  <option value="all">Semua Sub-variabel</option>
+                  {dynamicMeta.turvar.map((tv) => (
+                    <option key={String(tv.val)} value={String(tv.val)}>
+                      {stripHtmlTags(String(tv.label)) || String(tv.val)}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {dynamicMeta.tahun.length > 1 && (
+                <div
+                  role="group"
+                  aria-label="Jumlah periode"
+                  className="inline-flex min-h-[44px] flex-wrap items-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] p-1"
+                >
+                  {(
+                    [
+                      { value: "3", label: "3 Periode" },
+                      { value: "5", label: "5 Periode" },
+                      { value: "all", label: "Semua" },
+                    ] as const
+                  ).map((opt) => {
+                    const isActive = periodCount === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          setPeriodCount(opt.value);
+                          setSortState({ columnIndex: -1, direction: null });
+                        }}
+                        className={`min-h-[36px] cursor-pointer rounded-[7px] px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+                          isActive
+                            ? "bg-[#003c80] text-white shadow-xs dark:bg-[#00669e]"
+                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <button
+                type="button"
+                aria-pressed={isTransposed}
+                onClick={() => {
+                  setIsTransposed((prev) => !prev);
+                  setSortState({ columnIndex: -1, direction: null });
+                }}
+                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+                  isTransposed
+                    ? "bg-[#003c80] text-white shadow-sm dark:bg-[#00669e]"
+                    : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
                 }`}
-              />
-            </span>
-            <span>Freeze judul kolom</span>
-          </button>
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Putar Tabel</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {exportError && (
-          <p className="mt-3 rounded-[10px] bg-red-600 px-3.5 py-2.5 text-xs font-semibold text-white">
+          <p className="mt-4 rounded-[10px] bg-red-600 px-4 py-3 text-xs font-semibold text-white">
             {exportError}
           </p>
         )}
 
         {/* Scrollable Official BPS Green Data Table */}
-        <div className="mt-3 max-h-[460px] overflow-auto rounded-[12px]">
+        <div className="mt-6 max-h-[480px] overflow-auto rounded-[12px]">
           <table id="data-table" className="w-full border-collapse text-left text-xs">
-            <thead
-              className={`${
-                freezeColumns ? "sticky top-0 z-20" : ""
-              } bg-[#135208] text-white`}
-            >
+            <thead className="bg-[#135208] text-white">
               <tr>
-                {activeTable.headers.map((header, colIdx) => {
+                {viewHeaders.map((header, colIdx) => {
                   const isNumeric = numericColumns[colIdx];
                   const isSorted = sortState.columnIndex === colIdx;
-                  const isFrozenCol = freezeColumns && colIdx === 0;
                   const SortIcon =
                     isSorted && sortState.direction === "asc"
                       ? ArrowUp
@@ -636,9 +912,9 @@ export function DataTableView({ tables }: DataTableViewProps) {
                     <th
                       key={`${cleanHeader}-${colIdx}`}
                       scope="col"
-                      className={`min-w-[110px] max-w-[200px] whitespace-normal bg-[#135208] px-3 py-2 align-bottom font-semibold leading-snug ${
+                      className={`min-w-[110px] max-w-[200px] whitespace-normal bg-[#135208] px-4 py-3 align-bottom font-semibold leading-snug ${
                         isNumeric ? "text-right" : "text-left"
-                      } ${isFrozenCol ? "sticky left-0 z-30" : ""}`}
+                      }`}
                     >
                       <button
                         type="button"
@@ -661,39 +937,36 @@ export function DataTableView({ tables }: DataTableViewProps) {
               </tr>
             </thead>
             <tbody>
-              {filteredAndSortedRows.length === 0 ? (
+              {sortedRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={Math.max(activeTable.headers.length, 1)}
-                    className="bg-[var(--bg-surface)] px-4 py-8 text-center text-xs text-[var(--text-secondary)]"
+                    colSpan={Math.max(viewHeaders.length, 1)}
+                    className="bg-[var(--bg-surface)] px-5 py-10 text-center text-xs text-[var(--text-secondary)]"
                   >
-                    Tidak ada baris yang cocok dengan kata kunci &ldquo;{searchQuery}&rdquo;.
+                    {rowFilter.trim()
+                      ? "Tidak ada wilayah atau kategori yang sesuai dengan filter."
+                      : "Belum ada baris data pada tabel ini."}
                   </td>
                 </tr>
               ) : (
-                filteredAndSortedRows.map((row, rowIdx) => (
+                sortedRows.map((row, rowIdx) => (
                   <tr
                     key={rowIdx}
                     className="group transition-colors odd:bg-[var(--bg-surface)] even:bg-[var(--bg-elevated)] hover:bg-[#e2e8f0] dark:hover:bg-[#24324a]"
                   >
-                    {activeTable.headers.map((_, colIdx) => {
+                    {viewHeaders.map((_, colIdx) => {
                       const cell = row[colIdx];
                       const isNumeric = numericColumns[colIdx];
-                      const isFrozenCol = freezeColumns && colIdx === 0;
                       const displayVal =
                         cell === null || cell === undefined || cell === "" ? "-" : String(cell);
 
                       return (
                         <td
                           key={colIdx}
-                          className={`px-3.5 py-2.5 align-top text-[var(--text-primary)] ${
+                          className={`px-4 py-3.5 align-top text-[var(--text-primary)] ${
                             isNumeric
-                              ? "whitespace-nowrap text-right font-mono tabular-nums"
+                              ? "whitespace-nowrap text-right tabular-nums"
                               : "min-w-[140px] font-medium"
-                          } ${
-                            isFrozenCol
-                              ? "sticky left-0 z-10 group-odd:bg-[var(--bg-surface)] group-even:bg-[var(--bg-elevated)] group-hover:bg-[#e2e8f0] dark:group-hover:bg-[#24324a]"
-                              : ""
                           }`}
                         >
                           {displayVal}
@@ -708,9 +981,9 @@ export function DataTableView({ tables }: DataTableViewProps) {
         </div>
 
         {activeTable.notes && (
-          <div className="mt-4 rounded-[12px] bg-[var(--bg-elevated)] p-3.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+          <div className="mt-5 rounded-[12px] bg-[var(--bg-elevated)] p-4 text-xs leading-relaxed text-[var(--text-secondary)] sm:p-5">
             <h4 className="font-bold text-[var(--text-primary)]">Keterangan Data :</h4>
-            <p className="mt-1">{activeTable.notes}</p>
+            <p className="mt-1.5">{activeTable.notes}</p>
           </div>
         )}
       </div>

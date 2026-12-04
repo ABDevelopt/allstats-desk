@@ -10,6 +10,7 @@ import {
   buildBpsTableUrl,
   pickSpecificBpsUrl,
 } from "./url";
+import { normalizeBpsCoverUrl } from "./webapi";
 
 const BPS_SITE_BASE = "https://www.bps.go.id";
 const BPS_SEARCH_BASE = "https://searchengine.web.bps.go.id/search";
@@ -125,6 +126,15 @@ export function parseSearchHtml(html: string): BpsSearchResult[] {
 
     const id = extractIdFromUrl(url);
     const inferredDomain = inferDomainFromUrl(url);
+    const rawImg =
+      $card.find("img").first().attr("src") ||
+      $card.find("img").first().attr("data-src") ||
+      "";
+    const coverUrl = normalizeBpsCoverUrl(
+      rawImg,
+      inferredDomain.domain,
+      url || BPS_SITE_BASE,
+    );
 
     results.push({
       ...(id ? { id } : {}),
@@ -135,6 +145,7 @@ export function parseSearchHtml(html: string): BpsSearchResult[] {
       ...(inferredDomain.domainName ? { domainName: inferredDomain.domainName } : {}),
       ...(dateText ? { date: dateText } : {}),
       url: pickSpecificBpsUrl(url) ?? "",
+      ...(coverUrl ? { coverUrl } : {}),
       source: "scraper",
     });
   });
@@ -496,6 +507,11 @@ export async function scrapePublications(keyword: string): Promise<BpsPublicatio
       const rlDate = item.rl_date ? String(item.rl_date) : undefined;
       const schDate = item.sch_date ? String(item.sch_date) : undefined;
       const pdfUrl = item.pdf ? String(item.pdf) : undefined;
+      const coverUrl = normalizeBpsCoverUrl(
+        item.cover ?? item.thumbnail,
+        "0000",
+        BPS_SITE_BASE,
+      );
       const officialUrl =
         buildBpsArticleUrl("publication", {
           id: pubId,
@@ -514,7 +530,7 @@ export async function scrapePublications(keyword: string): Promise<BpsPublicatio
         ...(rlDate ? { rl_date: rlDate } : {}),
         ...(item.size ? { size: String(item.size) } : {}),
         ...(pdfUrl ? { pdf: pdfUrl } : {}),
-        ...(item.cover ? { cover: String(item.cover) } : {}),
+        ...(coverUrl ? { cover: coverUrl } : {}),
         ...(officialUrl ? { officialUrl } : {}),
       };
     });
@@ -528,6 +544,7 @@ export async function scrapePublications(keyword: string): Promise<BpsPublicatio
       domain: hit.domain ?? "0000",
       ...(hit.snippet ? { abstract: hit.snippet } : {}),
       ...(hit.date ? { rl_date: hit.date } : {}),
+      ...(hit.coverUrl ? { cover: hit.coverUrl } : {}),
       officialUrl: hit.url,
     }));
   }
@@ -563,6 +580,11 @@ export async function scrapePressReleases(keyword: string): Promise<BpsPressRele
       const rlDate = item.rl_date ? String(item.rl_date) : undefined;
       const pdfUrl = item.pdf ? String(item.pdf) : undefined;
       const slideUrl = item.slide ? String(item.slide) : undefined;
+      const thumbnailUrl = normalizeBpsCoverUrl(
+        item.thumbnail ?? item.cover,
+        "0000",
+        BPS_SITE_BASE,
+      );
       const officialUrl =
         buildBpsArticleUrl("pressrelease", {
           id: brsId,
@@ -582,7 +604,7 @@ export async function scrapePressReleases(keyword: string): Promise<BpsPressRele
         ...(item.size ? { size: String(item.size) } : {}),
         ...(pdfUrl ? { pdf: pdfUrl } : {}),
         ...(slideUrl ? { slide: slideUrl } : {}),
-        ...(item.thumbnail ? { thumbnail: String(item.thumbnail) } : {}),
+        ...(thumbnailUrl ? { thumbnail: thumbnailUrl } : {}),
         ...(officialUrl ? { officialUrl } : {}),
       };
     });
@@ -596,6 +618,7 @@ export async function scrapePressReleases(keyword: string): Promise<BpsPressRele
       domain: hit.domain ?? "0000",
       ...(hit.snippet ? { abstract: hit.snippet } : {}),
       ...(hit.date ? { rl_date: hit.date } : {}),
+      ...(hit.coverUrl ? { thumbnail: hit.coverUrl } : {}),
       officialUrl: hit.url,
     }));
   }

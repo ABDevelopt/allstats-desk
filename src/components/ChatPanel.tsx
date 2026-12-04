@@ -1,23 +1,194 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import {
   AlertCircle,
-  Bot,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   ExternalLink,
   MapPin,
   RotateCcw,
   Send,
-  User,
 } from "lucide-react";
+import { filterSlashSkills, type SlashSkillDef } from "@/lib/agent/slash-skills";
+import { formatRegionLabel } from "@/lib/bps/region-label";
 import type { ChatMessage } from "@/lib/bps/types";
 import { EMIL_ENTER } from "@/lib/motion";
 import { AgentThinkingLoader } from "./AgentThinkingLoader";
+
+function getSlashQueryPrefix(value: string): string | null {
+  const trimmedStart = value.trimStart();
+  if (!trimmedStart.startsWith("/") || /\s/.test(trimmedStart)) {
+    return null;
+  }
+  return trimmedStart;
+}
+
+export function useSlashAutocomplete(
+  value: string,
+  onChange: (nextValue: string) => void,
+  inputRef: React.RefObject<HTMLTextAreaElement | HTMLInputElement | null>,
+) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [dismissedValue, setDismissedValue] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const slashPrefix = getSlashQueryPrefix(value);
+  const matchedSkills = useMemo(
+    () => (slashPrefix !== null ? filterSlashSkills(slashPrefix) : []),
+    [slashPrefix],
+  );
+  const isOpen =
+    slashPrefix !== null && matchedSkills.length > 0 && dismissedValue !== value;
+  const safeActiveIndex =
+    matchedSkills.length > 0 ? Math.min(activeIndex, matchedSkills.length - 1) : 0;
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [slashPrefix]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setDismissedValue(value);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => document.removeEventListener("mousedown", handlePointerDown);
+  }, [isOpen, value]);
+
+  const selectSkill = (skill: SlashSkillDef) => {
+    onChange(`${skill.command} `);
+    setDismissedValue(null);
+    setActiveIndex(0);
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (el) {
+        el.focus();
+        if (el instanceof HTMLTextAreaElement) {
+          el.style.height = "auto";
+          el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+        }
+      }
+    });
+  };
+
+  const handleSlashKeyDown = (e: React.KeyboardEvent): boolean => {
+    if (!isOpen) return false;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % matchedSkills.length);
+      return true;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + matchedSkills.length) % matchedSkills.length);
+      return true;
+    }
+    if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+      e.preventDefault();
+      const targetSkill = matchedSkills[safeActiveIndex];
+      if (targetSkill) {
+        selectSkill(targetSkill);
+      }
+      return true;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setDismissedValue(value);
+      return true;
+    }
+    return false;
+  };
+
+  return {
+    containerRef,
+    isOpen,
+    matchedSkills,
+    activeIndex: safeActiveIndex,
+    setActiveIndex,
+    selectSkill,
+    handleSlashKeyDown,
+  };
+}
+
+interface SlashCommandMenuProps {
+  id: string;
+  skills: SlashSkillDef[];
+  activeIndex: number;
+  onSelect: (skill: SlashSkillDef) => void;
+  onHoverIndex: (index: number) => void;
+  placement?: "top" | "bottom";
+}
+
+export function SlashCommandMenu({
+  id,
+  skills,
+  activeIndex,
+  onSelect,
+  onHoverIndex,
+  placement = "top",
+}: SlashCommandMenuProps) {
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    itemRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex]);
+
+  if (skills.length === 0) return null;
+
+  return (
+    <div
+      id={id}
+      role="listbox"
+      aria-label="Daftar perintah cepat"
+      className={`absolute left-0 right-0 z-30 max-h-[296px] overflow-y-auto rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-left shadow-[0_14px_34px_rgba(15,23,42,0.16)] ${
+        placement === "top" ? "bottom-full mb-2" : "top-full mt-2"
+      }`}
+    >
+      {skills.map((skill, idx) => {
+        const isSelected = idx === activeIndex;
+        return (
+          <button
+            key={skill.command}
+            ref={(el) => {
+              itemRefs.current[idx] = el;
+            }}
+            id={`${id}-option-${idx}`}
+            type="button"
+            role="option"
+            aria-selected={isSelected}
+            onMouseDown={(e) => e.preventDefault()}
+            onMouseEnter={() => onHoverIndex(idx)}
+            onClick={() => onSelect(skill)}
+            className={`flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 text-left transition ${
+              isSelected
+                ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                : "text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
+            }`}
+          >
+            <span className="shrink-0 rounded-[6px] bg-[#003c80]/10 px-2 py-1 font-mono text-xs font-bold text-[#003c80] dark:bg-sky-400/15 dark:text-sky-300">
+              {skill.command}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold text-[var(--text-primary)]">
+                {skill.label}
+              </span>
+              <span className="block truncate text-xs text-[var(--text-secondary)]">
+                {skill.description}
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const TOOL_STEP_LABELS: Record<string, string> = {
   resolve_region: "Mencocokkan cakupan wilayah BPS",
@@ -76,7 +247,8 @@ function isSafeHttpUrl(url: string): boolean {
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const tokenRegex = /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g;
+  const tokenRegex =
+    /(<br\s*\/?>|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/gi;
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -87,7 +259,9 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
     }
 
     const token = match[0];
-    if (token.startsWith("[")) {
+    if (/^<br\s*\/?>$/i.test(token)) {
+      parts.push(<br key={`${match.index}-br`} />);
+    } else if (token.startsWith("[")) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
       if (linkMatch && isSafeHttpUrl(linkMatch[2])) {
         parts.push(
@@ -121,7 +295,7 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
       parts.push(
         <code
           key={`${match.index}-c`}
-          className="rounded-[6px] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[11px] text-[#003c80] dark:text-sky-300"
+          className="rounded-[6px] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[13.5px] text-[#003c80] dark:text-sky-300"
         >
           {token.slice(1, -1)}
         </code>
@@ -139,7 +313,8 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
 }
 
 function FormattedMessageBody({ content }: { content: string }) {
-  const lines = content.split(/\r?\n/);
+  const normalizedContent = content.replace(/^\s*<br\s*\/?>\s*$/gim, "");
+  const lines = normalizedContent.split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
   let listItems: { ordered: boolean; text: string }[] = [];
   let tableRows: string[][] = [];
@@ -151,7 +326,7 @@ function FormattedMessageBody({ content }: { content: string }) {
     blocks.push(
       <Tag
         key={`${keyPrefix}-list`}
-        className={`my-1.5 space-y-1 pl-5 text-xs sm:text-[13px] ${
+        className={`my-2.5 space-y-1.5 pl-5 text-xs sm:text-[15.5px] ${
           isOrdered ? "list-decimal" : "list-disc"
         }`}
       >
@@ -178,14 +353,14 @@ function FormattedMessageBody({ content }: { content: string }) {
       blocks.push(
         <div
           key={`${keyPrefix}-tbl`}
-          className="my-2.5 overflow-x-auto rounded-[10px] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)]"
+          className="my-3.5 overflow-x-auto rounded-[10px] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)]"
         >
           <table className="w-full border-collapse text-left text-xs">
             {headerRow && (
               <thead className="bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]">
                 <tr>
                   {headerRow.map((cell, cIdx) => (
-                    <th key={cIdx} className="px-2.5 py-2">
+                    <th key={cIdx} className="px-3.5 py-2.5">
                       {renderInlineMarkdown(cell)}
                     </th>
                   ))}
@@ -196,7 +371,7 @@ function FormattedMessageBody({ content }: { content: string }) {
               {bodyRows.map((row, rIdx) => (
                 <tr key={rIdx} className="odd:bg-[var(--bg-surface)] even:bg-[var(--bg-elevated)]/60">
                   {row.map((cell, cIdx) => (
-                    <td key={cIdx} className="px-2.5 py-1.5 text-[var(--text-primary)]">
+                    <td key={cIdx} className="px-3.5 py-2 text-[var(--text-primary)]">
                       {renderInlineMarkdown(cell)}
                     </td>
                   ))}
@@ -232,7 +407,7 @@ function FormattedMessageBody({ content }: { content: string }) {
 
     if (/^(-{3,}|\*{3,})$/.test(line)) {
       flushList(`hr-${idx}`);
-      blocks.push(<hr key={`hr-${idx}`} className="my-2.5 border-[var(--border-subtle)]" />);
+      blocks.push(<hr key={`hr-${idx}`} className="my-3.5 border-[var(--border-subtle)]" />);
       return;
     }
 
@@ -258,7 +433,7 @@ function FormattedMessageBody({ content }: { content: string }) {
       blocks.push(
         <h3
           key={`h-${idx}`}
-          className="mt-2.5 mb-1 text-xs font-bold tracking-tight text-[var(--text-primary)] sm:text-sm"
+          className="mt-3.5 mb-1.5 text-xs font-bold tracking-tight text-[var(--text-primary)] sm:text-sm"
         >
           {renderInlineMarkdown(headingMatch[2])}
         </h3>
@@ -267,7 +442,7 @@ function FormattedMessageBody({ content }: { content: string }) {
     }
 
     blocks.push(
-      <p key={`p-${idx}`} className="my-1 text-xs leading-relaxed sm:text-[13px]">
+      <p key={`p-${idx}`} className="my-2 text-xs leading-relaxed sm:text-[15.5px]">
         {renderInlineMarkdown(line)}
       </p>
     );
@@ -276,7 +451,7 @@ function FormattedMessageBody({ content }: { content: string }) {
   flushTable("end");
   flushList("end");
 
-  return <div className="space-y-0.5">{blocks}</div>;
+  return <div className="space-y-2">{blocks}</div>;
 }
 
 export function ChatPanel({
@@ -290,6 +465,9 @@ export function ChatPanel({
   const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const slashMenu = useSlashAutocomplete(input, setInput, textareaRef);
 
   const handleCopyMessage = async (id: string, text: string) => {
     try {
@@ -316,10 +494,14 @@ export function ChatPanel({
     const trimmed = input.trim();
     if (!trimmed || isLoading) return;
     setInput("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
     onSendMessage(trimmed);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashMenu.handleSlashKeyDown(e)) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
@@ -332,29 +514,29 @@ export function ChatPanel({
       className="flex h-full min-h-0 flex-col bg-[var(--bg-surface)]"
     >
       {/* Scrollable Messages */}
-      <div ref={scrollRef} className="flex-1 space-y-5 overflow-y-auto bg-[var(--bg-app)] px-4 py-4 sm:px-6">
+      <div ref={scrollRef} className="flex-1 space-y-7 overflow-y-auto bg-[var(--bg-app)] px-5 py-6 sm:px-7 sm:py-7">
         {messages.length === 0 && !isLoading && (
-          <div className="flex h-full flex-col justify-center py-4">
-            <div className="rounded-[16px] bg-[var(--bg-elevated)] p-5">
+          <div className="flex h-full flex-col justify-center py-6">
+            <div className="rounded-[16px] bg-[var(--bg-elevated)] p-6 sm:p-7">
               <h3 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
                 Tanyakan Data Statistik Resmi Indonesia
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                Terhubung langsung ke Web API BPS dan Portal bps.go.id untuk data kemiskinan,
+              <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                Terhubung langsung ke layanan dan Portal resmi BPS untuk data kemiskinan,
                 ketenagakerjaan, inflasi, PDRB, ekspor-impor, publikasi, hingga BRS.
               </p>
 
-              <div className="mt-4">
-                <p className="mb-2 text-xs font-semibold text-[var(--text-secondary)]">
+              <div className="mt-6">
+                <p className="mb-3 text-xs font-semibold text-[var(--text-secondary)]">
                   Contoh Pertanyaan Cepat
                 </p>
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2.5">
                   {STARTER_PROMPTS.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
                       onClick={() => onSendMessage(prompt)}
-                      className="flex min-h-[44px] items-center justify-between gap-2 rounded-[10px] bg-[var(--bg-surface)] px-3.5 py-2.5 text-left text-xs font-medium text-[var(--text-primary)] shadow-[var(--surface-shadow)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                      className="flex min-h-[44px] items-center justify-between gap-2 rounded-[10px] bg-[var(--bg-surface)] px-4 py-3 text-left text-xs font-medium text-[var(--text-primary)] shadow-[var(--surface-shadow)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
                     >
                       <span>{prompt}</span>
                     </button>
@@ -381,18 +563,12 @@ export function ChatPanel({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={EMIL_ENTER}
-                className="flex justify-end gap-3"
+                className="flex justify-end"
               >
-                <div className="max-w-[85%] rounded-[16px] rounded-tr-[6px] bg-[#002b6a] px-4 py-3 text-white dark:bg-[#003c80]">
-                  <p className="whitespace-pre-wrap text-xs leading-relaxed sm:text-[13.5px]">
+                <div className="max-w-[85%] rounded-[16px] rounded-tr-[6px] bg-[#002b6a] px-5 py-3.5 text-white dark:bg-[#003c80]">
+                  <p className="whitespace-pre-wrap text-xs leading-relaxed sm:text-[16px]">
                     {msg.content}
                   </p>
-                </div>
-                <div
-                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#003c80] text-white dark:bg-sky-700"
-                  aria-hidden="true"
-                >
-                  <User className="h-3.5 w-3.5" />
                 </div>
               </motion.div>
             );
@@ -404,25 +580,10 @@ export function ChatPanel({
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={EMIL_ENTER}
-              className="flex items-start gap-3"
+              className="flex justify-start"
             >
               <div
-                aria-hidden="true"
-                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-elevated)] ${
-                  msg.isError
-                    ? "text-red-700 dark:text-red-300"
-                    : "text-[#003c80] dark:text-sky-300"
-                }`}
-              >
-                {msg.isError ? (
-                  <AlertCircle className="h-4 w-4" />
-                ) : (
-                  <Bot className="h-4 w-4" />
-                )}
-              </div>
-
-              <div
-                className={`max-w-[90%] flex-1 rounded-[16px] rounded-tl-[6px] p-4 transition sm:p-5 ${
+                className={`w-full rounded-[16px] rounded-tl-[6px] p-5 transition sm:p-6 ${
                   msg.isError
                     ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--surface-shadow)]"
                     : isActive
@@ -430,30 +591,39 @@ export function ChatPanel({
                       : "bg-[var(--bg-elevated)]"
                 }`}
               >
+                {msg.isError && (
+                  <div className="mb-3 inline-flex items-center gap-2 rounded-[8px] bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-800 dark:bg-red-950/60 dark:text-red-200">
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Kendala Permintaan</span>
+                  </div>
+                )}
+
                 {/* Assistant Meta, Copy Action & Panel Selection */}
                 {msg.payload && (
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pb-2 text-[11px]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2 py-1 font-semibold text-[var(--text-primary)]">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 pb-2.5 text-[13.5px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-semibold text-[var(--text-primary)]">
                         <span className="h-1.5 w-1.5 rounded-full bg-[#003c80] dark:bg-sky-400" aria-hidden="true" />
                         {summarizePayload(msg.payload)}
                       </span>
 
                       {msg.payload.resolvedDomain && (
-                        <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-elevated)] px-2 py-1 font-medium text-[var(--text-primary)]">
-                          <MapPin className="h-3 w-3 text-[#27630a] dark:text-lime-300" aria-hidden="true" />
-                          {msg.payload.resolvedDomain.domain_name} (
-                          {msg.payload.resolvedDomain.domain_id})
+                        <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-primary)]">
+                          <MapPin className="h-3.5 w-3.5 text-[#27630a] dark:text-lime-300" aria-hidden="true" />
+                          Wilayah: {formatRegionLabel(
+                            msg.payload.resolvedDomain.domain_id,
+                            msg.payload.resolvedDomain.domain_name,
+                          )}
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => void handleCopyMessage(msg.id, msg.content)}
                         aria-label="Salin ringkasan jawaban"
-                        className="inline-flex min-h-[44px] items-center gap-1 rounded-[10px] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
                       >
                         {copiedId === msg.id ? (
                           <>
@@ -469,7 +639,7 @@ export function ChatPanel({
                       </button>
 
                       {isActive ? (
-                        <span className="inline-flex min-h-[44px] items-center gap-1 px-1.5 font-semibold text-[var(--text-primary)]">
+                        <span className="inline-flex min-h-[44px] items-center gap-1.5 px-2 font-semibold text-[var(--text-primary)]">
                           <CheckCircle2 className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
                           Aktif di Panel
                         </span>
@@ -477,7 +647,7 @@ export function ChatPanel({
                         <button
                           type="button"
                           onClick={() => onSelectMessage(msg.id)}
-                          className="inline-flex min-h-[44px] items-center rounded-[10px] px-2.5 text-xs font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-4 transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300"
+                          className="inline-flex min-h-[44px] items-center rounded-[10px] px-3 text-xs font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-4 transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300"
                         >
                           Lihat Hasil
                         </button>
@@ -491,12 +661,12 @@ export function ChatPanel({
                 </div>
 
                 {msg.isError && prevUserQuery && (
-                  <div className="mt-3">
+                  <div className="mt-4">
                     <button
                       type="button"
                       onClick={() => onSendMessage(prevUserQuery)}
                       disabled={isLoading}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] shadow-[var(--surface-shadow)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] shadow-[var(--surface-shadow)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
                     >
                       <RotateCcw className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
                       Coba Lagi
@@ -504,23 +674,54 @@ export function ChatPanel({
                   </div>
                 )}
 
-                {/* Completed Chain-of-Thought Trace (inspired by assistant-ui / AI Elements) */}
-                {msg.payload && formatHumanSteps(msg.payload.toolsCalled).length > 0 && (
-                  <details className="mt-3 rounded-[10px] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs">
-                    <summary className="inline-flex min-h-[44px] items-center gap-1.5 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-                      <span>Lihat {formatHumanSteps(msg.payload.toolsCalled).length} langkah penelusuran</span>
-                    </summary>
-                    <ol className="mt-1 space-y-1 pb-2 pl-4 text-[11px] text-[var(--text-secondary)] list-decimal">
-                      {formatHumanSteps(msg.payload.toolsCalled).map((stepLabel) => (
-                        <li key={stepLabel}>{stepLabel}</li>
-                      ))}
-                    </ol>
-                  </details>
-                )}
+                {/* Completed Chain-of-Thought Trace (vertical checklist stepper) */}
+                {(() => {
+                  const steps = msg.payload ? formatHumanSteps(msg.payload.toolsCalled) : [];
+                  if (steps.length === 0) return null;
+                  return (
+                    <details className="group mt-4 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-1 text-xs transition-colors">
+                      <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
+                        <span className="inline-flex items-center gap-2">
+                          <CheckCircle2
+                            className="h-4 w-4 shrink-0 text-[#1f630e] dark:text-lime-400"
+                            aria-hidden="true"
+                          />
+                          <span>Lihat {steps.length} langkah penelusuran</span>
+                        </span>
+                        <ChevronDown
+                          className="h-4 w-4 shrink-0 opacity-70 transition-transform duration-200 group-open:rotate-180"
+                          aria-hidden="true"
+                        />
+                      </summary>
+                      <ol className="mt-1 mb-2.5 border-t border-[var(--border-subtle)] pt-3">
+                        {steps.map((stepLabel, idx) => {
+                          const isLast = idx === steps.length - 1;
+                          return (
+                            <li key={stepLabel} className="flex items-stretch gap-3">
+                              <div className="flex flex-col items-center" aria-hidden="true">
+                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1f630e]/10 text-[#1f630e] ring-1 ring-[#1f630e]/25 dark:bg-lime-400/15 dark:text-lime-300 dark:ring-lime-400/30">
+                                  <Check className="h-3 w-3 stroke-[2.5]" />
+                                </span>
+                                {!isLast && (
+                                  <span className="my-1 w-[1.5px] flex-1 min-h-[12px] rounded-full bg-gradient-to-b from-[#1f630e]/35 to-[var(--border-subtle)] dark:from-lime-400/35" />
+                                )}
+                              </div>
+                              <div className={`min-w-0 flex-1 pt-0.5 ${isLast ? "pb-0.5" : "pb-3"}`}>
+                                <p className="text-[13px] leading-snug text-[var(--text-primary)]">
+                                  {stepLabel}
+                                </p>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    </details>
+                  );
+                })()}
 
                 {/* Clickable Source Citations (>=44px touch targets, max 2 displayed) */}
                 {msg.payload && msg.payload.sources.length > 0 && (
-                  <div className="mt-3.5 flex flex-wrap gap-2 pt-2">
+                  <div className="mt-5 flex flex-wrap gap-2.5 pt-2.5">
                     {msg.payload.sources.slice(0, 2).map((src, idx) => {
                       const label =
                         src.title.length > 38 ? `${src.title.slice(0, 35)}...` : src.title;
@@ -534,8 +735,8 @@ export function ChatPanel({
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={() => onSelectMessage(msg.id)}
-                            title={`${src.title} (${src.sourceType === "webapi" ? "Web API BPS" : "bps.go.id"})`}
-                            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] hover:text-[#003c80] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:hover:text-sky-300"
+                            title={`${src.title} (Portal Resmi BPS)`}
+                            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] hover:text-[#003c80] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:hover:text-sky-300"
                           >
                             <span className="truncate max-w-[210px]">{label}</span>
                             <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
@@ -551,7 +752,7 @@ export function ChatPanel({
                             onSelectMessage(msg.id);
                             onSelectCitation?.(msg.id);
                           }}
-                          className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                          className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
                         >
                           <span className="truncate max-w-[210px]">{label}</span>
                         </button>
@@ -564,7 +765,7 @@ export function ChatPanel({
                           onSelectMessage(msg.id);
                           onSelectCitation?.(msg.id);
                         }}
-                        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[10px] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[#003c80] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300"
+                        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs font-semibold text-[#003c80] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300"
                       >
                         +{msg.payload.sources.length - 2} sumber lainnya
                       </button>
@@ -577,47 +778,63 @@ export function ChatPanel({
         })}
 
         {isLoading && (
-          <div className="flex items-start gap-3">
-            <div
-              className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-elevated)] text-[#003c80] dark:text-sky-300"
-              aria-hidden="true"
-            >
-              <Bot className="h-4 w-4" />
-            </div>
-            <div className="max-w-[90%] flex-1">
-              <AgentThinkingLoader
-                query={messages.filter((m) => m.role === "user").at(-1)?.content}
-              />
-            </div>
-          </div>
+          <AgentThinkingLoader
+            query={messages.filter((m) => m.role === "user").at(-1)?.content}
+          />
         )}
       </div>
 
       {/* Composer */}
       <form
         onSubmit={handleSubmit}
-        className="bg-[var(--bg-surface)] p-3.5 sm:p-4"
+        className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3.5 sm:px-6 sm:py-4"
       >
-        <div className="flex items-end gap-2.5 rounded-[18px] bg-[var(--bg-app)] p-2 focus-within:bg-[var(--bg-elevated)] focus-within:ring-2 focus-within:ring-[#003c80]/30 dark:focus-within:ring-sky-400/35">
-          <textarea
-            rows={2}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={isLoading}
-            placeholder="Tanyakan statistik BPS, misalnya: inflasi bulanan kab/kota menurut komoditas..."
-            aria-label="Ketik pertanyaan statistik BPS"
-            className="min-h-[44px] max-h-28 flex-1 resize-none bg-transparent px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none sm:text-[13.5px]"
-          />
-          <button
-            type="submit"
-            disabled={isLoading || !input.trim()}
-            aria-label="Kirim pertanyaan"
-            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:bg-slate-200 disabled:text-slate-700 dark:disabled:bg-slate-700 dark:disabled:text-slate-200"
-          >
-            <Send className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Kirim</span>
-          </button>
+        <div ref={slashMenu.containerRef} className="relative mx-auto w-full max-w-[768px]">
+          {slashMenu.isOpen && (
+            <SlashCommandMenu
+              id="chat-slash-command-menu"
+              skills={slashMenu.matchedSkills}
+              activeIndex={slashMenu.activeIndex}
+              onSelect={slashMenu.selectSkill}
+              onHoverIndex={slashMenu.setActiveIndex}
+              placement="top"
+            />
+          )}
+          <div className="flex w-full items-end gap-2.5 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-app)] p-2 pl-3.5 transition focus-within:border-[#003c80]/40 focus-within:bg-[var(--bg-surface)] focus-within:ring-2 focus-within:ring-[#003c80]/20 dark:focus-within:border-sky-400/40 dark:focus-within:ring-sky-400/20">
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                e.currentTarget.style.height = "auto";
+                e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 132)}px`;
+              }}
+              onKeyDown={handleKeyDown}
+              disabled={isLoading}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={slashMenu.isOpen}
+              aria-controls={slashMenu.isOpen ? "chat-slash-command-menu" : undefined}
+              aria-activedescendant={
+                slashMenu.isOpen
+                  ? `chat-slash-command-menu-option-${slashMenu.activeIndex}`
+                  : undefined
+              }
+              placeholder="Tanyakan statistik BPS atau ketik / untuk perintah..."
+              aria-label="Ketik pertanyaan statistik BPS"
+              className="min-h-[44px] max-h-[132px] flex-1 resize-none bg-transparent py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none sm:text-[15.5px]"
+            />
+            <button
+              type="submit"
+              disabled={isLoading || !input.trim()}
+              aria-label="Kirim pertanyaan"
+              className="inline-flex h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:disabled:bg-slate-700 dark:disabled:text-slate-300"
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Kirim</span>
+            </button>
+          </div>
         </div>
       </form>
     </section>

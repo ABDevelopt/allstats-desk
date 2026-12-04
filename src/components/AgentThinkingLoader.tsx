@@ -57,9 +57,9 @@ export function AgentThinkingLoader({ query, compact = false }: AgentThinkingLoa
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={EMIL_ENTER}
-      className="rounded-[16px] bg-[var(--bg-elevated)] p-4 sm:p-5"
+      className="rounded-[16px] bg-[var(--bg-elevated)] p-5 sm:p-6"
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3.5">
         {/* 3-bar BPS palette signal visualizer (minor color markers on neutral chip) */}
         <div
           className="flex h-7 items-end gap-1 rounded-[8px] bg-[var(--bg-surface)] px-2 py-1.5 shadow-[var(--surface-shadow)]"
@@ -91,7 +91,7 @@ export function AgentThinkingLoader({ query, compact = false }: AgentThinkingLoa
               <p className="allstats-shimmer-text truncate text-xs font-bold sm:text-sm">
                 {activeStage.title}
               </p>
-              <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+              <p className="mt-0.5 text-[13.5px] text-[var(--text-secondary)]">
                 {activeStage.detail}
               </p>
             </motion.div>
@@ -100,7 +100,7 @@ export function AgentThinkingLoader({ query, compact = false }: AgentThinkingLoa
       </div>
 
       {!compact && (
-        <ol className="mt-3.5 space-y-2 pt-1">
+        <ol className="mt-4 space-y-2.5 pt-1">
           {STAGES.map((stage, idx) => {
             const isDone = idx < stageIndex;
             const isCurrent = idx === stageIndex;

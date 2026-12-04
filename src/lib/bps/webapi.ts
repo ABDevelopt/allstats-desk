@@ -2,22 +2,97 @@ import * as cheerio from "cheerio";
 import { FALLBACK_DOMAINS } from "./domain-resolver";
 import type {
   BpsChartSeries,
+  BpsDimensionItem,
   BpsDynamicData,
+  BpsDynamicTableMeta,
   BpsPressRelease,
   BpsPublication,
   BpsSearchResult,
   BpsStrategicIndicator,
   BpsTableResult,
 } from "./types";
-import {
-  buildBpsArticleUrl,
-  buildBpsTableUrl,
-  pickSpecificBpsUrl,
-} from "./url";
+import { buildBpsArticleUrl, buildBpsTableUrl, pickSpecificBpsUrl } from "./url";
+import { formatRegionLabel } from "./region-label";
 
 const BPS_WEBAPI_BASE = "https://webapi.bps.go.id/v1/api";
 const BPS_SEARCHING_CONTENT_BASE = "https://webapi.bps.go.id/v1/searching/content";
 const CHART_COLORS = ["#00589C", "#F58220", "#68B92E", "#0EA5E9", "#8B5CF6", "#EC4899"];
+const COVER_PLACEHOLDER_PATTERNS = [
+  /^(?:null|undefined|none|n\/a|-|#)$/i,
+  /(?:^|\/)(?:no[-_]?cover|placeholder|default[-_]?cover|blank)\.(?:png|jpe?g|webp|gif|svg)$/i,
+];
+
+/**
+ * Normalizes a BPS publication or BRS cover/thumbnail URL:
+ * trims whitespace, ignores empty/placeholder values, rejects unsafe or non-HTTPS external protocols,
+ * upgrades `http://*.bps.go.id` to `https://`, and resolves relative paths against BPS domain/webapi bases.
+ */
+export function normalizeBpsCoverUrl(
+  rawUrl: unknown,
+  domainId?: string,
+  explicitBaseUrl?: string
+): string | undefined {
+  if (typeof rawUrl !== "string") return undefined;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return undefined;
+  if (COVER_PLACEHOLDER_PATTERNS.some((re) => re.test(trimmed))) {
+    return undefined;
+  }
+
+  const compact = trimmed.replace(/[\u0000-\u001F\s]+/g, "");
+  if (/^(?:javascript|data|vbscript|file):/i.test(compact)) {
+    return undefined;
+  }
+
+  const resolveDomainBase = (): string => {
+    if (explicitBaseUrl && /^https?:\/\/[^/]+bps\.go\.id/i.test(explicitBaseUrl.trim())) {
+      return explicitBaseUrl.trim().replace(/\/+$/, "").replace(/^http:\/\//i, "https://");
+    }
+    const cleanDomain = (domainId ?? "").trim();
+    if (/^\d{4}$/.test(cleanDomain)) {
+      const matched = FALLBACK_DOMAINS.find((d) => d.domain_id === cleanDomain);
+      if (matched?.domain_url) {
+        return matched.domain_url.replace(/\/+$/, "").replace(/^http:\/\//i, "https://");
+      }
+    }
+    return "https://webapi.bps.go.id";
+  };
+
+  let candidate = trimmed;
+  if (candidate.startsWith("//")) {
+    candidate = `https:${candidate}`;
+  } else if (!/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(candidate)) {
+    const base = /^\/?cover\.php/i.test(candidate)
+      ? "https://webapi.bps.go.id"
+      : resolveDomainBase();
+    candidate = candidate.startsWith("/") ? `${base}${candidate}` : `${base}/${candidate}`;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === "http:") {
+      if (/(?:^|\.)bps\.go\.id$/i.test(parsed.hostname)) {
+        parsed.protocol = "https:";
+      } else {
+        return undefined;
+      }
+    } else if (parsed.protocol !== "https:") {
+      return undefined;
+    }
+
+    if (
+      COVER_PLACEHOLDER_PATTERNS.some(
+        (re) => re.test(parsed.pathname) || re.test(parsed.toString())
+      )
+    ) {
+      return undefined;
+    }
+
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
 
 function getApiKey(apiKey?: string): string {
   return (apiKey ?? process.env.BPS_API_KEY ?? "").trim();
@@ -434,29 +509,313 @@ export async function getStaticTableDetail(
 }
 
 /** Lists dynamic variables via `/list/model/var/`. */
-export async function listDynamicVars(
+const VAR_QUERY_NOISE_WORDS = new Set([
+  "menurut",
+  "berdasarkan",
+  "provinsi",
+  "kabupaten",
+  "kota",
+  "wilayah",
+  "daerah",
+  "kelompok",
+  "pengeluaran",
+  "tingkat",
+  "jumlah",
+  "persentase",
+  "laju",
+  "data",
+  "tabel",
+  "dinamis",
+  "terbaru",
+  "terkini",
+  "tahun",
+  "di",
+  "ke",
+  "dari",
+  "pada",
+  "untuk",
+  "yang",
+  "bps",
+  "dan",
+  "atau",
+]);
+
+const GENERIC_MODIFIER_TOKENS = new Set([
+  "pertumbuhan",
+  "jumlah",
+  "tingkat",
+  "persentase",
+  "laju",
+  "rasio",
+  "indeks",
+  "nilai",
+  "rata",
+  "perkembangan",
+  "distribusi",
+  "kontribusi",
+  "perubahan",
+  "produksi",
+  "struktur",
+]);
+
+/** Canonical BPS statistical topic synonym expansions for dynamic variable discovery. */
+export const BPS_TOPIC_SYNONYMS: Record<string, string[]> = {
+  "usia produktif": ["kelompok umur", "umur", "penduduk"],
+  "ketergantungan": ["kelompok umur", "umur", "penduduk"],
+  "rasio ketergantungan": ["kelompok umur", "umur", "penduduk"],
+  "dependency ratio": ["kelompok umur", "umur", "penduduk"],
+  "bonus demografi": ["kelompok umur", "umur", "penduduk"],
+  "struktur umur": ["kelompok umur", "umur", "penduduk"],
+  "pertumbuhan ekonomi": ["pdrb", "produk domestik regional bruto", "laju pertumbuhan"],
+  "pdrb": ["pdrb", "produk domestik regional bruto"],
+  "pdb": ["pdb", "produk domestik bruto", "pdrb"],
+  "ekonomi": ["pdrb", "produk domestik regional bruto"],
+  "pengangguran": ["pengangguran", "angkatan kerja", "ketenagakerjaan"],
+  "tpt": ["pengangguran", "tingkat pengangguran terbuka", "angkatan kerja"],
+  "tpak": ["angkatan kerja", "partisipasi angkatan kerja", "ketenagakerjaan"],
+  "tenaga kerja": ["angkatan kerja", "ketenagakerjaan", "bekerja"],
+  "ketenagakerjaan": ["angkatan kerja", "pengangguran", "bekerja"],
+  "kemiskinan": ["penduduk miskin", "kemiskinan", "garis kemiskinan"],
+  "miskin": ["penduduk miskin", "kemiskinan"],
+  "gini": ["gini", "ketimpangan", "pengeluaran"],
+  "ketimpangan": ["gini", "pengeluaran", "kemiskinan"],
+  "ipm": ["indeks pembangunan manusia", "ipm"],
+  "inflasi": ["inflasi", "indeks harga konsumen", "ihk"],
+  "ihk": ["indeks harga konsumen", "inflasi"],
+  "pendidikan": ["pendidikan", "sekolah", "partisipasi sekolah", "angka melek huruf"],
+  "kesehatan": ["kesehatan", "angka harapan hidup", "morbiditas"],
+  "harapan hidup": ["angka harapan hidup", "harapan hidup", "ipm"],
+  "kependudukan": ["penduduk", "kelompok umur", "kepadatan penduduk"],
+  "jumlah penduduk": ["penduduk", "kelompok umur"],
+  "populasi": ["penduduk", "jumlah penduduk"],
+  "perdagangan": ["ekspor", "impor", "perdagangan"],
+  "ekspor impor": ["ekspor", "impor"],
+  "pertanian": ["tanaman pangan", "padi", "pertanian", "hortikultura"],
+  "pariwisata": ["wisatawan", "hotel", "tingkat penghunian kamar"],
+  "upah": ["upah", "ump", "umk", "pekerja"],
+};
+
+export interface DynamicVarItem {
+  var_id: number;
+  title: string;
+  unit?: string;
+  sub_name?: string;
+}
+
+export interface RankedDynamicVarItem extends DynamicVarItem {
+  score: number;
+}
+
+export interface BpsDynamicDimensions {
+  vervar: BpsDimensionItem[];
+  turvar: BpsDimensionItem[];
+  th: BpsDimensionItem[];
+  turtahun: BpsDimensionItem[];
+}
+
+export interface GetDynamicDataOptions {
+  th?: string;
+  vervar?: string;
+  turvar?: string;
+  turtahun?: string;
+  yearCount?: number;
+}
+
+function normalizeMatchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasNormalizedPhrase(haystack: string, phrase: string): boolean {
+  if (!haystack || !phrase) return false;
+  return new RegExp(`(?:^|\\s)${escapeRegExp(phrase)}(?:$|\\s)`).test(haystack);
+}
+
+const SORTED_SYNONYM_KEYS = Object.keys(BPS_TOPIC_SYNONYMS).sort(
+  (a, b) => b.length - a.length
+);
+
+function expandDynamicTopicSynonyms(query: string): string[] {
+  const norm = normalizeMatchText(query);
+  if (!norm) return [];
+
+  const expanded: string[] = [];
+  for (const key of SORTED_SYNONYM_KEYS) {
+    if (hasNormalizedPhrase(norm, key)) {
+      for (const syn of BPS_TOPIC_SYNONYMS[key]) {
+        const cleanSyn = normalizeMatchText(syn);
+        if (cleanSyn && !expanded.includes(cleanSyn)) {
+          expanded.push(cleanSyn);
+        }
+      }
+    }
+  }
+  return expanded;
+}
+
+function buildDynamicVarKeywordCandidates(keyword: string): string[] {
+  const clean = keyword.trim().replace(/\s+/g, " ");
+  if (!clean) return [""];
+
+  const candidates: string[] = [clean];
+  const seenLower = new Set<string>([clean.toLowerCase()]);
+  const pushCandidate = (val: string) => {
+    const trimmed = val.trim();
+    const lower = trimmed.toLowerCase();
+    if (trimmed && !seenLower.has(lower)) {
+      seenLower.add(lower);
+      candidates.push(trimmed);
+    }
+  };
+
+  for (const syn of expandDynamicTopicSynonyms(clean)) {
+    pushCandidate(syn);
+  }
+
+  const tokens = clean.split(/\s+/);
+  if (tokens.length > 1) {
+    const coreTokens = tokens.filter(
+      (t) => !VAR_QUERY_NOISE_WORDS.has(t.toLowerCase())
+    );
+    if (coreTokens.length > 0) {
+      pushCandidate(coreTokens.join(" "));
+      const domainTokens = coreTokens.filter(
+        (t) => !GENERIC_MODIFIER_TOKENS.has(t.toLowerCase())
+      );
+      for (const dt of domainTokens) {
+        if (dt.length >= 3) pushCandidate(dt);
+      }
+      if (coreTokens.length > 1) {
+        const longest = [...coreTokens].sort((a, b) => b.length - a.length)[0];
+        if (longest && longest.length >= 3) pushCandidate(longest);
+        const first = coreTokens[0];
+        if (first && first.length >= 3) pushCandidate(first);
+      }
+    }
+  }
+  return candidates;
+}
+
+/**
+ * Scores a BPS dynamic variable (`title`, `sub_name`) against user query intent,
+ * applying BPS topic synonyms and penalizing variables that only match generic modifiers
+ * (e.g. "Pertumbuhan Produksi IBS" for a "pertumbuhan ekonomi pdrb" query).
+ */
+export function scoreDynamicVarRelevance(
+  item: Pick<DynamicVarItem, "title" | "sub_name" | "unit">,
+  query: string
+): number {
+  const queryNorm = normalizeMatchText(query);
+  if (!queryNorm) return 0;
+
+  const titleNorm = normalizeMatchText(item.title ?? "");
+  const subNorm = normalizeMatchText(item.sub_name ?? "");
+  if (!titleNorm && !subNorm) return -50;
+
+  const rawTokens = queryNorm
+    .split(" ")
+    .filter((t) => t.length >= 2 && !VAR_QUERY_NOISE_WORDS.has(t));
+  const domainTokens = rawTokens.filter((t) => !GENERIC_MODIFIER_TOKENS.has(t));
+  const modifierTokens = rawTokens.filter((t) => GENERIC_MODIFIER_TOKENS.has(t));
+  const synonyms = expandDynamicTopicSynonyms(queryNorm);
+
+  let score = 0;
+
+  if (hasNormalizedPhrase(titleNorm, queryNorm)) {
+    score += 100;
+  }
+  if (domainTokens.length > 1) {
+    const domainPhrase = domainTokens.join(" ");
+    if (hasNormalizedPhrase(titleNorm, domainPhrase)) {
+      score += 50;
+    }
+  }
+
+  let matchedDomainCount = 0;
+  for (const dt of domainTokens) {
+    const inTitle = hasNormalizedPhrase(titleNorm, dt);
+    const inSub = hasNormalizedPhrase(subNorm, dt);
+    if (inTitle) score += 35;
+    if (inSub) score += 18;
+    if (inTitle || inSub) {
+      matchedDomainCount++;
+    } else {
+      const tokenSynonyms = BPS_TOPIC_SYNONYMS[dt] ?? [];
+      const synMatched = tokenSynonyms.some((s) => {
+        const ns = normalizeMatchText(s);
+        return hasNormalizedPhrase(titleNorm, ns) || hasNormalizedPhrase(subNorm, ns);
+      });
+      if (synMatched) matchedDomainCount++;
+    }
+  }
+
+  for (const mt of modifierTokens) {
+    if (hasNormalizedPhrase(titleNorm, mt)) score += 12;
+    if (hasNormalizedPhrase(subNorm, mt)) score += 5;
+  }
+
+  let matchedSynonymCount = 0;
+  for (const syn of synonyms) {
+    if (syn === queryNorm) continue;
+    const inTitle = hasNormalizedPhrase(titleNorm, syn);
+    const inSub = hasNormalizedPhrase(subNorm, syn);
+    if (inTitle) {
+      score += 28;
+      matchedSynonymCount++;
+    } else if (inSub) {
+      score += 14;
+      matchedSynonymCount++;
+    }
+  }
+
+  if (domainTokens.length > 0) {
+    const effectiveMatches = Math.min(
+      domainTokens.length,
+      matchedDomainCount + (matchedDomainCount === 0 && matchedSynonymCount > 0 ? 1 : 0)
+    );
+    score += Math.round((effectiveMatches / domainTokens.length) * 30);
+    if (effectiveMatches === 0) {
+      score -= 40;
+    }
+  } else if (synonyms.length > 0 && matchedSynonymCount === 0) {
+    score -= 20;
+  }
+
+  if (
+    hasNormalizedPhrase(titleNorm, "ibs") &&
+    !hasNormalizedPhrase(queryNorm, "ibs") &&
+    !hasNormalizedPhrase(queryNorm, "industri")
+  ) {
+    score -= 15;
+  }
+
+  return score;
+}
+
+async function fetchDynamicVarPage(
   domain: string,
   keyword: string,
-  page = 1,
-  apiKey?: string
-): Promise<{
-  items: Array<{ var_id: number; title: string; unit?: string; sub_name?: string }>;
-  total: number;
-}> {
-  const key = getApiKey(apiKey);
-  if (!key) return { items: [], total: 0 };
-
+  page: number,
+  apiKey: string
+): Promise<{ items: DynamicVarItem[]; total: number }> {
   const params: Record<string, string | number> = {
     model: "var",
     domain,
     page,
     lang: "ind",
   };
-  if (keyword.trim()) {
-    params.keyword = keyword.trim();
+  if (keyword) {
+    params.keyword = keyword;
   }
 
-  const url = buildWebApiUrl("list", params, key);
+  const url = buildWebApiUrl("list", params, apiKey);
   const json = await fetchWebApiJson<
     BpsListEnvelope<{
       var_id?: string | number;
@@ -469,12 +828,173 @@ export async function listDynamicVars(
   const { items, total } = extractListData(json);
   return {
     total,
-    items: items.map((item) => ({
-      var_id: Number(item.var_id ?? 0),
-      title: String(item.title ?? "").trim(),
-      ...(item.unit ? { unit: String(item.unit) } : {}),
-      ...(item.sub_name ? { sub_name: String(item.sub_name) } : {}),
+    items: items
+      .map((item) => ({
+        var_id: Number(item.var_id ?? 0),
+        title: String(item.title ?? "").trim(),
+        ...(item.unit ? { unit: String(item.unit) } : {}),
+        ...(item.sub_name ? { sub_name: String(item.sub_name) } : {}),
+      }))
+      .filter((item) => item.var_id > 0 && item.title.length > 0),
+  };
+}
+
+/**
+ * Searches Query Builder / dynamic variables via `/list/model/var/`, expanding up to
+ * 2 non-empty keyword/synonym candidates (plus page 2 when needed) and ranking
+ * results by relevance against user intent.
+ */
+export async function searchRankedDynamicVars(
+  domain: string,
+  keyword: string,
+  page = 1,
+  apiKey?: string
+): Promise<{
+  items: RankedDynamicVarItem[];
+  total: number;
+}> {
+  const key = getApiKey(apiKey);
+  if (!key) return { items: [], total: 0 };
+
+  const candidates = buildDynamicVarKeywordCandidates(keyword);
+  const merged = new Map<number, DynamicVarItem>();
+  let maxTotal = 0;
+  let nonEmptyHits = 0;
+  const maxCandidateProbes = Math.min(candidates.length, 4);
+
+  for (let i = 0; i < maxCandidateProbes; i++) {
+    const kw = candidates[i];
+    const firstPage = await fetchDynamicVarPage(domain, kw, page, key);
+    if (firstPage.total > maxTotal) maxTotal = firstPage.total;
+
+    if (firstPage.items.length > 0) {
+      nonEmptyHits++;
+      for (const item of firstPage.items) {
+        if (!merged.has(item.var_id)) merged.set(item.var_id, item);
+      }
+
+      if (page === 1 && firstPage.total > firstPage.items.length) {
+        const secondPage = await fetchDynamicVarPage(domain, kw, 2, key);
+        for (const item of secondPage.items) {
+          if (!merged.has(item.var_id)) merged.set(item.var_id, item);
+        }
+      }
+    }
+
+    if (nonEmptyHits >= 2) break;
+  }
+
+  const ranked: RankedDynamicVarItem[] = Array.from(merged.values())
+    .map((item) => ({
+      ...item,
+      score: scoreDynamicVarRelevance(item, keyword),
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  return {
+    items: ranked,
+    total: Math.max(maxTotal, ranked.length),
+  };
+}
+
+/** Searches Query Builder / dynamic variables via `/list/model/var/` (ranked by relevance). */
+export async function listDynamicVars(
+  domain: string,
+  keyword: string,
+  page = 1,
+  apiKey?: string
+): Promise<{
+  items: DynamicVarItem[];
+  total: number;
+}> {
+  const ranked = await searchRankedDynamicVars(domain, keyword, page, apiKey);
+  return {
+    total: ranked.total,
+    items: ranked.items.map(({ var_id, title, unit, sub_name }) => ({
+      var_id,
+      title,
+      ...(unit ? { unit } : {}),
+      ...(sub_name ? { sub_name } : {}),
     })),
+  };
+}
+
+function mapDimensionList(
+  rawItems: Record<string, unknown>[],
+  valKeys: string[],
+  labelKeys: string[]
+): BpsDimensionItem[] {
+  const mapped: BpsDimensionItem[] = [];
+  for (const item of rawItems) {
+    let rawVal: unknown;
+    for (const k of valKeys) {
+      if (item[k] !== undefined && item[k] !== null && String(item[k]).trim() !== "") {
+        rawVal = item[k];
+        break;
+      }
+    }
+    if (rawVal === undefined) continue;
+
+    let rawLabel: unknown;
+    for (const k of labelKeys) {
+      if (item[k] !== undefined && item[k] !== null && String(item[k]).trim() !== "") {
+        rawLabel = item[k];
+        break;
+      }
+    }
+
+    const val: string | number =
+      typeof rawVal === "number" ? rawVal : String(rawVal).trim();
+    const label = String(rawLabel ?? val).trim();
+    mapped.push({ val, label });
+  }
+  return mapped;
+}
+
+/**
+ * Fetches available `vervar`, `turvar`, `th`, and `turtahun` dimension metadata for a
+ * dynamic variable from BPS Web API (`/list/model/{vervar,turvar,th,turtahun}/`).
+ */
+export async function getDynamicDimensions(
+  domain: string,
+  varId: number | string,
+  apiKey?: string
+): Promise<BpsDynamicDimensions> {
+  const key = getApiKey(apiKey);
+  if (!key) {
+    return { vervar: [], turvar: [], th: [], turtahun: [] };
+  }
+
+  const models = ["vervar", "turvar", "th", "turtahun"] as const;
+  const [vervarJson, turvarJson, thJson, turtahunJson] = await Promise.all(
+    models.map((model) =>
+      fetchWebApiJson<BpsListEnvelope<Record<string, unknown>>>(
+        buildWebApiUrl("list", { model, domain, var: varId, lang: "ind" }, key)
+      )
+    )
+  );
+
+  return {
+    vervar: mapDimensionList(
+      extractListData(vervarJson).items,
+      ["kode_ver_id", "vervar_id", "val", "id"],
+      ["vervar", "label", "name", "title"]
+    ),
+    turvar: mapDimensionList(
+      extractListData(turvarJson).items,
+      ["turvar_id", "val", "id"],
+      ["turvar", "label", "name", "title"]
+    ),
+    th: mapDimensionList(
+      extractListData(thJson).items,
+      ["th_id", "val", "id"],
+      ["th", "label", "name", "title"]
+    ),
+    turtahun: mapDimensionList(
+      extractListData(turtahunJson).items,
+      ["turtahun_id", "turth_id", "val", "id"],
+      ["turtahun", "turth", "label", "name", "title"]
+    ),
   };
 }
 
@@ -489,19 +1009,35 @@ interface RawDynamicDataResponse {
   datacontent?: Record<string, string | number | null>;
 }
 
-/** Fetches multidimensional dynamic data from `/list/model/data/`. */
+/**
+ * Fetches multidimensional dynamic data from `/list/model/data/`.
+ * Accepts either a legacy `th` string or an options object with `th`, `vervar`,
+ * `turvar`, `turtahun`, and `yearCount` (default `5`, clamped `1..10`).
+ */
 export async function getDynamicData(
   domain: string,
   varId: number | string,
-  th?: string,
+  optionsOrTh?: string | GetDynamicDataOptions,
   apiKey?: string
 ): Promise<BpsDynamicData | null> {
   const key = getApiKey(apiKey);
   if (!key) return null;
 
-  let resolvedTh = th?.trim();
+  const opts: GetDynamicDataOptions =
+    typeof optionsOrTh === "string" || optionsOrTh === undefined
+      ? { th: optionsOrTh }
+      : optionsOrTh;
 
-  // If no period (th) is specified, query available periods first so BPS /model/data succeeds reliably
+  const rawYearCount = opts.yearCount ?? 5;
+  const yearCount = Math.min(
+    10,
+    Math.max(1, Math.trunc(Number.isFinite(rawYearCount) ? rawYearCount : 5))
+  );
+
+  let resolvedTh = opts.th?.trim();
+  let recentIds: string[] = [];
+
+  // If no period (th) is specified, query available periods first and pick the newest `yearCount` years
   if (!resolvedTh) {
     const thUrl = buildWebApiUrl(
       "list",
@@ -509,14 +1045,23 @@ export async function getDynamicData(
       key
     );
     const thJson = await fetchWebApiJson<
-      BpsListEnvelope<{ th_id?: string | number; th?: string | number }>
+      BpsListEnvelope<{
+        th_id?: string | number;
+        th?: string | number;
+        val?: string | number;
+        label?: string | number;
+      }>
     >(thUrl);
     const { items: thItems } = extractListData(thJson);
     if (thItems.length > 0) {
-      // Pick up to the 5 most recent periods
-      const recentIds = thItems
-        .slice(-5)
-        .map((t) => String(t.th_id ?? ""))
+      const sortedTh = [...thItems].sort(
+        (a, b) =>
+          Number(b.th ?? b.label ?? b.th_id ?? b.val ?? 0) -
+          Number(a.th ?? a.label ?? a.th_id ?? a.val ?? 0)
+      );
+      recentIds = sortedTh
+        .slice(0, yearCount)
+        .map((t) => String(t.th_id ?? t.val ?? ""))
         .filter(Boolean);
       if (recentIds.length > 0) {
         resolvedTh = recentIds.join(";");
@@ -524,22 +1069,48 @@ export async function getDynamicData(
     }
   }
 
-  const params: Record<string, string | number> = {
-    model: "data",
-    domain,
-    var: varId,
-    lang: "ind",
-  };
-  if (resolvedTh) {
-    params.th = resolvedTh;
+  const thAttempts = resolvedTh
+    ? [resolvedTh, ...(recentIds.length > 2 ? [recentIds.slice(0, 2).join(";")] : [])]
+    : [undefined];
+
+  let raw: RawDynamicDataResponse | null = null;
+  for (const thAttempt of thAttempts) {
+    const params: Record<string, string | number> = {
+      model: "data",
+      domain,
+      var: varId,
+      lang: "ind",
+    };
+    if (thAttempt) {
+      params.th = thAttempt;
+    }
+    if (opts.vervar?.trim()) {
+      params.vervar = opts.vervar.trim();
+    }
+    if (opts.turvar?.trim()) {
+      params.turvar = opts.turvar.trim();
+    }
+    if (opts.turtahun?.trim()) {
+      // BPS Web API /list/model/data/ expects path parameter `turth` for turtahun filtering
+      params.turth = opts.turtahun.trim();
+    }
+
+    const url = buildWebApiUrl("list", params, key);
+    const candidate = await fetchWebApiJson<RawDynamicDataResponse>(url);
+    if (
+      candidate &&
+      candidate.status === "OK" &&
+      (!candidate["data-availability"] || candidate["data-availability"] === "available") &&
+      candidate.datacontent &&
+      Object.keys(candidate.datacontent).length > 0
+    ) {
+      raw = candidate;
+      break;
+    }
   }
 
+  if (!raw || !raw.datacontent) return null;
   const cleanDomain = normalizeWebApiDomain(domain);
-  const url = buildWebApiUrl("list", params, key);
-  const raw = await fetchWebApiJson<RawDynamicDataResponse>(url);
-  if (!raw || raw.status !== "OK") return null;
-  if (raw["data-availability"] && raw["data-availability"] !== "available") return null;
-  if (!raw.datacontent) return null;
 
   const varInfo = raw.var?.[0];
   const dynamicData: BpsDynamicData = {
@@ -639,6 +1210,15 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
     domain: data.domain,
   });
 
+  const dynamicMeta: BpsDynamicTableMeta = {
+    varId: data.varId,
+    vervar: data.vervar ?? [],
+    turvar: data.turvar ?? [],
+    tahun: data.tahun ?? [],
+    turtahun: data.turtahun ?? [],
+    datacontent: data.datacontent ?? {},
+  };
+
   const table: BpsTableResult = {
     id: varIdStr,
     title: data.title,
@@ -651,6 +1231,7 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
     rows,
     ...(specificDynamicUrl ? { officialUrl: specificDynamicUrl } : {}),
     apiEndpoint: `https://webapi.bps.go.id/v1/api/list/model/data/domain/${data.domain}/var/${varIdStr}/`,
+    dynamicMeta,
   };
 
   // Build Recharts series if numeric data is available
@@ -739,6 +1320,7 @@ function mapPublicationItem(
   const rlDate = item.rl_date ? String(item.rl_date) : undefined;
   const schDate = item.sch_date ? String(item.sch_date) : undefined;
   const pdfUrl = item.pdf ? String(item.pdf) : undefined;
+  const coverUrl = normalizeBpsCoverUrl(item.cover ?? item.thumbnail, domain);
   const articleUrl = buildBpsArticleUrl("publication", {
     id: pubId,
     title,
@@ -759,7 +1341,7 @@ function mapPublicationItem(
     ...(schDate ? { sch_date: schDate } : {}),
     ...(item.size ? { size: String(item.size) } : {}),
     ...(pdfUrl ? { pdf: pdfUrl } : {}),
-    ...(item.cover ? { cover: String(item.cover) } : {}),
+    ...(coverUrl ? { cover: coverUrl } : {}),
     ...(officialUrl ? { officialUrl } : {}),
   };
 }
@@ -819,6 +1401,7 @@ function mapPressReleaseItem(
   const rlDate = item.rl_date ? String(item.rl_date) : undefined;
   const pdfUrl = item.pdf ? String(item.pdf) : undefined;
   const slideUrl = item.slide ? String(item.slide) : undefined;
+  const thumbnailUrl = normalizeBpsCoverUrl(item.thumbnail ?? item.cover, domain);
   const articleUrl = buildBpsArticleUrl("pressrelease", {
     id: brsId,
     title,
@@ -836,7 +1419,7 @@ function mapPressReleaseItem(
     ...(item.size ? { size: String(item.size) } : {}),
     ...(pdfUrl ? { pdf: pdfUrl } : {}),
     ...(slideUrl ? { slide: slideUrl } : {}),
-    ...(item.thumbnail ? { thumbnail: String(item.thumbnail) } : {}),
+    ...(thumbnailUrl ? { thumbnail: thumbnailUrl } : {}),
     ...(officialUrl ? { officialUrl } : {}),
   };
 }
@@ -961,7 +1544,7 @@ export function indicatorsToTable(
   if (!indicators || indicators.length === 0) return null;
 
   const apiDomain = normalizeWebApiDomain(domain);
-  const regionLabel = domainName ? `${domainName} (${domain})` : `Domain ${domain}`;
+  const regionLabel = formatRegionLabel(domain, domainName);
   const firstApiEndpoint =
     indicators.find((i) => i.apiEndpoint)?.apiEndpoint ??
     `https://webapi.bps.go.id/v1/api/list/model/indicators/domain/${apiDomain}/lang/ind/`;
@@ -972,7 +1555,7 @@ export function indicatorsToTable(
     id: `indicators-${domain}`,
     title:
       titleOverride ??
-      `Indikator Strategis BPS - ${domainName ?? `Domain ${domain}`}`,
+      `Indikator Strategis BPS - ${regionLabel}`,
     domain,
     ...(domainName ? { domainName } : {}),
     source: "webapi",
@@ -986,10 +1569,10 @@ export function indicatorsToTable(
       ind.name && ind.name !== ind.title
         ? ind.name
         : ind.dataSource
-          ? `Web API BPS (${ind.dataSource})`
-          : "Web API BPS (model/indicators)",
+          ? String(ind.dataSource)
+          : "Indikator Strategis BPS",
     ]),
-    notes: `Tabel disusun langsung dari data Web API BPS resmi untuk ${regionLabel} (${firstApiEndpoint}).`,
+    notes: `Tabel disusun langsung dari data resmi Badan Pusat Statistik untuk wilayah ${regionLabel}.`,
     ...(singleSpecificUrl ? { officialUrl: singleSpecificUrl } : {}),
     apiEndpoint: firstApiEndpoint,
   };
@@ -1073,6 +1656,11 @@ export async function searchBpsContent(
             })
           : undefined);
 
+    const coverUrl = normalizeBpsCoverUrl(
+      item.cover ?? item.thumbnail ?? item.image ?? item.img,
+      itemDomain
+    );
+
     return {
       ...(id ? { id } : {}),
       title,
@@ -1082,6 +1670,7 @@ export async function searchBpsContent(
       ...(matchedDomainObj ? { domainName: matchedDomainObj.domain_name } : {}),
       ...(relDate ? { date: relDate } : {}),
       url: constructedUrl ?? "",
+      ...(coverUrl ? { coverUrl } : {}),
       source: "webapi",
     };
   });

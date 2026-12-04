@@ -27,12 +27,14 @@ import {
   getStrategicIndicators,
   indicatorsToTable,
   listCsaTables,
-  listDynamicVars,
   listPressReleases,
   listPublications,
+  normalizeBpsCoverUrl,
   searchBpsContent,
+  searchRankedDynamicVars,
   searchStaticTables,
   type BpsSearchContentModel,
+  type GetDynamicDataOptions,
 } from "@/lib/bps/webapi";
 import { buildBpsTableUrl, pickSpecificBpsUrl } from "@/lib/bps/url";
 
@@ -91,11 +93,43 @@ function pushUniqueSource(
   }
 }
 
+export function extractYearScore(
+  ...candidates: Array<string | undefined | null>
+): number {
+  let best = 0;
+  for (const c of candidates) {
+    if (!c) continue;
+    const matches = c.match(/\b(19\d{2}|20\d{2})\b/g);
+    if (!matches) continue;
+    for (const m of matches) {
+      const y = Number(m);
+      if (y > best) best = y;
+    }
+  }
+  return best;
+}
+
+export function sortByNewestYear<T>(
+  items: T[],
+  getFields: (item: T) => Array<string | undefined | null>,
+): T[] {
+  return [...items].sort((a, b) => {
+    const ya = extractYearScore(...getFields(a));
+    const yb = extractYearScore(...getFields(b));
+    return yb - ya;
+  });
+}
+
 export function publicationToResource(
   pub: BpsPublication,
   domain?: BpsDomain,
 ): BpsResourceItem {
   const officialUrl = pickSpecificBpsUrl(pub.officialUrl);
+  const coverUrl = normalizeBpsCoverUrl(
+    pub.cover,
+    pub.domain ?? domain?.domain_id,
+    domain?.domain_url,
+  );
   return {
     id: pub.pub_id,
     kind: "publication",
@@ -105,7 +139,7 @@ export function publicationToResource(
     abstract: pub.abstract,
     date: pub.rl_date ?? pub.sch_date,
     pdfUrl: pub.pdf,
-    coverUrl: pub.cover,
+    ...(coverUrl ? { coverUrl } : {}),
     ...(officialUrl ? { officialUrl } : {}),
     size: pub.size,
     issn: pub.issn,
@@ -118,6 +152,11 @@ export function pressReleaseToResource(
   domain?: BpsDomain,
 ): BpsResourceItem {
   const officialUrl = pickSpecificBpsUrl(brs.officialUrl);
+  const coverUrl = normalizeBpsCoverUrl(
+    brs.thumbnail,
+    brs.domain ?? domain?.domain_id,
+    domain?.domain_url,
+  );
   return {
     id: brs.brs_id,
     kind: "pressrelease",
@@ -128,7 +167,7 @@ export function pressReleaseToResource(
     date: brs.rl_date,
     pdfUrl: brs.pdf,
     slideUrl: brs.slide,
-    coverUrl: brs.thumbnail,
+    ...(coverUrl ? { coverUrl } : {}),
     ...(officialUrl ? { officialUrl } : {}),
     size: brs.size,
   };
@@ -153,16 +192,23 @@ export function indicatorToResource(ind: BpsStrategicIndicator): BpsResourceItem
 export function searchHitToResource(
   hit: BpsSearchResult,
   index: number,
+  preferredKind?: BpsResourceItem["kind"],
 ): BpsResourceItem {
   const officialUrl = pickSpecificBpsUrl(hit.url);
+  const coverUrl = normalizeBpsCoverUrl(hit.coverUrl, hit.domain);
+  const isInfographic =
+    preferredKind === "infographic" ||
+    hit.category?.toLowerCase().includes("infografis") ||
+    hit.url.toLowerCase().includes("/infographic");
   return {
     id: hit.id || `search-${index}-${hit.url.slice(-24)}`,
-    kind: "search",
+    kind: isInfographic ? "infographic" : (preferredKind ?? "search"),
     title: hit.title,
     domain: hit.domain ?? "all",
     domainName: hit.domainName,
     abstract: hit.snippet,
     date: hit.date,
+    ...(coverUrl ? { coverUrl } : {}),
     ...(officialUrl ? { officialUrl } : {}),
   };
 }
@@ -301,6 +347,10 @@ export const BPS_TOOL_DECLARATIONS: FunctionDeclaration[] = [
           type: Type.STRING,
           description: "BPS domain code (default 'all').",
         },
+        maxPages: {
+          type: Type.INTEGER,
+          description: "Optional maximum number of PDF pages to inspect and extract (default 6, clamped 1..10).",
+        },
       },
       required: ["pdfUrl", "query"],
     },
@@ -373,7 +423,7 @@ export const BPS_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "get_dynamic_data",
     description:
-      "Fetch multidimensional dynamic statistical data for a varId (and optional year code th) and convert it into structured table rows and trend chart series.",
+      "Fetch multidimensional dynamic statistical data for a varId (with optional dimension/period filters vervar, turvar, th, turtahun, yearCount) and convert it into structured table rows and trend chart series.",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -387,7 +437,23 @@ export const BPS_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         },
         th: {
           type: Type.STRING,
-          description: "Optional BPS year ID filter.",
+          description: "Optional BPS year ID filter (semicolon-separated for multiple).",
+        },
+        vervar: {
+          type: Type.STRING,
+          description: "Optional vertical variable ID filter (e.g. region or category val).",
+        },
+        turvar: {
+          type: Type.STRING,
+          description: "Optional derived variable ID filter (turunan variabel).",
+        },
+        turtahun: {
+          type: Type.STRING,
+          description: "Optional sub-period ID filter (e.g. month, quarter, semester).",
+        },
+        yearCount: {
+          type: Type.INTEGER,
+          description: "Optional number of newest years to fetch when 'th' is omitted (default 5, clamped 1..10).",
         },
       },
       required: ["varId"],
@@ -593,28 +659,48 @@ export async function executeAgentTool(
         return { results: [], error: "Parameter 'keyword' is required." };
       }
 
-      const results = await searchBpsContent(domain, model, keyword, {
+      let results = await searchBpsContent(domain, model, keyword, {
         page,
         perpage: 10,
         from,
         to,
       });
+      if (model === "publication") {
+        results = sortByNewestYear(results, (r) => [r.date, r.title]);
+      }
 
       const deepEndpoint = `https://webapi.bps.go.id/v1/searching/content/domain/${domain}/model/${model}/`;
       const enrichedItems: Array<Record<string, unknown>> = [];
       for (const [idx, hit] of results.slice(0, 8).entries()) {
         let pdfUrl: string | undefined;
         let pubDetailUrl: string | undefined;
+        let coverUrl: string | undefined = hit.coverUrl;
+        let pushedPubResource = false;
         if (model === "publication" && hit.id && idx < 3) {
-          const pubDetail = await getPublicationDetail(domain, hit.id).catch(() => null);
-          if (pubDetail?.pdf) {
-            pdfUrl = pubDetail.pdf;
-            pubDetailUrl = pickSpecificBpsUrl(pubDetail.officialUrl);
-            pushUniqueResource(accumulator, publicationToResource(pubDetail, accumulator.resolvedDomain));
+          const hitDomain = /^\d{4}$/.test(hit.domain ?? "") ? hit.domain! : domain;
+          const pubDetail = await getPublicationDetail(hitDomain, hit.id).catch(() => null);
+          if (pubDetail) {
+            const mergedPub = {
+              ...pubDetail,
+              cover: pubDetail.cover ?? hit.coverUrl,
+            };
+            coverUrl = mergedPub.cover ?? coverUrl;
+            if (mergedPub.pdf) {
+              pdfUrl = mergedPub.pdf;
+              pubDetailUrl = pickSpecificBpsUrl(mergedPub.officialUrl);
+              pushUniqueResource(
+                accumulator,
+                publicationToResource(mergedPub, accumulator.resolvedDomain),
+              );
+              pushedPubResource = true;
+            }
           }
         }
-        if (!pdfUrl) {
-          pushUniqueResource(accumulator, searchHitToResource(hit, idx));
+        if (!pushedPubResource) {
+          pushUniqueResource(
+            accumulator,
+            searchHitToResource(hit, idx, model === "infographic" ? "infographic" : undefined),
+          );
         }
         const preferredUrl =
           pickSpecificBpsUrl(hit.url) ?? pubDetailUrl ?? pickSpecificBpsUrl(pdfUrl);
@@ -629,7 +715,9 @@ export async function executeAgentTool(
                 ? "pressrelease"
                 : model === "tablestatistic"
                   ? "table"
-                  : "search",
+                  : model === "infographic"
+                    ? "infographic"
+                    : "search",
           domain: hit.domain ?? domain,
           domainName: hit.domainName ?? accumulator.resolvedDomain?.domain_name,
           period: hit.date,
@@ -640,6 +728,7 @@ export async function executeAgentTool(
         enrichedItems.push({
           ...hit,
           ...(pdfUrl ? { pdfUrl } : {}),
+          ...(coverUrl ? { coverUrl } : {}),
         });
       }
 
@@ -705,6 +794,13 @@ export async function executeAgentTool(
       const pubTitle = asString(args.pubTitle, "Publikasi BPS");
       const query = asString(args.query);
       const domain = resolveEffectiveDomain(args.domain, accumulator);
+      const rawMaxPages =
+        args.maxPages !== undefined && args.maxPages !== null && args.maxPages !== ""
+          ? Number(args.maxPages)
+          : 6;
+      const maxPages = Number.isFinite(rawMaxPages)
+        ? Math.min(10, Math.max(1, Math.trunc(rawMaxPages)))
+        : 6;
 
       if (!pdfUrl || !query) {
         return { found: false, error: "Parameters 'pdfUrl' and 'query' are required." };
@@ -718,6 +814,7 @@ export async function executeAgentTool(
           domain,
           domainName: accumulator.resolvedDomain?.domain_name,
           officialUrl: pdfUrl,
+          maxPages,
         });
 
         for (const table of extracted.tables) {
@@ -838,11 +935,17 @@ export async function executeAgentTool(
       const keyword = asString(args.keyword);
       const page = asPositiveInt(args.page, 1);
 
-      const res = await listDynamicVars(domain, keyword, page);
+      const res = await searchRankedDynamicVars(domain, keyword, page);
       return {
         domain,
         total: res.total,
-        items: res.items.slice(0, 10),
+        items: res.items.slice(0, 10).map((item) => ({
+          var_id: item.var_id,
+          title: item.title,
+          ...(item.unit !== undefined ? { unit: item.unit } : {}),
+          ...(item.sub_name !== undefined ? { sub_name: item.sub_name } : {}),
+          score: item.score,
+        })),
       };
     }
 
@@ -850,11 +953,31 @@ export async function executeAgentTool(
       const domain = resolveEffectiveDomain(args.domain, accumulator);
       const varId = asString(args.varId);
       const th = asString(args.th) || undefined;
+      const vervar = asString(args.vervar) || undefined;
+      const turvar = asString(args.turvar) || undefined;
+      const turtahun = asString(args.turtahun) || undefined;
+      const rawYearCount =
+        args.yearCount !== undefined && args.yearCount !== null && args.yearCount !== ""
+          ? Number(args.yearCount)
+          : undefined;
+      const yearCount =
+        rawYearCount !== undefined && Number.isFinite(rawYearCount)
+          ? Math.min(10, Math.max(1, Math.trunc(rawYearCount)))
+          : undefined;
+
       if (!varId) {
         return { found: false, error: "Parameter 'varId' is required." };
       }
 
-      const dynData = await getDynamicData(domain, varId, th);
+      const options: GetDynamicDataOptions = {
+        ...(th ? { th } : {}),
+        ...(vervar ? { vervar } : {}),
+        ...(turvar ? { turvar } : {}),
+        ...(turtahun ? { turtahun } : {}),
+        ...(yearCount !== undefined ? { yearCount } : {}),
+      };
+
+      const dynData = await getDynamicData(domain, varId, options);
       if (!dynData) {
         return { found: false, domain, varId };
       }
@@ -891,6 +1014,15 @@ export async function executeAgentTool(
       return {
         found: true,
         table: summarizeTableForModel(table),
+        availableTurvar: dynData.turvar
+          .slice(0, 25)
+          .map((d) => ({ val: d.val, label: d.label })),
+        availableTahun: dynData.tahun
+          .slice(0, 25)
+          .map((d) => ({ val: d.val, label: d.label })),
+        availableTurtahun: dynData.turtahun
+          .slice(0, 25)
+          .map((d) => ({ val: d.val, label: d.label })),
         chartSummary: chart
           ? {
               id: chart.id,
@@ -914,6 +1046,8 @@ export async function executeAgentTool(
         pubs = await scrapePublications(keyword);
         sourceType = "scraper";
       }
+
+      pubs = sortByNewestYear(pubs, (p) => [p.rl_date, p.sch_date, p.title]);
 
       pubs.slice(0, 8).forEach((pub) => {
         pushUniqueResource(

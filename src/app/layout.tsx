@@ -18,7 +18,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Allstats Desk | Pencari Data Statistik Resmi Indonesia",
   description:
-    "Asisten pencarian, analisis tabel, grafik tren, publikasi, dan Berita Resmi Statistik (BRS) Badan Pusat Statistik Republik Indonesia.",
+    "Asisten pencarian, analisis tabel, grafik tren, publikasi, dan Berita Resmi Statistik (BRS) Badan Pusat Statistik.",
   icons: {
     icon: [
       { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
@@ -60,7 +60,10 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] antialiased selection:bg-[#0093dd]/20 selection:text-[#002b6a] dark:selection:bg-[#eb891b]/30 dark:selection:text-white">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] antialiased selection:bg-[#0093dd]/20 selection:text-[#002b6a] dark:selection:bg-[#eb891b]/30 dark:selection:text-white"
+      >
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

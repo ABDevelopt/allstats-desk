@@ -10,8 +10,18 @@
   --color-bps-orange: #e27303;
   --color-bps-green: #5dab2c;
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Global +2pt (+2.67px) typography scale bump */
+  --text-xs: calc(0.75rem + 2pt);
+  --text-sm: calc(0.875rem + 2pt);
+  --text-base: calc(1rem + 2pt);
+  --text-lg: calc(1.125rem + 2pt);
+  --text-xl: calc(1.25rem + 2pt);
+  --text-2xl: calc(1.5rem + 2pt);
+  --text-3xl: calc(1.875rem + 2pt);
+  --text-4xl: calc(2.25rem + 2pt);
 }
 
 :root {
@@ -113,6 +123,10 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-size: calc(1rem + 2pt);
 }
 
 .tabular-nums {
@@ -224,4 +238,13 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.55);
+}
+
+/* Ensure Sonner toast title and description maintain WCAG AA contrast in light and dark mode */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-title] {
+  color: var(--text-primary);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
+  color: var(--text-secondary);
 }

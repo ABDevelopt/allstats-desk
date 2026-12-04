@@ -45,16 +45,16 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={isDark ? "Beralih ke mode terang" : "Beralih ke mode gelap"}
       title={isDark ? "Beralih ke mode terang" : "Beralih ke mode gelap"}
-      className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-white/90 transition hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd]"
+      className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-white transition hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd]"
     >
       {mounted ? (
         isDark ? (
-          <Sun className="h-5 w-5 text-[#eb891b]" aria-hidden="true" />
+          <Sun className="h-5 w-5 text-white" aria-hidden="true" />
         ) : (
-          <Moon className="h-5 w-5" aria-hidden="true" />
+          <Moon className="h-5 w-5 text-white" aria-hidden="true" />
         )
       ) : (
-        <Moon className="h-5 w-5 opacity-75" aria-hidden="true" />
+        <Moon className="h-5 w-5 text-white opacity-75" aria-hidden="true" />
       )}
     </button>
   );

@@ -6,7 +6,7 @@ import {
 import type { ChatMessage } from "@/lib/bps/types";
 
 const MAX_MESSAGE_LENGTH = 2000;
-const MAX_HISTORY_ITEMS = 20;
+const MAX_HISTORY_ITEMS = 10;
 
 interface ChatRequestBody {
   message?: unknown;
@@ -16,12 +16,12 @@ interface ChatRequestBody {
 function normalizeHistory(raw: unknown): ChatMessage[] {
   if (!Array.isArray(raw)) return [];
   const items: ChatMessage[] = [];
-  for (const entry of raw.slice(-MAX_HISTORY_ITEMS)) {
+  for (const entry of raw) {
     if (!entry || typeof entry !== "object") continue;
     const obj = entry as Record<string, unknown>;
     const role = obj.role === "assistant" ? "assistant" : obj.role === "user" ? "user" : null;
     const content = typeof obj.content === "string" ? obj.content.trim() : "";
-    if (!role || !content) continue;
+    if (!role || !content || obj.isError === true) continue;
     items.push({
       id: typeof obj.id === "string" ? obj.id : String(items.length),
       role,
@@ -32,7 +32,7 @@ function normalizeHistory(raw: unknown): ChatMessage[] {
           : new Date().toISOString(),
     });
   }
-  return items;
+  return items.slice(-MAX_HISTORY_ITEMS);
 }
 
 export async function POST(req: Request): Promise<NextResponse> {

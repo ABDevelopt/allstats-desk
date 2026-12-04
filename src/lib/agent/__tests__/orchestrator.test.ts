@@ -43,6 +43,7 @@ vi.mock("@/lib/bps/domain-resolver", async () => {
 const mockSearchStaticTables = vi.fn();
 const mockGetStaticTableDetail = vi.fn();
 const mockListDynamicVars = vi.fn();
+const mockSearchRankedDynamicVars = vi.fn();
 const mockGetDynamicData = vi.fn();
 const mockDynamicDataToTableAndChart = vi.fn();
 const mockListPublications = vi.fn();
@@ -63,6 +64,8 @@ vi.mock("@/lib/bps/webapi", async () => {
     getStaticTableDetail: (...args: unknown[]) =>
       mockGetStaticTableDetail(...args),
     listDynamicVars: (...args: unknown[]) => mockListDynamicVars(...args),
+    searchRankedDynamicVars: (...args: unknown[]) =>
+      mockSearchRankedDynamicVars(...args),
     getDynamicData: (...args: unknown[]) => mockGetDynamicData(...args),
     dynamicDataToTableAndChart: (...args: unknown[]) =>
       mockDynamicDataToTableAndChart(...args),
@@ -100,9 +103,20 @@ vi.mock("@/lib/bps/scraper", () => ({
 import { POST as chatPost } from "@/app/api/chat/route";
 import { POST as exportPost } from "@/app/api/export/route";
 import {
+  buildGeminiContents,
+  compactAssistantHistoryText,
+  extractExplicitTopicKeyword,
   extractSearchKeyword,
+  findUngroundedNumbers,
+  getGeminiApiKeys,
+  isFollowUpQuery,
+  resetGeminiKeyCooldowns,
+  resolveConversationContext,
   runBpsDataAgent,
   sanitizeErrorMessage,
+  scoreTableRelevance,
+  stripGenericBpsLinks,
+  syncAnswerAndResultPanel,
 } from "@/lib/agent/orchestrator";
 import { createAgentAccumulator, executeAgentTool } from "@/lib/agent/tools";
 
@@ -223,7 +237,11 @@ describe("BPS Agent Orchestrator & Tools", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetGeminiKeyCooldowns();
     delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY_2;
+    delete process.env.GEMINI_API_KEY_3;
+    delete process.env.GEMINI_API_KEYS;
     delete process.env.GEMINI_MODEL;
     process.env.BPS_API_KEY = "test-bps-key";
 
@@ -238,6 +256,18 @@ describe("BPS Agent Orchestrator & Tools", () => {
     mockGetStaticTableDetail.mockResolvedValue(SAMPLE_STATIC_TABLE);
     mockListDynamicVars.mockResolvedValue({
       items: [{ var_id: 192, title: "Persentase Penduduk Miskin", unit: "Persen" }],
+      total: 1,
+    });
+    mockSearchRankedDynamicVars.mockResolvedValue({
+      items: [
+        {
+          var_id: 192,
+          title: "Persentase Penduduk Miskin",
+          unit: "Persen",
+          sub_name: "Kemiskinan dan Ketimpangan",
+          score: 120,
+        },
+      ],
       total: 1,
     });
     mockGetDynamicData.mockResolvedValue(SAMPLE_DYNAMIC_DATA);
@@ -358,8 +388,12 @@ describe("BPS Agent Orchestrator & Tools", () => {
     expect(result.tables[0]?.source).toBe("webapi");
     expect(result.tables[0]?.apiEndpoint).toContain("/list/model/indicators/domain/0000/");
     expect(result.tables[0]?.rows[0]).toContain("Persentase Penduduk Miskin, Maret 2026");
+    expect(result.tables[0]?.notes).not.toContain("webapi.bps.go.id/v1/api");
+    expect(result.tables[0]?.notes).not.toContain("Web API BPS");
     expect(result.answer).toContain("| Indikator | Nilai | Satuan | Periode |");
-    expect(result.answer).toContain("Web API BPS");
+    expect(result.answer).toContain("Portal Resmi BPS");
+    expect(result.answer).not.toContain("Web API BPS");
+    expect(result.answer).not.toContain("webapi.bps.go.id/v1/api");
     expect(result.sources[0]?.url).toBe(
       "https://www.bps.go.id/id/statistics-table/2/MTkyIzI=/persentase-penduduk-miskin-maret-2026.html",
     );
@@ -451,7 +485,9 @@ describe("BPS Agent Orchestrator & Tools", () => {
     expect(result.resources.length).toBeGreaterThanOrEqual(3);
     expect(result.sources.length).toBeGreaterThanOrEqual(4);
     expect(result.answer).toContain("Kalimantan Timur");
-    expect(result.answer).toContain("6400");
+    expect(result.answer).toContain("Wilayah Kalimantan Timur");
+    expect(result.answer).not.toContain("Domain `6400`");
+    expect(result.answer).not.toContain("(6400)");
     expect(mockGenerateContent).not.toHaveBeenCalled();
   });
 
@@ -540,16 +576,55 @@ describe("BPS Agent Orchestrator & Tools", () => {
 
   it("falls back gracefully without leaking keys when Gemini throws", async () => {
     process.env.GEMINI_API_KEY = "AIzaSuperSecretGeminiKey987";
-    mockGenerateContent.mockRejectedValueOnce(
-      new Error("401 Invalid API key AIzaSuperSecretGeminiKey987"),
-    );
+    process.env.GEMINI_API_KEY_2 = "AQ.FakeSecondaryGeminiKey555";
+    mockGenerateContent
+      .mockRejectedValueOnce(
+        new Error("401 Invalid API key AIzaSuperSecretGeminiKey987"),
+      )
+      .mockRejectedValueOnce(
+        new Error("429 Quota exhausted for AQ.FakeSecondaryGeminiKey555"),
+      );
 
     const result = await runBpsDataAgent("Data inflasi Kalimantan Timur");
 
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
     expect(result.mode).toBe("fallback");
     expect(result.warnings?.length).toBeGreaterThan(0);
     expect(result.warnings?.join(" ")).not.toContain("AIzaSuperSecretGeminiKey987");
+    expect(result.warnings?.join(" ")).not.toContain("AQ.FakeSecondaryGeminiKey555");
     expect(result.tables.length).toBeGreaterThan(0);
+  });
+
+  it("fails over automatically to secondary Gemini key on 429 quota exhaustion", async () => {
+    process.env.GEMINI_API_KEY = "AIzaFakePrimaryKey99999";
+    process.env.GEMINI_API_KEY_2 = "AQ.FakeSecondaryKey88888";
+    expect(getGeminiApiKeys()).toEqual([
+      "AIzaFakePrimaryKey99999",
+      "AQ.FakeSecondaryKey88888",
+    ]);
+
+    mockGenerateContent
+      .mockRejectedValueOnce(
+        new Error("429 You exceeded your current quota"),
+      )
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "Inflasi tahunan Kalimantan Timur tercatat stabil berdasarkan data resmi BPS.",
+      });
+
+    const first = await runBpsDataAgent("Data inflasi Kalimantan Timur");
+    expect(first.mode).toBe("gemini");
+    expect(first.answer).toContain("Inflasi tahunan Kalimantan Timur");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+
+    // Subsequent call skips cooled-down primary key and succeeds in 1 call
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Pertumbuhan ekonomi Kalimantan Timur positif.",
+    });
+    const second = await runBpsDataAgent("Pertumbuhan ekonomi Kalimantan Timur");
+    expect(second.mode).toBe("gemini");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(3);
   });
 
   it("escalates to deepsearch and publication PDF extraction when statistical tables are empty", async () => {
@@ -592,6 +667,305 @@ describe("BPS Agent Orchestrator & Tools", () => {
     expect(result.toolsCalled).toContain("read_publication_pdf");
     expect(result.tables).toHaveLength(1);
     expect(result.tables[0].source).toBe("publication-pdf");
+  });
+
+  it("inherits topic and region across 3 prior user turns in fallback mode", async () => {
+    const ALL_DOMAIN: BpsDomain = {
+      domain_id: "all",
+      domain_name: "Semua Domain BPS",
+      domain_url: "https://www.bps.go.id",
+      level: "all",
+    };
+    const INDONESIA_DOMAIN: BpsDomain = {
+      domain_id: "0000",
+      domain_name: "Indonesia",
+      domain_url: "https://www.bps.go.id",
+      level: "national",
+    };
+    const JABAR_DOMAIN: BpsDomain = {
+      domain_id: "3200",
+      domain_name: "Jawa Barat",
+      domain_url: "https://jabar.bps.go.id",
+      level: "province",
+    };
+
+    mockResolveDomainFromQuery.mockImplementation(async (q: string) => {
+      const lower = q.toLowerCase();
+      if (lower.includes("kalimantan timur")) {
+        return { domain: KALTIM_DOMAIN, matchedTerm: "kalimantan timur" };
+      }
+      if (lower.includes("jawa barat")) {
+        return { domain: JABAR_DOMAIN, matchedTerm: "jawa barat" };
+      }
+      if (lower.includes("indonesia") || lower.includes("nasional")) {
+        return { domain: INDONESIA_DOMAIN, matchedTerm: "indonesia" };
+      }
+      if (lower.includes("semua domain")) {
+        return { domain: ALL_DOMAIN, matchedTerm: "semua domain" };
+      }
+      return { domain: ALL_DOMAIN };
+    });
+
+    // Q2: explicit new region ("Kalimantan Timur"), inherits topic ("penduduk miskin") from Q1
+    const q2 = await runBpsDataAgent("Bagaimana kalau Kalimantan Timur?", [
+      {
+        id: "u1",
+        role: "user",
+        content: "Persentase penduduk miskin Indonesia terbaru",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "Berikut data penduduk miskin Indonesia.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ]);
+    expect(q2.resolvedDomain?.domain_id).toBe("6400");
+    expect(mockSearchStaticTables).toHaveBeenCalledWith("6400", "penduduk miskin", 1);
+    expect(q2.answer).toContain("konteks percakapan sebelumnya");
+    expect(q2.answer).toContain("penduduk miskin");
+    expect(q2.answer).not.toContain("webapi.bps.go.id/v1/api");
+
+    // Q3: explicit new topic ("pengangguran"), inherits region ("6400" Kalimantan Timur) from Q2
+    vi.clearAllMocks();
+    const q3 = await runBpsDataAgent("Bagaimana tingkat penganggurannya?", [
+      {
+        id: "u1",
+        role: "user",
+        content: "Persentase penduduk miskin Indonesia terbaru",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "Berikut data penduduk miskin Indonesia.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+      {
+        id: "u2",
+        role: "user",
+        content: "Bagaimana kalau Kalimantan Timur?",
+        createdAt: "2026-12-03T00:01:00Z",
+      },
+      {
+        id: "a2",
+        role: "assistant",
+        content: "Berikut data penduduk miskin Kalimantan Timur.",
+        createdAt: "2026-12-03T00:01:05Z",
+      },
+    ]);
+    expect(q3.resolvedDomain?.domain_id).toBe("6400");
+    expect(mockSearchStaticTables).toHaveBeenCalledWith("6400", "pengangguran", 1);
+    expect(q3.answer).toContain("Kalimantan Timur");
+    expect(q3.answer).toContain("konteks percakapan sebelumnya");
+
+    // Q4: follow-up without topic or region -> looks back up to 3 prior user prompts (Q3 topic + Q2 region)
+    vi.clearAllMocks();
+    const q4 = await runBpsDataAgent("Bagaimana kalau datanya 2025?", [
+      {
+        id: "u1",
+        role: "user",
+        content: "Persentase penduduk miskin Indonesia terbaru",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "Berikut data penduduk miskin Indonesia.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+      {
+        id: "u2",
+        role: "user",
+        content: "Bagaimana kalau Kalimantan Timur?",
+        createdAt: "2026-12-03T00:01:00Z",
+      },
+      {
+        id: "a2",
+        role: "assistant",
+        content: "Berikut data penduduk miskin Kalimantan Timur.",
+        createdAt: "2026-12-03T00:01:05Z",
+      },
+      {
+        id: "u3",
+        role: "user",
+        content: "Bagaimana tingkat penganggurannya?",
+        createdAt: "2026-12-03T00:02:00Z",
+      },
+      {
+        id: "a3",
+        role: "assistant",
+        content: "Berikut data pengangguran Kalimantan Timur.",
+        createdAt: "2026-12-03T00:02:05Z",
+      },
+    ]);
+    expect(q4.resolvedDomain?.domain_id).toBe("6400");
+    expect(mockSearchStaticTables).toHaveBeenCalledWith("6400", "pengangguran", 1);
+
+    // Explicit region override ("Indonesia" / "Jawa Barat" / "semua domain") does not drag prior province
+    vi.clearAllMocks();
+    const qOverrideNational = await runBpsDataAgent("Bagaimana kalau Indonesia?", [
+      {
+        id: "u1",
+        role: "user",
+        content: "Persentase penduduk miskin Kalimantan Timur",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "Data Kaltim.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ]);
+    expect(qOverrideNational.resolvedDomain?.domain_id).toBe("0000");
+    expect(mockSearchStaticTables).toHaveBeenCalledWith("0000", "penduduk miskin", 1);
+
+    vi.clearAllMocks();
+    const qOverrideAll = await runBpsDataAgent("Bagaimana kalau semua domain?", [
+      {
+        id: "u1",
+        role: "user",
+        content: "Persentase penduduk miskin Kalimantan Timur",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+    ]);
+    expect(qOverrideAll.resolvedDomain?.domain_id).toBe("all");
+    expect(mockSearchStaticTables).toHaveBeenCalledWith("0000", "penduduk miskin", 1);
+    expect(mockSearchBpsContent).toHaveBeenCalledWith(
+      "all",
+      "tablestatistic",
+      "penduduk miskin",
+      { page: 1, perpage: 6 },
+    );
+
+    expect(extractExplicitTopicKeyword("Bagaimana kalau Kalimantan Timur?", KALTIM_DOMAIN, "kalimantan timur")).toBe("");
+    expect(extractExplicitTopicKeyword("Bagaimana tingkat penganggurannya?")).toBe("pengangguran");
+
+    // Standalone fresh topic without referential follow-up cues must NOT inherit prior province
+    vi.clearAllMocks();
+    const qStandalone = await runBpsDataAgent("Publikasi ekspor impor BPS 2026", [
+      {
+        id: "u1",
+        role: "user",
+        content: "Persentase penduduk miskin Kalimantan Timur",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "Data kemiskinan Kalimantan Timur.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ]);
+    expect(qStandalone.resolvedDomain?.domain_id).toBe("all");
+    expect(qStandalone.answer).not.toContain("konteks percakapan sebelumnya");
+    expect(qStandalone.answer).not.toContain("Web API BPS");
+
+    const ctxStandalone = await resolveConversationContext("Inflasi nasional 2026", [
+      { id: "u1", role: "user", content: "Kemiskinan Kalimantan Timur", createdAt: "2026-12-03T00:00:00Z" },
+    ]);
+    expect(ctxStandalone.domain.domain_id).toBe("0000");
+    expect(ctxStandalone.inheritedRegion).toBe(false);
+    expect(isFollowUpQuery("Publikasi ekspor impor BPS 2026", "ekspor impor")).toBe(false);
+    expect(isFollowUpQuery("Bagaimana tingkat penganggurannya?", "pengangguran")).toBe(true);
+    expect(isFollowUpQuery("Bandingkan dengan inflasi", "inflasi")).toBe(true);
+  });
+
+  it("preserves conversation history when Gemini throws 429 and falls back, and normalizes alternating roles for Gemini", async () => {
+    process.env.GEMINI_API_KEY = "AIzaFakeGeminiKeyForContextTest";
+    mockResolveDomainFromQuery.mockImplementation(async (q: string) => {
+      if (q.toLowerCase().includes("kalimantan timur")) {
+        return { domain: KALTIM_DOMAIN, matchedTerm: "kalimantan timur" };
+      }
+      return {
+        domain: {
+          domain_id: "0000",
+          domain_name: "Indonesia",
+          domain_url: "https://www.bps.go.id",
+          level: "national",
+        },
+        matchedTerm: "indonesia",
+      };
+    });
+
+    // 1. Gemini throws 429 -> fallback inherits topic from history
+    mockGenerateContent.mockRejectedValueOnce(new Error("429 RESOURCE_EXHAUSTED"));
+    const fallbackRes = await runBpsDataAgent("Bagaimana kalau Kalimantan Timur?", [
+      {
+        id: "u1",
+        role: "user",
+        content: "Persentase penduduk miskin Indonesia terbaru",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "Berikut data kemiskinan nasional.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ]);
+    expect(fallbackRes.mode).toBe("fallback");
+    expect(fallbackRes.resolvedDomain?.domain_id).toBe("6400");
+    expect(mockSearchStaticTables).toHaveBeenCalledWith("6400", "penduduk miskin", 1);
+
+    // 2. Gemini succeeds and receives clean alternating user/model turns (excluding isError, compacted, max 6 history items = 3 turns)
+    const normalized = buildGeminiContents("Bagaimana tingkat penganggurannya?", [
+      { id: "a0", role: "assistant", content: "Halo", createdAt: "2026-12-03T00:00:00Z" },
+      { id: "u1", role: "user", content: "Kemiskinan Indonesia", createdAt: "2026-12-03T00:01:00Z" },
+      { id: "a1", role: "assistant", content: "Error sebelumnya", createdAt: "2026-12-03T00:01:05Z", isError: true },
+      { id: "u2", role: "user", content: "Bagaimana kalau Kalimantan Timur?", createdAt: "2026-12-03T00:02:00Z" },
+      {
+        id: "a2",
+        role: "assistant",
+        content: "Kemiskinan Kaltim 5,78%.\n\n### Sumber Resmi BPS\n- Tabel BPS | [Halaman Konten Asli](https://kaltim.bps.go.id/id/statistics-table/1/MQ==/x.html)",
+        createdAt: "2026-12-03T00:02:05Z",
+      },
+    ]);
+    expect(normalized.map((c) => c.role)).toEqual(["user", "model", "user"]);
+    expect(normalized[0]?.parts?.[0]?.text).toContain("Kemiskinan Indonesia");
+    expect(normalized[0]?.parts?.[0]?.text).toContain("Kalimantan Timur");
+    expect(normalized[1]?.parts?.[0]?.text).toBe("Kemiskinan Kaltim 5,78%.");
+    expect(normalized[2]?.parts?.[0]?.text).toBe("Bagaimana tingkat penganggurannya?");
+
+    // 3-turn sliding window slices 4+ turns to last 6 alternating messages (3 turns) + current message
+    const longTurnHistory = Array.from({ length: 10 }, (_, idx) => ({
+      id: `m-${idx}`,
+      role: (idx % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+      content: idx % 2 === 0 ? `Pertanyaan ${idx}` : `Jawaban ${idx} ${"x".repeat(1200)}`,
+      createdAt: "2026-12-03T00:00:00Z",
+    }));
+    const windowed = buildGeminiContents("Pertanyaan terbaru", longTurnHistory);
+    expect(windowed).toHaveLength(7);
+    expect(windowed[0]?.parts?.[0]?.text).toBe("Pertanyaan 4");
+    expect((windowed[1]?.parts?.[0]?.text ?? "").length).toBeLessThanOrEqual(1000);
+    expect(compactAssistantHistoryText("Ringkasan.\n\n### Sumber Resmi BPS\n- Detail")).toBe("Ringkasan.");
+
+    mockGenerateContent.mockClear();
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Tingkat pengangguran Kalimantan Timur adalah 5,14 persen (Badan Pusat Statistik).",
+    });
+    await runBpsDataAgent("Bagaimana tingkat penganggurannya?", [
+      { id: "u1", role: "user", content: "Kemiskinan Indonesia", createdAt: "2026-12-03T00:01:00Z" },
+      { id: "a1", role: "assistant", content: "Data nasional.", createdAt: "2026-12-03T00:01:05Z" },
+      { id: "u2", role: "user", content: "Bagaimana kalau Kalimantan Timur?", createdAt: "2026-12-03T00:02:00Z" },
+      { id: "a2", role: "assistant", content: "Data Kaltim.", createdAt: "2026-12-03T00:02:05Z" },
+    ]);
+    const geminiCallArgs = mockGenerateContent.mock.calls[0]?.[0] as {
+      contents: Array<{ role: string; parts: Array<{ text?: string }> }>;
+      config: { systemInstruction: string };
+    };
+    expect(geminiCallArgs.contents.map((c) => c.role)).toEqual([
+      "user",
+      "model",
+      "user",
+      "model",
+      "user",
+    ]);
+    expect(geminiCallArgs.config.systemInstruction).toContain("3 giliran percakapan");
+    expect(geminiCallArgs.config.systemInstruction).toContain("JANGAN PERNAH menyebut \"Web API BPS\"");
   });
 });
 
@@ -688,5 +1062,587 @@ describe("Next.js API Routes", () => {
     expect(jsonRes.headers.get("Content-Type")).toContain("application/json");
     const jsonBody = JSON.parse(await jsonRes.text());
     expect(jsonBody.rows).toEqual([{ Wilayah: "Indonesia", Nilai: 9.03 }]);
+  });
+});
+
+describe("Anti-hallucination answer verification", () => {
+  it("flags ungrounded memory statistics like 69,3% and dependency ratio 44", () => {
+    const hallucinated =
+      "Penduduk usia produktif (15-64 tahun) mencapai sekitar 69,3 persen, non-produktif 30,7 persen, dengan Dependency Ratio 44.";
+    const groundedCorpus = JSON.stringify({
+      results: [{ title: "Inflasi November 2026", value: 2.5 }],
+    });
+
+    const ungrounded = findUngroundedNumbers(
+      hallucinated,
+      groundedCorpus,
+      "proporsi penduduk produktif terhadap jumlah penduduk",
+    );
+
+    expect(ungrounded).toContain("69,3");
+    expect(ungrounded).toContain("30,7");
+    expect(ungrounded).toContain("44");
+    expect(ungrounded).not.toContain("15");
+    expect(ungrounded).not.toContain("64");
+  });
+
+  it("allows numbers that exist in tool outputs across Indonesian/English decimal formats", () => {
+    const groundedAnswer = "IHK Januari 2019 tercatat sebesar 136,93 dan Februari 136,61.";
+    const groundedCorpus = "Umum / General | 136.93 | 136.61 | Januari 2019";
+
+    const ungrounded = findUngroundedNumbers(groundedAnswer, groundedCorpus, "IHK 2019");
+    expect(ungrounded).toEqual([]);
+  });
+
+  it("strips generic bps.go.id homepage links while keeping specific article links", () => {
+    const text =
+      "Sumber: [Portal Resmi BPS](https://www.bps.go.id/) dan [Publikasi](https://www.bps.go.id/id/publication/2020/04/27/abc.html).";
+    const cleaned = stripGenericBpsLinks(text);
+    expect(cleaned).not.toContain("](https://www.bps.go.id/)");
+    expect(cleaned).toContain("https://www.bps.go.id/id/publication/2020/04/27/abc.html");
+  });
+});
+
+describe("Slash-command routing, table relevance, and multi-PDF escalation", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetGeminiKeyCooldowns();
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY_2;
+    delete process.env.GEMINI_API_KEY_3;
+    delete process.env.GEMINI_API_KEYS;
+    delete process.env.GEMINI_MODEL;
+    process.env.BPS_API_KEY = "test-bps-key";
+
+    mockResolveDomainFromQuery.mockResolvedValue({
+      domain: KALTIM_DOMAIN,
+      matchedTerm: "kalimantan timur",
+    });
+    mockSearchStaticTables.mockResolvedValue({
+      items: [{ table_id: "tbl-kemiskinan-6400", title: SAMPLE_STATIC_TABLE.title }],
+      total: 1,
+    });
+    mockGetStaticTableDetail.mockResolvedValue(SAMPLE_STATIC_TABLE);
+    mockListDynamicVars.mockResolvedValue({
+      items: [{ var_id: 192, title: "Persentase Penduduk Miskin", unit: "Persen" }],
+      total: 1,
+    });
+    mockSearchRankedDynamicVars.mockResolvedValue({
+      items: [
+        {
+          var_id: 192,
+          title: "Persentase Penduduk Miskin",
+          unit: "Persen",
+          sub_name: "Kemiskinan",
+          score: 125,
+        },
+      ],
+      total: 1,
+    });
+    mockGetDynamicData.mockResolvedValue(SAMPLE_DYNAMIC_DATA);
+    mockDynamicDataToTableAndChart.mockReturnValue({
+      table: SAMPLE_DYNAMIC_TABLE,
+      chart: SAMPLE_CHART,
+    });
+    mockListPublications.mockResolvedValue([SAMPLE_PUBLICATION]);
+    mockGetPublicationDetail.mockResolvedValue(SAMPLE_PUBLICATION);
+    mockListPressReleases.mockResolvedValue([SAMPLE_BRS]);
+    mockGetStrategicIndicators.mockResolvedValue([SAMPLE_INDICATOR]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockListCsaTables.mockResolvedValue([]);
+    mockGetCsaTableDetail.mockResolvedValue(null);
+    mockExtractTableFromPublicationPdf.mockResolvedValue({
+      summary: "Diekstrak dari PDF.",
+      tables: [],
+      matchedPageNumbers: [12],
+      totalPages: 120,
+      excerpts: [],
+    });
+    mockGlobalSearchBps.mockResolvedValue([SAMPLE_SEARCH_HIT]);
+    mockScrapeStatisticsTables.mockResolvedValue([]);
+    mockScrapePublications.mockResolvedValue([]);
+    mockScrapePressReleases.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  it("scores table relevance high on title/header/row overlap and low on off-topic tables", () => {
+    const povertyScore = scoreTableRelevance(
+      SAMPLE_STATIC_TABLE,
+      "persentase penduduk miskin kalimantan timur",
+      "penduduk miskin",
+    );
+    expect(povertyScore).toBeGreaterThanOrEqual(0.8);
+
+    const rowMatchTable: BpsTableResult = {
+      id: "tbl-kesejahteraan",
+      title: "Indikator Kesejahteraan Rakyat",
+      domain: "6400",
+      source: "webapi",
+      headers: ["Komponen", "2024", "2025"],
+      rows: [["Penduduk Usia Produktif (15-64)", 68.5, 69.1]],
+    };
+    expect(
+      scoreTableRelevance(rowMatchTable, "penduduk usia produktif", "penduduk usia produktif"),
+    ).toBeGreaterThanOrEqual(0.55);
+
+    const offTopicTable: BpsTableResult = {
+      id: "tbl-sawit",
+      title: "Luas Areal Tanaman Kelapa Sawit Kalimantan Timur",
+      domain: "6400",
+      source: "webapi",
+      headers: ["Kabupaten/Kota", "2024"],
+      rows: [["Penajam Paser Utara", 45000]],
+    };
+    expect(
+      scoreTableRelevance(
+        offTopicTable,
+        "jumlah penduduk usia produktif kalimantan timur",
+        "penduduk usia produktif",
+      ),
+    ).toBeLessThan(0.3);
+  });
+
+  it("routes /publikasi, /infographic, /pdf, /table, /indikator, and /dinamis cleanly in fallback mode", async () => {
+    const pubRes = await runBpsDataAgent("/publikasi Kemiskinan Kalimantan Timur 2025");
+    expect(pubRes.activeSkill).toBe("/publikasi");
+    expect(pubRes.preferredTab).toBe("resources");
+    expect(pubRes.resources[0]?.kind).toBe("publication");
+    expect(mockGlobalSearchBps).toHaveBeenCalledWith(
+      "kemiskinan Kalimantan Timur",
+      "publication",
+      1,
+      "6400",
+      false,
+    );
+
+    vi.clearAllMocks();
+    mockResolveDomainFromQuery.mockResolvedValue({
+      domain: KALTIM_DOMAIN,
+      matchedTerm: "kalimantan timur",
+    });
+    mockSearchStaticTables.mockResolvedValue({ items: [], total: 0 });
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGetStrategicIndicators.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent
+      .mockResolvedValueOnce([]) // tablestatistic
+      .mockResolvedValueOnce([]) // publication
+      .mockResolvedValueOnce([
+        {
+          id: "info-1",
+          title: "Infografis Kemiskinan Kalimantan Timur 2025",
+          domain: "6400",
+          date: "2025-07-15",
+          url: "https://kaltim.bps.go.id/id/infographic/2025/07/15/1/kemiskinan.html",
+          source: "webapi",
+        },
+      ]);
+
+    const infoRes = await runBpsDataAgent("/infographic Kemiskinan Kalimantan Timur");
+    expect(infoRes.activeSkill).toBe("/infographic");
+    expect(infoRes.preferredTab).toBe("resources");
+    expect(infoRes.resources[0]?.kind).toBe("infographic");
+    expect(infoRes.answer).toContain("Infografis BPS");
+    expect(mockSearchBpsContent).toHaveBeenCalledWith(
+      "6400",
+      "infographic",
+      "kemiskinan",
+      { page: 1, perpage: 6 },
+    );
+
+    vi.clearAllMocks();
+    mockResolveDomainFromQuery.mockResolvedValue({
+      domain: KALTIM_DOMAIN,
+      matchedTerm: "kalimantan timur",
+    });
+    mockSearchStaticTables.mockResolvedValue({
+      items: [{ table_id: "tbl-kemiskinan-6400", title: SAMPLE_STATIC_TABLE.title }],
+      total: 1,
+    });
+    mockGetStaticTableDetail.mockResolvedValue(SAMPLE_STATIC_TABLE);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockListPublications.mockResolvedValue([SAMPLE_PUBLICATION]);
+    mockListPressReleases.mockResolvedValue([SAMPLE_BRS]);
+    mockExtractTableFromPublicationPdf.mockResolvedValueOnce({
+      summary: "Tabel PDF berhasil diekstrak.",
+      tables: [
+        {
+          id: "pdf-tbl-1",
+          title: "Tabel 3.1 Penduduk Miskin PDF",
+          domain: "6400",
+          source: "publication-pdf",
+          headers: ["Kabupaten", "2025"],
+          rows: [["Penajam Paser Utara", 6.45]],
+          officialUrl: SAMPLE_PUBLICATION.pdf,
+        },
+      ],
+      matchedPageNumbers: [31],
+      totalPages: 120,
+      excerpts: [],
+    });
+
+    const pdfRes = await runBpsDataAgent("/pdf penduduk miskin Kalimantan Timur");
+    expect(pdfRes.activeSkill).toBe("/pdf");
+    expect(pdfRes.preferredTab).toBe("tables");
+    expect(pdfRes.toolsCalled).toContain("read_publication_pdf");
+    expect(mockExtractTableFromPublicationPdf).toHaveBeenCalledWith(
+      expect.objectContaining({ maxPages: 6 }),
+    );
+    expect(pdfRes.tables[0]?.source).toBe("publication-pdf");
+
+    const tableRes = await runBpsDataAgent("/table penduduk miskin Kalimantan Timur");
+    expect(tableRes.activeSkill).toBe("/table");
+    expect(tableRes.preferredTab).toBe("tables");
+    expect(mockGlobalSearchBps).toHaveBeenCalledWith(
+      "penduduk miskin Kalimantan Timur",
+      "table",
+      1,
+      "6400",
+      false,
+    );
+
+    const indRes = await runBpsDataAgent("/indikator");
+    expect(indRes.activeSkill).toBe("/indikator");
+    expect(indRes.preferredTab).toBe("resources");
+    expect(indRes.toolsCalled).toContain("get_strategic_indicators");
+  });
+
+  it("injects slash skill systemDirective and sets preferredTab/activeSkill in Gemini mode", async () => {
+    process.env.GEMINI_API_KEY = "AIzaFakeGeminiSkillKey123";
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Publikasi Penajam Paser Utara Dalam Angka 2025 tersedia di portal resmi BPS.",
+    });
+
+    const res = await runBpsDataAgent("/publikasi Penajam Paser Utara Dalam Angka 2025");
+    expect(res.mode).toBe("gemini");
+    expect(res.activeSkill).toBe("/publikasi");
+    expect(res.preferredTab).toBe("resources");
+
+    const callArgs = mockGenerateContent.mock.calls[0]?.[0] as {
+      contents: Array<{ role: string; parts: Array<{ text?: string }> }>;
+      config: { systemInstruction: string };
+    };
+    expect(callArgs.config.systemInstruction).toContain("/publikasi");
+    expect(callArgs.config.systemInstruction).toContain("get_publications");
+    expect(callArgs.contents[0]?.parts?.[0]?.text).toBe(
+      "Penajam Paser Utara Dalam Angka 2025",
+    );
+  });
+
+  it("escalates to multi-PDF extraction in parallel when retrieved tables have low relevance", async () => {
+    const irrelevantStatic: BpsTableResult = {
+      id: "tbl-kelapa-sawit",
+      title: "Luas Tanaman Kelapa Sawit Kalimantan Timur",
+      domain: "6400",
+      source: "webapi",
+      headers: ["Kabupaten", "2024"],
+      rows: [["Paser", 12000]],
+    };
+    const irrelevantDynamic: BpsTableResult = {
+      id: "dyn-sawit",
+      title: "Produksi Pertumbuhan Industri IBS",
+      domain: "6400",
+      source: "dynamic",
+      headers: ["Wilayah", "2024"],
+      rows: [["Kaltim", 4.2]],
+    };
+
+    mockSearchStaticTables.mockResolvedValueOnce({
+      items: [{ table_id: "tbl-kelapa-sawit", title: irrelevantStatic.title }],
+      total: 1,
+    });
+    mockGetStaticTableDetail.mockResolvedValueOnce(irrelevantStatic);
+    mockListDynamicVars.mockResolvedValueOnce({
+      items: [{ var_id: 999, title: irrelevantDynamic.title }],
+      total: 1,
+    });
+    mockDynamicDataToTableAndChart.mockReturnValueOnce({
+      table: irrelevantDynamic,
+      chart: undefined,
+    });
+
+    const olderPub: BpsPublication = {
+      pub_id: "pub-2023",
+      title: "Kependudukan Kalimantan Timur 2023",
+      domain: "6400",
+      rl_date: "2023-09-01",
+      pdf: "https://kaltim.bps.go.id/pub/2023.pdf",
+    };
+    const newerPub: BpsPublication = {
+      pub_id: "pub-2025",
+      title: "Kalimantan Timur Dalam Angka 2025",
+      domain: "6400",
+      rl_date: "2025-02-28",
+      pdf: "https://kaltim.bps.go.id/pub/2025.pdf",
+    };
+    const relevantBrs: BpsPressRelease = {
+      brs_id: "brs-2025",
+      title: "Profil Penduduk Usia Produktif Kalimantan Timur 2025",
+      domain: "6400",
+      rl_date: "2025-05-05",
+      abstract: "Proporsi penduduk usia produktif 15-64 tahun.",
+      pdf: "https://kaltim.bps.go.id/brs/usia-produktif-2025.pdf",
+    };
+
+    mockListPublications.mockResolvedValueOnce([olderPub, newerPub]);
+    mockListPressReleases.mockResolvedValueOnce([relevantBrs]);
+
+    mockExtractTableFromPublicationPdf
+      .mockResolvedValueOnce({
+        summary: "Diekstrak dari Publikasi 2025.",
+        tables: [
+          {
+            id: "pdf-pub-usia",
+            title: "Penduduk Usia Produktif Menurut Kelompok Umur",
+            domain: "6400",
+            source: "publication-pdf",
+            headers: ["Kelompok Umur", "2025"],
+            rows: [["15-64 (Usia Produktif)", 2650000]],
+            officialUrl: newerPub.pdf,
+          },
+        ],
+        matchedPageNumbers: [52, 53],
+        totalPages: 320,
+        excerpts: [],
+      })
+      .mockResolvedValueOnce({
+        summary: "Diekstrak dari BRS 2025.",
+        tables: [
+          {
+            id: "pdf-brs-usia",
+            title: "Ringkasan Penduduk Usia Produktif 2025",
+            domain: "6400",
+            source: "publication-pdf",
+            headers: ["Indikator", "2025"],
+            rows: [["Proporsi Usia Produktif", "69,1%"]],
+            officialUrl: relevantBrs.pdf,
+          },
+        ],
+        matchedPageNumbers: [3],
+        totalPages: 12,
+        excerpts: [],
+      });
+
+    const result = await runBpsDataAgent("Jumlah penduduk usia produktif Kalimantan Timur 2025");
+
+    expect(result.toolsCalled).toContain("read_publication_pdf");
+    expect(mockExtractTableFromPublicationPdf).toHaveBeenCalledTimes(2);
+    expect(mockExtractTableFromPublicationPdf).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        pdfUrl: newerPub.pdf,
+        maxPages: 6,
+      }),
+    );
+    expect(mockExtractTableFromPublicationPdf).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        pdfUrl: relevantBrs.pdf,
+        maxPages: 6,
+      }),
+    );
+    expect(result.tables.some((t) => t.id === "pdf-pub-usia")).toBe(true);
+    expect(result.tables.some((t) => t.id === "pdf-brs-usia")).toBe(true);
+    expect(result.tables[0]?.source).toBe("publication-pdf");
+  });
+
+  it("uses searchRankedDynamicVars, dynamic dimension filters, and maxPages clamping in agent tools", async () => {
+    const acc = createAgentAccumulator();
+
+    const varsOut = await executeAgentTool(
+      "get_dynamic_variables",
+      { domain: "6400", keyword: "penduduk miskin" },
+      acc,
+    );
+    expect(mockSearchRankedDynamicVars).toHaveBeenCalledWith("6400", "penduduk miskin", 1);
+    expect((varsOut.items as Array<{ score: number }>)[0]?.score).toBe(125);
+
+    const dynOut = await executeAgentTool(
+      "get_dynamic_data",
+      {
+        domain: "6400",
+        varId: "192",
+        vervar: "6409",
+        turvar: "0",
+        turtahun: "0",
+        yearCount: 99,
+      },
+      acc,
+    );
+    expect(mockGetDynamicData).toHaveBeenCalledWith("6400", "192", {
+      vervar: "6409",
+      turvar: "0",
+      turtahun: "0",
+      yearCount: 10,
+    });
+    expect(dynOut.availableTurvar).toEqual(SAMPLE_DYNAMIC_DATA.turvar);
+    expect(dynOut.availableTahun).toEqual(SAMPLE_DYNAMIC_DATA.tahun);
+    expect(dynOut.availableTurtahun).toEqual(SAMPLE_DYNAMIC_DATA.turtahun);
+
+    await executeAgentTool(
+      "read_publication_pdf",
+      {
+        pdfUrl: "https://kaltim.bps.go.id/pub/101.pdf",
+        query: "penduduk miskin",
+        maxPages: 25,
+      },
+      acc,
+    );
+    expect(mockExtractTableFromPublicationPdf).toHaveBeenLastCalledWith(
+      expect.objectContaining({ maxPages: 10 }),
+    );
+  });
+
+  it("guarantees publication resources for /publikasi inflasi 2026 even when Gemini skips get_publications", async () => {
+    process.env.GEMINI_API_KEY = "AIzaFakeGeminiSafetyNetKey123";
+    mockResolveDomainFromQuery.mockResolvedValue({
+      domain: {
+        domain_id: "all",
+        domain_name: "Semua Domain BPS",
+        domain_url: "https://www.bps.go.id",
+        level: "all",
+      },
+    });
+    mockListPublications.mockResolvedValueOnce([
+      {
+        pub_id: "pub-inflasi-2024",
+        title: "Statistik Harga Konsumen dan Inflasi Indonesia 2024",
+        domain: "0000",
+        rl_date: "2024-11-01",
+        pdf: "https://www.bps.go.id/pub/inflasi-2024.pdf",
+        officialUrl: "https://www.bps.go.id/id/publication/2024/11/01/inflasi-2024.html",
+      },
+      {
+        pub_id: "pub-inflasi-2026",
+        title: "Statistik Inflasi Indonesia 2026",
+        domain: "0000",
+        rl_date: "2026-03-15",
+        pdf: "https://www.bps.go.id/pub/inflasi-2026.pdf",
+        officialUrl: "https://www.bps.go.id/id/publication/2026/03/15/inflasi-2026.html",
+      },
+    ]);
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            id: "call-ind",
+            name: "get_strategic_indicators",
+            args: { domain: "0000" },
+          },
+        ],
+        candidates: [
+          {
+            content: {
+              role: "model",
+              parts: [
+                {
+                  functionCall: {
+                    id: "call-ind",
+                    name: "get_strategic_indicators",
+                    args: { domain: "0000" },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "Berikut ringkasan indikator inflasi BPS.",
+      });
+
+    const res = await runBpsDataAgent("/publikasi inflasi 2026");
+
+    expect(res.mode).toBe("gemini");
+    expect(res.activeSkill).toBe("/publikasi");
+    expect(res.preferredTab).toBe("resources");
+    expect(res.toolsCalled).toContain("get_publications");
+
+    const pubResources = res.resources.filter((r) => r.kind === "publication");
+    expect(pubResources.length).toBeGreaterThanOrEqual(2);
+    expect(pubResources[0]?.id).toBe("pub-inflasi-2026");
+    expect(res.resources[0]?.kind).toBe("publication");
+    expect(res.answer).toContain("Statistik Inflasi Indonesia 2026");
+
+    const callArgs = mockGenerateContent.mock.calls[0]?.[0] as {
+      config: { systemInstruction: string };
+    };
+    expect(callArgs.config.systemInstruction).toContain("Do NOT call get_strategic_indicators");
+    expect(callArgs.config.systemInstruction).toContain("get_publications");
+  });
+
+  it("replaces contradictory refusal in chat when acc.tables already has real data", () => {
+    const acc = createAgentAccumulator();
+    acc.resolvedDomain = KALTIM_DOMAIN;
+    acc.tables.push(SAMPLE_STATIC_TABLE);
+
+    const synced = syncAnswerAndResultPanel(
+      "Variabel tersedia, namun rincian angka spesifik per sel dalam format teks ringkas belum dapat ditampilkan tanpa ekstrapolasi.",
+      acc,
+      "Kemiskinan Kalimantan Timur",
+      "kemiskinan",
+    );
+
+    expect(synced).toContain("Penajam Paser Utara");
+    expect(synced).toContain("6.45");
+    expect(synced).toContain("|");
+  });
+
+  it("aligns acc.tables[0] and acc.charts[0] to match the table cited in chat", () => {
+    const acc = createAgentAccumulator();
+    acc.tables.push(
+      {
+        id: "old-other",
+        title: "Jumlah Hotel dan Akomodasi",
+        domain: "6400",
+        source: "webapi",
+        headers: ["Wilayah", "2024"],
+        rows: [["Samarinda", 50]],
+      },
+      {
+        id: "185",
+        title: "Jumlah Penduduk Miskin Menurut Provinsi",
+        domain: "0000",
+        source: "dynamic",
+        headers: ["Wilayah", "2025"],
+        rows: [["ACEH", 174.18]],
+      },
+    );
+    acc.charts.push(
+      {
+        id: "chart-old-other",
+        title: "Hotel",
+        xAxisKey: "period",
+        seriesKeys: [{ key: "s1", label: "Samarinda" }],
+        data: [{ period: "2024", s1: 50 }],
+      },
+      {
+        id: "chart-185",
+        title: "Kemiskinan",
+        xAxisKey: "period",
+        seriesKeys: [{ key: "s1", label: "ACEH" }],
+        data: [{ period: "2025", s1: 174.18 }],
+      },
+    );
+
+    syncAnswerAndResultPanel(
+      "Jumlah Penduduk Miskin di Aceh pada 2025 adalah 174,18 ribu jiwa.",
+      acc,
+      "Jumlah penduduk miskin menurut provinsi",
+      "penduduk miskin",
+    );
+
+    expect(acc.tables[0]?.id).toBe("185");
+    expect(acc.charts[0]?.id).toBe("chart-185");
   });
 });

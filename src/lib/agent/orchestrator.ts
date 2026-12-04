@@ -11,7 +11,9 @@ import type {
   AgentResponsePayload,
   AgentSourceCitation,
   BpsDomain,
+  BpsPressRelease,
   BpsStrategicIndicator,
+  BpsTableResult,
   ChatMessage,
 } from "@/lib/bps/types";
 import {
@@ -28,7 +30,9 @@ import {
   searchBpsContent,
   searchStaticTables,
 } from "@/lib/bps/webapi";
-import { buildBpsTableUrl, pickSpecificBpsUrl } from "@/lib/bps/url";
+import { formatRegionLabel } from "@/lib/bps/region-label";
+import { buildBpsTableUrl, parseBpsTableUrl, pickSpecificBpsUrl } from "@/lib/bps/url";
+import { parseSlashCommand, type SlashSkillDef } from "./slash-skills";
 import {
   BPS_TOOL_DECLARATIONS,
   createAgentAccumulator,
@@ -37,27 +41,30 @@ import {
   pressReleaseToResource,
   publicationToResource,
   searchHitToResource,
+  sortByNewestYear,
   type AgentAccumulator,
 } from "./tools";
 
 const MAX_TOOL_ITERATIONS = 7;
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 const BPS_AGENT_SYSTEM_INSTRUCTION = `Anda adalah Allstats Desk, asisten statistik resmi Badan Pusat Statistik (BPS) Indonesia yang akurat dan berbasis sitasi.
 
 ATURAN WAJIB:
-1. DILARANG KERAS mengarang, menebak, atau melakukan ekstrapolasi angka, persentase, tahun, satuan, atau URL. Gunakan HANYA data yang benar-benar dikembalikan oleh tool pada sesi ini.
-2. Panggil \`resolve_region\` HANYA apabila pengguna secara eksplisit menyebut nama wilayah (provinsi, kabupaten, kota, singkatan seperti Kaltim/Jabar/PPU/DKI) atau kata "Indonesia"/"nasional"/"pusat". Jika pengguna TIDAK menyebut wilayah apa pun, JANGAN panggil \`resolve_region\` dengan "Indonesia"; langsung gunakan domain \`all\` (Semua Domain BPS) agar penelusuran mencakup seluruh domain pusat maupun daerah.
+1. DILARANG KERAS mengarang, menebak, atau melakukan ekstrapolasi angka, persentase, tahun, satuan, atau URL. Gunakan HANYA data yang benar-benar dikembalikan oleh tool pada sesi ini. DILARANG mengambil angka dari memori/pengetahuan umum (seperti angka SP2020, Supas, rasio ketergantungan, atau persentase demografi) apabila angka tersebut TIDAK tercetak secara eksplisit di output tool sesi ini. Jika tool hanya menemukan daftar judul publikasi/tabel tanpa angka rinciannya, JANGAN menebak angkanya; cukup tampilkan publikasi/tabel relevan yang ditemukan atau nyatakan bahwa angka rincian belum ditemukan.
+2. Panggil \`resolve_region\` HANYA apabila pengguna secara eksplisit menyebut nama wilayah (provinsi, kabupaten, kota, singkatan seperti Kaltim/Jabar/PPU/DKI) atau kata "Indonesia"/"nasional"/"pusat". Jika pengguna TIDAK menyebut wilayah apa pun, JANGAN panggil \`resolve_region\` dengan "Indonesia"; langsung gunakan domain \`all\` (Semua Domain BPS) agar penelusuran mencakup seluruh domain pusat maupun daerah (kecuali pertanyaan lanjutan merujuk wilayah dari percakapan sebelumnya).
 3. Untuk pertanyaan angka/tren/tabel:
-   - Prioritaskan \`get_dynamic_variables\` -> \`get_dynamic_data\`, \`get_static_tables\` -> \`get_static_table_detail\`, \`get_yearbook_tables\`, dan \`get_strategic_indicators\`.
+   - Prioritaskan \`get_dynamic_variables\` -> \`get_dynamic_data\`, \`get_static_tables\` -> \`get_static_table_detail\`, dan \`get_yearbook_tables\`. Gunakan kata kunci inti 1 hingga 2 kata (misalnya \`"inflasi"\`, \`"kemiskinan"\`, \`"pengangguran"\`, \`"pdrb"\`) agar pencocokan judul variabel di katalog BPS berhasil.
+   - Panggil \`get_strategic_indicators\` HANYA jika pengguna secara eksplisit meminta "indikator strategis" atau "indikator makro", atau sebagai cadangan terakhir apabila tabel dinamis, tabel statis, dan PDF tidak tersedia.
    - Gunakan \`search_bps_deep\` (endpoint resmi \`/v1/searching/content/\` BPS) dan \`search_bps_global\` (dengan parameter \`domain\`/\`mfd\`) untuk pencarian konten mendalam pada publikasi, tabel statistik/yearbook, atau BRS.
-4. **ATURAN ESKALASI PDF PUBLIKASI**: Jika data atau tahun yang diminta belum tersedia di tabel statis maupun tabel dinamis, panggil \`get_publications\` atau \`search_bps_deep(model="publication")\` untuk mendapatkan \`pdfUrl\` publikasi resmi (misal *Dalam Angka* atau publikasi tematik), lalu panggil \`read_publication_pdf\` untuk mengekstrak angka/tabel langsung dari halaman PDF terkait!
+4. **ATURAN ESKALASI PDF PUBLIKASI**: Jika data atau tahun yang diminta belum tersedia di tabel statis maupun tabel dinamis, panggil \`get_publications\` atau \`search_bps_deep(model="publication")\` untuk mendapatkan \`pdfUrl\` publikasi resmi (misal *Dalam Angka* atau publikasi tematik). Prioritaskan edisi publikasi tahun terbaru (misalnya 2026, 2025, 2024) apabila tersedia di daftar hasil sebelum memilih edisi yang lebih lama, lalu panggil \`read_publication_pdf\` untuk mengekstrak angka/tabel langsung dari halaman PDF terkait!
 5. Jika setelah memeriksa tabel dan PDF data tetap belum tersedia, nyatakan secara jujur bahwa data belum tersedia dan laporkan periode terbaru yang benar-benar ditemukan.
 6. Jawab dalam bahasa Indonesia yang ringkas, terstruktur (poin/tabel ringkas), dan selaras dengan bahasa pengguna (gunakan bahasa Inggris hanya jika pengguna bertanya dalam bahasa Inggris).
-7. Wajib cantumkan sitasi sumber resmi BPS (judul, wilayah/domain, periode/tanggal rilis/nomor halaman PDF jika berasal dari PDF). Setiap tautan URL yang dicantumkan WAJIB mengarah langsung ke halaman konten spesifik aslinya (halaman artikel publikasi/BRS .html, halaman rincian tabel /statistics-table/1|2|3/..., atau file PDF/Excel resmi). DILARANG menautkan URL umum seperti https://www.bps.go.id atau indeks tanpa item.
-8. **ATURAN SUMBER WEB API BPS**: Apabila data disusun dari endpoint Web API BPS (\`get_strategic_indicators\`, \`get_dynamic_data\`, \`get_static_table_detail\`, atau \`get_yearbook_tables\`), wajib susun datanya ke dalam tabel Markdown ringkas pada jawaban serta jelaskan sumbernya secara eksplisit dari Web API BPS beserta endpoint-nya (tanpa API key).
+7. Wajib cantumkan sitasi sumber resmi BPS (judul, nama wilayah seperti Pusat/Nasional, Jawa Tengah, Kalimantan Timur, atau Semua Wilayah, serta periode/tanggal rilis/nomor halaman PDF jika berasal dari PDF). JANGAN pernah menampilkan istilah "Domain" ataupun kode domain numerik (seperti 0000, 3300, 6400, atau all) di jawaban pengguna. Setiap tautan URL yang dicantumkan WAJIB mengarah langsung ke halaman konten spesifik aslinya (halaman artikel publikasi/BRS .html, halaman rincian tabel /statistics-table/1|2|3/..., atau file PDF/Excel resmi). DILARANG menautkan URL umum seperti https://www.bps.go.id atau indeks tanpa item.
+8. **ATURAN SUMBER DATA RESMI BPS**: Perlakukan antarmuka API internal sebagai mesin pengambil data di balik layar dan JANGAN PERNAH menyebut "Web API BPS", "Web API", atau URL/path endpoint API apa pun kepada pengguna. Apabila data disusun dari tabel atau indikator resmi (\`get_strategic_indicators\`, \`get_dynamic_data\`, \`get_static_table_detail\`, atau \`get_yearbook_tables\`), susun datanya ke dalam tabel Markdown ringkas pada jawaban serta cantumkan sumbernya secara bersih sebagai **Badan Pusat Statistik (BPS)** atau **Portal Resmi BPS** beserta tautan spesifik \`bps.go.id\` (jika tersedia).
 9. Jangan pernah menampilkan API key, token, atau rahasia konfigurasi apa pun.
-10. Jangan menggunakan tanda pisah panjang (em dash); gunakan koma, titik dua, atau tanda kurung.`;
+10. Jangan menggunakan tanda pisah panjang (em dash); gunakan koma, titik dua, atau tanda kurung.
+11. **ATURAN KONTEKS PERCAKAPAN**: Gunakan riwayat percakapan sebelumnya (hingga 3 giliran percakapan / 3 prompt pengguna terakhir) untuk memahami pertanyaan lanjutan (follow-up) yang merujuk topik, indikator, atau wilayah dari giliran sebelumnya. Jika pengguna secara eksplisit menyebut topik atau wilayah baru, prioritaskan topik atau wilayah baru tersebut.`;
 
 const INDONESIAN_STOPWORDS = new Set([
   "cari",
@@ -121,6 +128,57 @@ const INDONESIAN_STOPWORDS = new Set([
   "about",
   "for",
   "in",
+  "kalau",
+  "gimana",
+  "jika",
+  "bila",
+  "sekarang",
+  "saat",
+  "ini",
+  "itu",
+  "tersebut",
+  "sama",
+  "juga",
+  "lalu",
+  "terus",
+  "kemudian",
+  "sebelumnya",
+  "tadi",
+  "saja",
+  "aja",
+  "kah",
+  "nih",
+  "sih",
+  "lah",
+  "kan",
+  "coba",
+  "bandingkan",
+  "perbandingan",
+  "bagaimanakah",
+  "apakah",
+  "berapakah",
+  "dimana",
+  "mana",
+  "semua",
+  "seluruh",
+  "domain",
+  "only",
+  "how",
+  "what",
+  "when",
+  "where",
+  "with",
+  "the",
+  "and",
+  "or",
+  "of",
+  "to",
+  "from",
+  "now",
+  "also",
+  "same",
+  "compare",
+  "comparison",
 ]);
 
 const ARTIFACT_TYPE_WORDS = new Set([
@@ -156,30 +214,87 @@ const STRATEGIC_HINT_TERMS = [
   "impor",
 ];
 
+const GEMINI_QUOTA_COOLDOWN_MS = 5 * 60 * 1000;
+const exhaustedGeminiKeys = new Map<string, number>();
+
+/** Clears in-memory quota cooldowns (primarily for isolated tests). */
+export function resetGeminiKeyCooldowns(): void {
+  exhaustedGeminiKeys.clear();
+}
+
+/** Collects deduplicated Gemini API keys from single and multi-key env vars. */
+export function getGeminiApiKeys(): string[] {
+  const candidates: string[] = [];
+  const rawSources = [
+    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY_2,
+    process.env.GEMINI_API_KEY_3,
+    process.env.GEMINI_API_KEYS,
+  ];
+  for (const raw of rawSources) {
+    if (!raw) continue;
+    for (const part of raw.split(/[\r\n,;]+/)) {
+      const trimmed = part.trim();
+      if (trimmed && !candidates.includes(trimmed)) {
+        candidates.push(trimmed);
+      }
+    }
+  }
+  return candidates;
+}
+
+function isQuotaOrAuthError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+  return (
+    msg.includes("429") ||
+    msg.includes("quota") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("rate limit") ||
+    msg.includes("401") ||
+    msg.includes("403") ||
+    msg.includes("api key") ||
+    msg.includes("permission_denied")
+  );
+}
+
 /** Scrubs API keys and sensitive path fragments before returning warnings/logs. */
 export function sanitizeErrorMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err ?? "Unknown error");
   let clean = raw;
-  const secrets = [process.env.GEMINI_API_KEY, process.env.BPS_API_KEY].filter(
-    (s): s is string => Boolean(s && s.trim().length > 3),
-  );
+  const secrets = [
+    ...getGeminiApiKeys(),
+    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY_2,
+    process.env.GEMINI_API_KEY_3,
+    process.env.GEMINI_API_KEYS,
+    process.env.BPS_API_KEY,
+  ].filter((s): s is string => Boolean(s && s.trim().length > 3));
   for (const secret of secrets) {
     clean = clean.split(secret).join("[REDACTED]");
   }
   clean = clean
     .replace(/\/key\/[^/\s]+/gi, "/key/[REDACTED]")
-    .replace(/([?&](?:key|api_key|token)=)[^&\s]+/gi, "$1[REDACTED]")
+    .replace(/([?&](?:key|api_key|token|x-goog-api-key)=)[^&\s]+/gi, "$1[REDACTED]")
     .replace(/AIza[0-9A-Za-z_-]{10,}/g, "[REDACTED]")
     .replace(/AQ\.[0-9A-Za-z_-]{10,}/g, "[REDACTED]");
   return clean.slice(0, 240);
 }
 
-/** Extracts clean topic search keywords by removing Indonesian stopwords and matched region words. */
-export function extractSearchKeyword(
+function normalizeIndonesianToken(token: string): string {
+  if (token.endsWith("-nya") && token.length > 5) {
+    return token.slice(0, -4);
+  }
+  if (token.endsWith("nya") && token.length >= 6 && token !== "nyonya") {
+    return token.slice(0, -3);
+  }
+  return token;
+}
+
+function buildFilteredTopicTokens(
   query: string,
   resolvedDomain?: BpsDomain,
   matchedTerm?: string,
-): string {
+): { tokens: string[]; filtered: string[]; topicTokens: string[] } {
   const regionTokens = new Set<string>();
   const addTokens = (text?: string) => {
     if (!text) return;
@@ -197,7 +312,8 @@ export function extractSearchKeyword(
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s-]/gu, " ")
     .split(/\s+/)
-    .filter(Boolean);
+    .filter(Boolean)
+    .map(normalizeIndonesianToken);
 
   const filtered = tokens.filter(
     (t) =>
@@ -208,6 +324,31 @@ export function extractSearchKeyword(
   );
 
   const topicTokens = filtered.filter((t) => !ARTIFACT_TYPE_WORDS.has(t));
+  return { tokens, filtered, topicTokens };
+}
+
+/** Extracts explicit statistical topic keywords without falling back to region or raw query text. */
+export function extractExplicitTopicKeyword(
+  query: string,
+  resolvedDomain?: BpsDomain,
+  matchedTerm?: string,
+): string {
+  const { topicTokens } = buildFilteredTopicTokens(query, resolvedDomain, matchedTerm);
+  return topicTokens.join(" ");
+}
+
+/** Extracts clean topic search keywords by removing Indonesian stopwords and matched region words. */
+export function extractSearchKeyword(
+  query: string,
+  resolvedDomain?: BpsDomain,
+  matchedTerm?: string,
+): string {
+  const { tokens, filtered, topicTokens } = buildFilteredTopicTokens(
+    query,
+    resolvedDomain,
+    matchedTerm,
+  );
+
   if (topicTokens.length > 0) {
     return topicTokens.join(" ");
   }
@@ -256,6 +397,125 @@ function filterRelevantIndicators(
   return wantsGeneralIndicators ? indicators.slice(0, 8) : [];
 }
 
+const LOW_TABLE_RELEVANCE_THRESHOLD = 0.55;
+
+function normalizeRelevanceText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractCoreRelevanceTokens(query: string, keyword = ""): string[] {
+  const source = keyword.trim() || query.trim();
+  if (!source) return [];
+
+  const tokens = normalizeRelevanceText(source)
+    .split(" ")
+    .filter(Boolean)
+    .map(normalizeIndonesianToken);
+
+  const filtered = tokens.filter(
+    (t) =>
+      !INDONESIAN_STOPWORDS.has(t) &&
+      !ARTIFACT_TYPE_WORDS.has(t) &&
+      !/^\d{4}$/.test(t) &&
+      t.length > 1,
+  );
+
+  const chosen =
+    filtered.length > 0
+      ? filtered
+      : tokens.filter((t) => !/^\d{4}$/.test(t) && t.length > 1);
+
+  return Array.from(new Set(chosen));
+}
+
+function tokenMatchesText(
+  token: string,
+  normalizedText: string,
+  words: string[],
+): boolean {
+  if (!normalizedText) return false;
+  if (words.includes(token)) return true;
+  if (token.length >= 4 && normalizedText.includes(token)) return true;
+  return words.some(
+    (w) =>
+      w.length >= 4 &&
+      (token.includes(w) || (token.length >= 4 && w.includes(token))),
+  );
+}
+
+/**
+ * Scores how relevant a normalized BPS table is to the user's query and core keyword
+ * on a 0..1 scale by checking token overlap against title, headers, and sample rows.
+ */
+export function scoreTableRelevance(
+  table: BpsTableResult,
+  query: string,
+  keyword = "",
+): number {
+  const coreTokens = extractCoreRelevanceTokens(query, keyword);
+  if (coreTokens.length === 0) return 0;
+
+  const titleNorm = normalizeRelevanceText(
+    `${table.title ?? ""} ${table.subject ?? ""}`,
+  );
+  const headerNorm = normalizeRelevanceText((table.headers ?? []).join(" "));
+  const rowNorm = normalizeRelevanceText(
+    (table.rows ?? [])
+      .slice(0, 40)
+      .flat()
+      .map((cell) => (cell === null || cell === undefined ? "" : String(cell)))
+      .join(" "),
+  );
+
+  const titleWords = titleNorm ? titleNorm.split(" ") : [];
+  const headerWords = headerNorm ? headerNorm.split(" ") : [];
+  const rowWords = rowNorm ? rowNorm.split(" ") : [];
+
+  let totalWeight = 0;
+  let matchedCount = 0;
+
+  for (const tok of coreTokens) {
+    let bestWeight = 0;
+    if (tokenMatchesText(tok, titleNorm, titleWords)) {
+      bestWeight = 1.0;
+    } else if (tokenMatchesText(tok, headerNorm, headerWords)) {
+      bestWeight = 0.7;
+    } else if (tokenMatchesText(tok, rowNorm, rowWords)) {
+      bestWeight = 0.5;
+    }
+
+    if (bestWeight > 0) {
+      matchedCount++;
+      totalWeight += bestWeight;
+    }
+  }
+
+  let score = totalWeight / coreTokens.length;
+  if (matchedCount === coreTokens.length && matchedCount > 0) {
+    score = Math.min(1, score + 0.15);
+  }
+
+  return Math.round(score * 1000) / 1000;
+}
+
+function isPressReleaseRelevantForPdf(
+  brs: BpsPressRelease,
+  query: string,
+  keyword: string,
+): boolean {
+  const coreTokens = extractCoreRelevanceTokens(query, keyword);
+  if (coreTokens.length === 0) return true;
+  const hayNorm = normalizeRelevanceText(
+    `${brs.title ?? ""} ${brs.abstract ?? ""}`,
+  );
+  const hayWords = hayNorm ? hayNorm.split(" ") : [];
+  return coreTokens.some((tok) => tokenMatchesText(tok, hayNorm, hayWords));
+}
+
 function escapeMarkdownCell(val: string | number | null | undefined): string {
   if (val === null || val === undefined || val === "") return "-";
   return String(val).replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
@@ -290,18 +550,305 @@ function formatMarkdownTablePreview(
   return lines.join("\n");
 }
 
+function normalizeNumericToken(raw: string): string {
+  const cleaned = raw.trim().replace(/\s+/g, "");
+  // Indonesian format with thousands dots and optional decimal comma: e.g. 1.234,56 or 69,3
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(cleaned)) {
+    return cleaned.replace(/\./g, "").replace(",", ".");
+  }
+  // English format with thousands commas and optional decimal dot: e.g. 1,234.56
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) {
+    return cleaned.replace(/,/g, "");
+  }
+  // Simple decimal comma: e.g. 69,3
+  if (/^\d+,\d+$/.test(cleaned)) {
+    return cleaned.replace(",", ".");
+  }
+  return cleaned;
+}
+
+function collectNormalizedNumbers(text: string): Set<string> {
+  const set = new Set<string>();
+  const matches = text.match(/\d+(?:[.,]\d+)*/g) ?? [];
+  for (const m of matches) {
+    const norm = normalizeNumericToken(m);
+    if (norm) set.add(norm);
+    // Also add stripped-comma/dot integer if applicable
+    const digitsOnly = m.replace(/[.,]/g, "");
+    if (digitsOnly) set.add(digitsOnly);
+  }
+  return set;
+}
+
+/**
+ * Detects statistical numbers in a model answer that do not appear in tool outputs
+ * or the user's own query, preventing pretraining-memory hallucinations.
+ */
+export function findUngroundedNumbers(
+  answerText: string,
+  groundedCorpus: string,
+  userMessage = "",
+): string[] {
+  const withoutUrls = answerText
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, "$1")
+    .replace(/https?:\/\/\S+/gi, "");
+  const withoutListBullets = withoutUrls.replace(/^\s*\d+\.\s+/gm, "");
+
+  const groundedNums = collectNormalizedNumbers(groundedCorpus);
+  const userNums = collectNormalizedNumbers(userMessage);
+
+  const ageDefinitionNums = new Set(["0", "14", "15", "64", "65"]);
+  const ungrounded: string[] = [];
+
+  const regex = /(\d+(?:[.,]\d+)*)(\s*(?:%|persen))?/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(withoutListBullets)) !== null) {
+    const rawNum = match[1];
+    const hasPercent = Boolean(match[2]);
+    const norm = normalizeNumericToken(rawNum);
+    const hasDecimal = /[.,]/.test(rawNum);
+
+    if (groundedNums.has(norm) || userNums.has(norm)) continue;
+    // Ignore small standalone integers (e.g., 1..9) unless formatted as percentage/decimal
+    if (!hasDecimal && !hasPercent && Number(norm) < 10) continue;
+
+    // Ignore standard demographic age-bracket definitions (0-14, 15-64, 65+)
+    const contextSlice = withoutListBullets.slice(
+      Math.max(0, match.index - 24),
+      Math.min(withoutListBullets.length, match.index + match[0].length + 24),
+    );
+    if (
+      !hasDecimal &&
+      !hasPercent &&
+      ageDefinitionNums.has(norm) &&
+      /\b(usia|umur|tahun|kelompok)\b/i.test(contextSlice)
+    ) {
+      continue;
+    }
+
+    if (!ungrounded.includes(rawNum)) {
+      ungrounded.push(rawNum);
+    }
+  }
+
+  return ungrounded;
+}
+
+const CONTRADICTORY_REFUSAL_RE =
+  /(belum dapat ditampilkan|tidak dapat ditampilkan|rincian angka[^.\n]*belum|angka spesifik[^.\n]*belum|belum tersedia dalam format teks|tidak ditemukan angka)/i;
+
+function scoreTableMatchInAnswer(table: BpsTableResult, answerText: string): number {
+  if (!answerText.trim()) return 0;
+  const lowerAnswer = answerText.toLowerCase();
+  let score = 0;
+
+  // Check title token overlap
+  const titleTokens = table.title
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 4 && !INDONESIAN_STOPWORDS.has(t));
+  for (const token of titleTokens) {
+    if (lowerAnswer.includes(token)) score += 2;
+  }
+
+  // Check sample numeric cell values appearing in answer
+  const answerNums = collectNormalizedNumbers(answerText);
+  let numHits = 0;
+  for (const row of table.rows.slice(0, 12)) {
+    for (const cell of row) {
+      if (cell === null || cell === undefined) continue;
+      const norm = normalizeNumericToken(String(cell));
+      if (norm && /\d/.test(norm) && norm.length >= 2 && answerNums.has(norm)) {
+        numHits += 1;
+        if (numHits >= 5) break;
+      }
+    }
+    if (numHits >= 5) break;
+  }
+  score += numHits * 3;
+  return score;
+}
+
+/**
+ * Aligns `acc.tables` and `acc.charts` with the assistant's text answer, and
+ * guarantees the chat text never contradicts a valid table already shown in Panel Hasil.
+ */
+export function syncAnswerAndResultPanel(
+  answerText: string,
+  acc: AgentAccumulator,
+  query: string,
+  keyword: string,
+  skillCommand?: string,
+): string {
+  if (acc.tables.length > 1) {
+    acc.tables.sort((a, b) => {
+      if (skillCommand === "/dinamis") {
+        const dynDiff = Number(b.source === "dynamic") - Number(a.source === "dynamic");
+        if (dynDiff !== 0) return dynDiff;
+      } else if (skillCommand === "/pdf") {
+        const pdfDiff =
+          Number(b.source === "publication-pdf") - Number(a.source === "publication-pdf");
+        if (pdfDiff !== 0) return pdfDiff;
+      }
+      const answerDiff =
+        scoreTableMatchInAnswer(b, answerText) - scoreTableMatchInAnswer(a, answerText);
+      if (answerDiff !== 0) return answerDiff;
+      return scoreTableRelevance(b, query, keyword) - scoreTableRelevance(a, query, keyword);
+    });
+  }
+
+  // Keep charts aligned with the primary table (`acc.tables[0]`)
+  if (acc.tables.length > 0 && acc.charts.length > 1) {
+    const primaryChartId = `chart-${acc.tables[0].id}`;
+    const idx = acc.charts.findIndex((c) => c.id === primaryChartId);
+    if (idx > 0) {
+      const [matchedChart] = acc.charts.splice(idx, 1);
+      acc.charts.unshift(matchedChart);
+    }
+  }
+
+  const primaryTable = acc.tables[0];
+  if (!primaryTable || primaryTable.rows.length === 0) {
+    return answerText;
+  }
+
+  const hasMarkdownTable = answerText.includes("|") && answerText.includes("---");
+  if (!hasMarkdownTable && CONTRADICTORY_REFUSAL_RE.test(answerText)) {
+    return buildFallbackAnswer(query, keyword, acc);
+  }
+
+  return answerText;
+}
+
+async function hydrateTablesFromDiscoveredUrls(
+  acc: AgentAccumulator,
+  answerText: string,
+  skillCommand?: string,
+): Promise<boolean> {
+  if (acc.tables.length > 0) return false;
+  if (
+    skillCommand === "/publikasi" ||
+    skillCommand === "/infographic" ||
+    skillCommand === "/brs"
+  ) {
+    return false;
+  }
+
+  const candidateUrls: string[] = [];
+  // 1. Prioritize statistics-table URLs explicitly cited in the assistant's text
+  const answerUrls = answerText.match(/https?:\/\/[^\s)>"']+\/statistics-table\/[123]\/[^\s)>"']+/gi) ?? [];
+  for (const u of answerUrls) {
+    if (!candidateUrls.includes(u)) candidateUrls.push(u);
+  }
+  // 2. Fallback to discovered sources and resources
+  for (const src of acc.sources) {
+    if (src.url && /\/statistics-table\/[123]\//i.test(src.url) && !candidateUrls.includes(src.url)) {
+      candidateUrls.push(src.url);
+    }
+  }
+  for (const res of acc.resources) {
+    if (
+      res.officialUrl &&
+      /\/statistics-table\/[123]\//i.test(res.officialUrl) &&
+      !candidateUrls.includes(res.officialUrl)
+    ) {
+      candidateUrls.push(res.officialUrl);
+    }
+  }
+
+  const seenKeys = new Set<string>();
+  let hydrated = false;
+
+  for (const rawUrl of candidateUrls) {
+    const parsed = parseBpsTableUrl(rawUrl);
+    if (!parsed) continue;
+    const dedupeKey = `${parsed.domain}:${parsed.tablesource}:${parsed.id}`;
+    if (seenKeys.has(dedupeKey)) continue;
+    seenKeys.add(dedupeKey);
+
+    try {
+      if (parsed.tablesource === "2") {
+        const dynData = await getDynamicData(parsed.domain, parsed.id);
+        if (dynData) {
+          const { table, chart } = dynamicDataToTableAndChart(dynData);
+          if (table.rows.length > 0) {
+            acc.tables.push(table);
+            if (chart) acc.charts.push(chart);
+            if (!acc.toolsCalled.includes("get_dynamic_data")) {
+              acc.toolsCalled.push("get_dynamic_data");
+            }
+            hydrated = true;
+            break;
+          }
+        }
+      } else if (parsed.tablesource === "1") {
+        const staticTable = await getStaticTableDetail(parsed.domain, parsed.id);
+        if (staticTable && staticTable.rows.length > 0) {
+          acc.tables.push(staticTable);
+          if (!acc.toolsCalled.includes("get_static_table_detail")) {
+            acc.toolsCalled.push("get_static_table_detail");
+          }
+          hydrated = true;
+          break;
+        }
+      } else if (parsed.tablesource === "3") {
+        const csaTable = await getCsaTableDetail(parsed.domain, parsed.id);
+        if (csaTable && csaTable.rows.length > 0) {
+          acc.tables.push(csaTable);
+          if (!acc.toolsCalled.includes("get_yearbook_tables")) {
+            acc.toolsCalled.push("get_yearbook_tables");
+          }
+          hydrated = true;
+          break;
+        }
+      }
+    } catch {
+      // Try next discovered table URL
+    }
+
+    if (seenKeys.size >= 3) break;
+  }
+
+  return hydrated;
+}
+
+export function stripGenericBpsLinks(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\(https?:\/\/(?:www\.)?bps\.go\.id\/?(?:id\/?)?\)/gi, "$1")
+    .replace(/\bhttps?:\/\/(?:www\.)?bps\.go\.id\/?(?:id\/?)?(?=[\s),.]|$)/gi, "");
+}
+
+interface FallbackContextInfo {
+  inheritedTopic?: boolean;
+  inheritedRegion?: boolean;
+}
+
 function buildFallbackAnswer(
   query: string,
   keyword: string,
   acc: AgentAccumulator,
+  contextInfo?: FallbackContextInfo,
 ): string {
   const domainLabel = acc.resolvedDomain
-    ? `${acc.resolvedDomain.domain_name} (Domain \`${acc.resolvedDomain.domain_id}\`)`
-    : "Semua Domain BPS (Domain `all`)";
+    ? formatRegionLabel(acc.resolvedDomain.domain_id, acc.resolvedDomain.domain_name)
+    : "Semua Wilayah";
 
   const sections: string[] = [];
+  const inheritedParts: string[] = [];
+  if (contextInfo?.inheritedTopic && keyword) {
+    inheritedParts.push(`topik **${keyword}**`);
+  }
+  if (contextInfo?.inheritedRegion) {
+    inheritedParts.push(`wilayah **${domainLabel}**`);
+  }
+  const contextLine =
+    inheritedParts.length > 0
+      ? `\n\n*(Menggunakan konteks percakapan sebelumnya untuk ${inheritedParts.join(" dan ")}.)*`
+      : "";
+
   sections.push(
-    `Hasil penelusuran data resmi BPS untuk **${domainLabel}** dengan kata kunci **"${keyword || query}"**:`,
+    `Hasil penelusuran data resmi BPS untuk wilayah **${domainLabel}** dengan kata kunci **"${keyword || query}"**:${contextLine}`,
   );
 
   if (acc.tables.length > 0) {
@@ -309,12 +856,12 @@ function buildFallbackAnswer(
     const tableLines = acc.tables.slice(0, 4).map((t) => {
       const cleanTableUrl = pickSpecificBpsUrl(t.officialUrl);
       const sourceOrigin = t.apiEndpoint
-        ? `Web API BPS (\`${t.apiEndpoint}\`)`
+        ? "Portal Resmi BPS"
         : t.source === "publication-pdf"
           ? "Ekstraksi Publikasi PDF BPS"
           : t.source === "scraper"
             ? "Portal bps.go.id"
-            : "Web API BPS";
+            : "Data Resmi BPS";
       const meta = [
         t.unit ? `Satuan: ${t.unit}` : null,
         t.updatedAt ? `Diperbarui: ${t.updatedAt}` : null,
@@ -344,7 +891,7 @@ function buildFallbackAnswer(
       const per = ind.date ? ` (${ind.date})` : "";
       return `- **${ind.title}**: ${val}${per}`;
     });
-    sections.push(`### Indikator Strategis (Web API BPS)\n${indLines.join("\n")}`);
+    sections.push(`### Indikator Strategis BPS\n${indLines.join("\n")}`);
   }
 
   const pubItems = acc.resources.filter((r) => r.kind === "publication");
@@ -363,6 +910,14 @@ function buildFallbackAnswer(
     sections.push(`### Berita Resmi Statistik / BRS (${brsItems.length})\n${brsLines.join("\n")}`);
   }
 
+  const infographicItems = acc.resources.filter((r) => r.kind === "infographic");
+  if (infographicItems.length > 0) {
+    const infoLines = infographicItems
+      .slice(0, 4)
+      .map((inf) => `- **${inf.title}**${inf.date ? ` (Rilis: ${inf.date})` : ""}`);
+    sections.push(`### Infografis BPS (${infographicItems.length})\n${infoLines.join("\n")}`);
+  }
+
   const searchItems = acc.resources.filter((r) => r.kind === "search");
   if (searchItems.length > 0 && acc.tables.length === 0) {
     const searchLines = searchItems
@@ -377,19 +932,20 @@ function buildFallbackAnswer(
     acc.sources.length === 0
   ) {
     sections.push(
-      `Belum ditemukan tabel, publikasi, atau BRS yang cocok untuk kata kunci **"${keyword || query}"** di ${domainLabel}. Coba gunakan kata kunci statistik yang lebih spesifik (misalnya: *kemiskinan*, *inflasi*, *pengangguran*, *pertumbuhan ekonomi*, atau *ekspor impor*).`,
+      `Belum ditemukan tabel, publikasi, atau BRS yang cocok untuk kata kunci **"${keyword || query}"** di wilayah ${domainLabel}. Coba gunakan kata kunci statistik yang lebih spesifik (misalnya: *kemiskinan*, *inflasi*, *pengangguran*, *pertumbuhan ekonomi*, atau *ekspor impor*).`,
     );
   } else if (acc.sources.length > 0) {
     const citeLines = acc.sources.slice(0, 6).map((s) => {
       const cleanUrl = pickSpecificBpsUrl(s.url);
       const urlPart = cleanUrl ? ` | [Halaman Konten Asli](${cleanUrl})` : "";
       const apiPart = s.apiEndpoint
-        ? ` | Sumber: Web API BPS (\`${s.apiEndpoint}\`)`
+        ? " | Sumber: Portal Resmi BPS"
         : s.sourceType === "webapi" && !cleanUrl
-          ? " | Sumber: Web API BPS"
+          ? " | Sumber: Data Resmi BPS"
           : "";
       const periodPart = s.period ? ` | Periode: ${s.period}` : "";
-      return `- ${s.title} (${s.domainName ?? domainLabel}${periodPart})${urlPart}${apiPart}`;
+      const regionPart = formatRegionLabel(s.domain, s.domainName ?? domainLabel);
+      return `- ${s.title} (Wilayah ${regionPart}${periodPart})${urlPart}${apiPart}`;
     });
     sections.push(`### Sumber Resmi BPS\n${citeLines.join("\n")}`);
   }
@@ -397,12 +953,225 @@ function buildFallbackAnswer(
   return sections.join("\n\n");
 }
 
+const MAX_CONTEXT_USER_PROMPTS = 3;
+const MAX_GEMINI_HISTORY_MESSAGES = 6;
+const MAX_ASSISTANT_HISTORY_CHARS = 1000;
+
+const NON_REFERENTIAL_NYA_WORDS = new Set([
+  "biasanya",
+  "misalnya",
+  "lainnya",
+  "hanya",
+  "tanya",
+  "punya",
+  "nyonya",
+  "sebenarnya",
+  "akhirnya",
+  "mulanya",
+  "selanjutnya",
+  "keduanya",
+  "semuanya",
+  "tentunya",
+  "umumnya",
+  "khususnya",
+  "sebelumnya",
+  "setelahnya",
+]);
+
+const FOLLOW_UP_PHRASE_RE =
+  /(?:^|\s)(?:kalau|gimana|bagaimana\s+dengan|gimana\s+dengan|bagaimana\s+untuk|bandingkan|dibanding|dibandingkan|perbandingan|wilayah\s+(?:tersebut|itu|sama)|daerah\s+(?:tersebut|itu|sama)|provinsi\s+(?:tersebut|itu|sama)|kabupaten\s+(?:tersebut|itu|sama)|kota\s+(?:tersebut|itu|sama)|di\s+sana|disana|di\s+situ|disitu|lalu|terus|selain\s+itu|kemudian|sekarang\s+bagaimana|what\s+about|how\s+about|compared?\s+to|same\s+region|same\s+province)(?:\s|$|[?!.,])/i;
+
+/**
+ * Determines whether a prompt is a referential follow-up rather than a fresh standalone query.
+ */
+export function isFollowUpQuery(message: string, explicitTopic?: string): boolean {
+  if (!explicitTopic || !explicitTopic.trim()) {
+    return true;
+  }
+  const normalized = message.toLowerCase().trim();
+  if (FOLLOW_UP_PHRASE_RE.test(normalized)) {
+    return true;
+  }
+
+  const rawTokens = normalized
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  for (const tok of rawTokens) {
+    if (NON_REFERENTIAL_NYA_WORDS.has(tok)) continue;
+    if ((tok.endsWith("-nya") && tok.length > 5) || (tok.endsWith("nya") && tok.length >= 6)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Strips trailing citation boilerplate and bounds prior assistant messages for lean Gemini context.
+ */
+export function compactAssistantHistoryText(content: string): string {
+  const stripped = content
+    .replace(/\n{1,2}#{1,4}\s*Sumber Resmi BPS[\s\S]*$/i, "")
+    .replace(/\n{1,2}(?:\*\*)?Sumber(?:\s+Resmi\s+BPS)?(?:\*\*)?:[\s\S]*$/i, "")
+    .trim();
+  const base = stripped || content.trim();
+  if (base.length <= MAX_ASSISTANT_HISTORY_CHARS) {
+    return base;
+  }
+  return `${base.slice(0, MAX_ASSISTANT_HISTORY_CHARS - 3).trimEnd()}...`;
+}
+
+export interface ResolvedConversationContext {
+  domain: BpsDomain;
+  matchedTerm?: string;
+  keyword: string;
+  inheritedRegion: boolean;
+  inheritedTopic: boolean;
+  isFollowUp: boolean;
+}
+
+function getRecentUserPrompts(
+  currentMessage: string,
+  history?: ChatMessage[],
+  maxPrompts = MAX_CONTEXT_USER_PROMPTS,
+): string[] {
+  if (!Array.isArray(history)) return [];
+  const prompts = history
+    .filter(
+      (m): m is ChatMessage =>
+        Boolean(m) &&
+        m.role === "user" &&
+        typeof m.content === "string" &&
+        m.content.trim().length > 0 &&
+        !m.isError,
+    )
+    .map((m) => m.content.trim());
+
+  if (prompts.length > 0 && prompts[prompts.length - 1] === currentMessage.trim()) {
+    prompts.pop();
+  }
+  return prompts.slice(-maxPrompts);
+}
+
+function getRecentAssistantDomainCodes(
+  history?: ChatMessage[],
+  maxTurns = MAX_CONTEXT_USER_PROMPTS,
+): string[] {
+  if (!Array.isArray(history)) return [];
+  const codes: string[] = [];
+  const recentAssistant = history
+    .filter(
+      (m): m is ChatMessage =>
+        Boolean(m) &&
+        m.role === "assistant" &&
+        typeof m.content === "string" &&
+        m.content.trim().length > 0 &&
+        !m.isError,
+    )
+    .slice(-maxTurns);
+
+  for (let i = recentAssistant.length - 1; i >= 0; i--) {
+    const match = /\(Domain `(\d{4})`\)/.exec(recentAssistant[i].content);
+    if (match?.[1]) {
+      codes.push(match[1]);
+    }
+  }
+  return codes;
+}
+
+/**
+ * Resolves effective BPS domain and search topic across up to 3 previous user prompts,
+ * isolating standalone fresh queries from inheriting stale regional context.
+ */
+export async function resolveConversationContext(
+  message: string,
+  history?: ChatMessage[],
+): Promise<ResolvedConversationContext> {
+  const currentResolution = await resolveDomainFromQuery(message);
+  let domain = currentResolution.domain;
+  let matchedTerm = currentResolution.matchedTerm;
+  const hasExplicitRegionInCurrent =
+    Boolean(matchedTerm) || domain.domain_id !== "all";
+
+  let keyword = extractExplicitTopicKeyword(message, domain, matchedTerm);
+  const isFollowUp = isFollowUpQuery(message, keyword);
+  let inheritedRegion = false;
+  let inheritedTopic = false;
+
+  const needsRegionFromHistory = !hasExplicitRegionInCurrent && isFollowUp;
+  const needsTopicFromHistory = !keyword;
+
+  const priorUserPrompts = getRecentUserPrompts(message, history);
+  if ((needsRegionFromHistory || needsTopicFromHistory) && priorUserPrompts.length > 0) {
+    for (let i = priorUserPrompts.length - 1; i >= 0; i--) {
+      const prevPrompt = priorUserPrompts[i];
+      const prevRes = await resolveDomainFromQuery(prevPrompt);
+      const prevHasRegion =
+        Boolean(prevRes.matchedTerm) || prevRes.domain.domain_id !== "all";
+
+      if (needsRegionFromHistory && !inheritedRegion && prevHasRegion) {
+        domain = prevRes.domain;
+        matchedTerm = undefined;
+        inheritedRegion = true;
+      }
+
+      if (needsTopicFromHistory && !inheritedTopic) {
+        const prevTopic = extractExplicitTopicKeyword(
+          prevPrompt,
+          prevRes.domain,
+          prevRes.matchedTerm,
+        );
+        if (prevTopic) {
+          keyword = prevTopic;
+          inheritedTopic = true;
+        }
+      }
+
+      if (
+        (!needsRegionFromHistory || inheritedRegion) &&
+        (!needsTopicFromHistory || inheritedTopic)
+      ) {
+        break;
+      }
+    }
+  }
+
+  if (needsRegionFromHistory && !inheritedRegion) {
+    const assistantCodes = getRecentAssistantDomainCodes(history);
+    if (assistantCodes.length > 0) {
+      const assistantRes = await resolveDomainFromQuery(assistantCodes[0]);
+      if (assistantRes.domain.domain_id !== "all") {
+        domain = assistantRes.domain;
+        matchedTerm = undefined;
+        inheritedRegion = true;
+      }
+    }
+  }
+
+  if (!keyword) {
+    keyword = extractSearchKeyword(message, domain, matchedTerm);
+  }
+
+  return {
+    domain,
+    matchedTerm,
+    keyword,
+    inheritedRegion,
+    inheritedTopic,
+    isFollowUp,
+  };
+}
+
 async function runFallbackOrchestrator(
   message: string,
   initialWarnings: string[] = [],
+  history?: ChatMessage[],
 ): Promise<AgentResponsePayload> {
   const acc = createAgentAccumulator();
   acc.warnings.push(...initialWarnings);
+
+  const { skill, cleanQuery } = parseSlashCommand(message);
+  const effectiveQuery = cleanQuery || message;
 
   if (!process.env.BPS_API_KEY?.trim()) {
     acc.warnings.push(
@@ -411,22 +1180,37 @@ async function runFallbackOrchestrator(
   }
 
   acc.toolsCalled.push("resolve_region");
-  const { domain, matchedTerm } = await resolveDomainFromQuery(message);
+  const {
+    domain,
+    keyword,
+    inheritedRegion,
+    inheritedTopic,
+  } = await resolveConversationContext(effectiveQuery, history);
+
   acc.resolvedDomain = domain;
 
   const domainId = domain.domain_id || "all";
   const webApiDomain = /^\d{4}$/.test(domainId) ? domainId : "0000";
-  const keyword = extractSearchKeyword(message, domain, matchedTerm);
   const globalQuery =
     domainId !== "all" &&
     domainId !== "0000" &&
     !keyword.toLowerCase().includes(domain.domain_name.toLowerCase())
       ? `${keyword} ${domain.domain_name}`.trim()
-      : keyword || message;
+      : keyword || effectiveQuery;
 
-  const lowerMsg = message.toLowerCase();
+  const lowerMsg = effectiveQuery.toLowerCase();
+  const lowerKw = keyword.toLowerCase();
+  const explicitlyRequestedIndicators =
+    skill?.command === "/indikator" ||
+    [
+      "indikator strategis",
+      "indikator makro",
+      "indikator utama",
+      "statistik utama",
+    ].some((t) => lowerMsg.includes(t));
   const shouldFetchIndicators =
-    STRATEGIC_HINT_TERMS.some((t) => lowerMsg.includes(t)) || keyword.split(/\s+/).length <= 3;
+    explicitlyRequestedIndicators ||
+    STRATEGIC_HINT_TERMS.some((t) => lowerMsg.includes(t) || lowerKw.includes(t));
 
   acc.toolsCalled.push(
     "get_static_tables",
@@ -440,7 +1224,26 @@ async function runFallbackOrchestrator(
     acc.toolsCalled.push("get_strategic_indicators");
   }
 
-  const deepKeyword = keyword || message;
+  const deepKeyword = keyword || effectiveQuery;
+  const wantsInfographic =
+    skill?.command === "/infographic" ||
+    lowerMsg.includes("infografis") ||
+    lowerMsg.includes("infographic");
+  const wantsBrs =
+    skill?.command === "/brs" ||
+    lowerMsg.includes("brs") ||
+    lowerMsg.includes("berita resmi");
+  const globalContentFilter =
+    skill?.command === "/infographic"
+      ? "infographic"
+      : skill?.command === "/publikasi"
+        ? "publication"
+        : skill?.command === "/brs"
+          ? "pressrelease"
+          : skill?.command === "/table"
+            ? "table"
+            : "all";
+
   const [
     staticRes,
     dynRes,
@@ -453,18 +1256,26 @@ async function runFallbackOrchestrator(
     tableScrapeRes,
     deepTableRes,
     deepPubRes,
+    deepInfographicRes,
+    deepBrsRes,
   ] = await Promise.allSettled([
     searchStaticTables(webApiDomain, keyword, 1),
     listDynamicVars(webApiDomain, keyword, 1),
     listPublications(webApiDomain, keyword, 1),
     listPressReleases(webApiDomain, keyword, 1),
     shouldFetchIndicators ? getStrategicIndicators(webApiDomain) : Promise.resolve([]),
-    globalSearchBps(globalQuery, "all", 1, domainId, false),
+    globalSearchBps(globalQuery, globalContentFilter, 1, domainId, false),
     scrapePublications(deepKeyword),
     scrapePressReleases(deepKeyword),
     scrapeStatisticsTables(deepKeyword),
     searchBpsContent(domainId, "tablestatistic", deepKeyword, { page: 1, perpage: 6 }),
     searchBpsContent(domainId, "publication", deepKeyword, { page: 1, perpage: 6 }),
+    wantsInfographic
+      ? searchBpsContent(domainId, "infographic", deepKeyword, { page: 1, perpage: 6 })
+      : Promise.resolve([]),
+    wantsBrs
+      ? searchBpsContent(domainId, "pressrelease", deepKeyword, { page: 1, perpage: 6 })
+      : Promise.resolve([]),
   ]);
 
   // Follow-up detail calls for first static table and first dynamic variable
@@ -596,11 +1407,17 @@ async function runFallbackOrchestrator(
     }
   }
 
-  // Publications (Web API primary, deepsearch + scraper complementary)
+  // Publications (Web API primary, deepsearch + scraper complementary), sorted newest edition first
   const apiPubs = pubApiRes.status === "fulfilled" ? pubApiRes.value : [];
   const scrapedPubs = pubScrapeRes.status === "fulfilled" ? pubScrapeRes.value : [];
-  const deepPubHits = deepPubRes.status === "fulfilled" ? deepPubRes.value : [];
-  const pubs = apiPubs.length > 0 ? apiPubs : scrapedPubs;
+  const deepPubHits = sortByNewestYear(
+    deepPubRes.status === "fulfilled" ? deepPubRes.value : [],
+    (h) => [h.date, h.title],
+  );
+  const pubs = sortByNewestYear(
+    apiPubs.length > 0 ? apiPubs : scrapedPubs,
+    (p) => [p.rl_date, p.sch_date, p.title],
+  );
   const pubSourceType: "webapi" | "scraper" = apiPubs.length > 0 ? "webapi" : "scraper";
   for (const pub of pubs.slice(0, 6)) {
     const item = publicationToResource(pub, domain);
@@ -639,63 +1456,17 @@ async function runFallbackOrchestrator(
     });
   }
 
-  // Escalation Step B: If no statistical table was found yet, check top publication PDF
-  let pdfNoteSummary = "";
-  if (acc.tables.length === 0) {
-    let candidatePdfUrl = pubs.find((p) => Boolean(p.pdf))?.pdf;
-    let candidateTitle = pubs.find((p) => Boolean(p.pdf))?.title ?? "Publikasi BPS";
-
-    if (!candidatePdfUrl && deepPubHits[0]?.id) {
-      const pubDetailDomain = /^\d{4}$/.test(deepPubHits[0].domain ?? "")
-        ? deepPubHits[0].domain!
-        : webApiDomain;
-      const detail = await getPublicationDetail(pubDetailDomain, deepPubHits[0].id).catch(() => null);
-      if (detail?.pdf) {
-        candidatePdfUrl = detail.pdf;
-        candidateTitle = detail.title || candidateTitle;
-      }
-    }
-
-    if (candidatePdfUrl) {
-      acc.toolsCalled.push("read_publication_pdf");
-      try {
-        const pdfRes = await extractTableFromPublicationPdf({
-          pdfUrl: candidatePdfUrl,
-          pubTitle: candidateTitle,
-          query: message,
-          domain: webApiDomain,
-          domainName: domain.domain_name,
-          officialUrl: candidatePdfUrl,
-        });
-        for (const t of pdfRes.tables) {
-          acc.tables.push(t);
-        }
-        if (pdfRes.tables.length === 0 && pdfRes.excerpts.length > 0) {
-          pdfNoteSummary = `\n\n### Cuplikan Publikasi PDF (${candidateTitle})\n${pdfRes.excerpts
-            .slice(0, 2)
-            .map((e) => `- **Hal. ${e.page}:** ${e.excerpt.slice(0, 260)}...`)
-            .join("\n")}`;
-        }
-        addCitationUnique(acc, {
-          title: `${candidateTitle} (Hal. PDF ${pdfRes.matchedPageNumbers.join(", ") || "1"})`,
-          sourceType: "webapi",
-          resourceType: "publication",
-          domain: webApiDomain,
-          domainName: domain.domain_name,
-          period: `Hal. ${pdfRes.matchedPageNumbers.join(", ")} dari ${pdfRes.totalPages}`,
-          url: candidatePdfUrl,
-          toolUsed: "read_publication_pdf",
-        });
-      } catch {
-        // Non-fatal: continue with publication link
-      }
-    }
-  }
-
-  // Press Releases (Web API primary, scraper complementary)
+  // Press Releases (Web API primary, deepsearch + scraper complementary), sorted newest first
   const apiBrs = brsApiRes.status === "fulfilled" ? brsApiRes.value : [];
   const scrapedBrs = brsScrapeRes.status === "fulfilled" ? brsScrapeRes.value : [];
-  const releases = apiBrs.length > 0 ? apiBrs : scrapedBrs;
+  const deepBrsHits = sortByNewestYear(
+    deepBrsRes.status === "fulfilled" ? deepBrsRes.value : [],
+    (h) => [h.date, h.title],
+  );
+  const releases = sortByNewestYear(
+    apiBrs.length > 0 ? apiBrs : scrapedBrs,
+    (b) => [b.rl_date, b.title],
+  );
   const brsSourceType: "webapi" | "scraper" = apiBrs.length > 0 ? "webapi" : "scraper";
   for (const brs of releases.slice(0, 6)) {
     const item = pressReleaseToResource(brs, domain);
@@ -715,15 +1486,166 @@ async function runFallbackOrchestrator(
     });
   }
 
-  // Strategic Indicators (also materialize as structured Web API table)
-  if (indRes.status === "fulfilled" && indRes.value.length > 0) {
-    const relevantInds = filterRelevantIndicators(indRes.value, keyword);
+  for (const [idx, hit] of deepBrsHits.slice(0, 4).entries()) {
+    const item = searchHitToResource(hit, idx, "pressrelease");
+    if (!acc.resources.some((r) => r.kind === item.kind && r.id === item.id)) {
+      acc.resources.push(item);
+    }
+    addCitationUnique(acc, {
+      id: hit.id,
+      title: hit.title,
+      sourceType: "webapi",
+      resourceType: "pressrelease",
+      domain: hit.domain ?? domainId,
+      domainName: hit.domainName ?? domain.domain_name,
+      period: hit.date,
+      url: hit.url,
+      toolUsed: "search_bps_deep",
+    });
+  }
+
+  // Escalation Step B: Multi-PDF extraction (up to 2 PDFs in parallel: newest Publication + newest relevant BRS)
+  // Triggered when no tables exist, max table relevance is low, or /pdf skill is explicitly invoked.
+  let pdfNoteSummary = "";
+  const maxTableRelevance =
+    acc.tables.length > 0
+      ? Math.max(
+          ...acc.tables.map((t) => scoreTableRelevance(t, effectiveQuery, keyword)),
+        )
+      : 0;
+  const hasCoreTokensForRelevance =
+    extractCoreRelevanceTokens(effectiveQuery, keyword).length > 0;
+  const shouldEscalatePdf =
+    acc.tables.length === 0 ||
+    (hasCoreTokensForRelevance && maxTableRelevance < LOW_TABLE_RELEVANCE_THRESHOLD) ||
+    skill?.command === "/pdf";
+
+  if (shouldEscalatePdf) {
+    interface PdfCandidate {
+      pdfUrl: string;
+      title: string;
+      resourceType: "publication" | "pressrelease";
+      domain: string;
+    }
+    const pdfCandidates: PdfCandidate[] = [];
+
+    const newestPubWithPdf = pubs.find((p) => Boolean(p.pdf));
+    if (newestPubWithPdf?.pdf) {
+      pdfCandidates.push({
+        pdfUrl: newestPubWithPdf.pdf,
+        title: newestPubWithPdf.title,
+        resourceType: "publication",
+        domain: newestPubWithPdf.domain ?? webApiDomain,
+      });
+    } else if (deepPubHits[0]?.id) {
+      const pubDetailDomain = /^\d{4}$/.test(deepPubHits[0].domain ?? "")
+        ? deepPubHits[0].domain!
+        : webApiDomain;
+      const detail = await getPublicationDetail(pubDetailDomain, deepPubHits[0].id).catch(
+        () => null,
+      );
+      if (detail?.pdf) {
+        pdfCandidates.push({
+          pdfUrl: detail.pdf,
+          title: detail.title || deepPubHits[0].title || "Publikasi BPS",
+          resourceType: "publication",
+          domain: detail.domain ?? pubDetailDomain,
+        });
+      }
+    }
+
+    const newestRelevantBrs = releases.find(
+      (b) =>
+        Boolean(b.pdf) &&
+        !pdfCandidates.some((c) => c.pdfUrl === b.pdf) &&
+        (skill?.command === "/brs" ||
+          skill?.command === "/pdf" ||
+          pdfCandidates.length === 0 ||
+          isPressReleaseRelevantForPdf(b, effectiveQuery, keyword)),
+    );
+    if (newestRelevantBrs?.pdf) {
+      pdfCandidates.push({
+        pdfUrl: newestRelevantBrs.pdf,
+        title: newestRelevantBrs.title,
+        resourceType: "pressrelease",
+        domain: newestRelevantBrs.domain ?? webApiDomain,
+      });
+    }
+
+    const selectedPdfCandidates = pdfCandidates.slice(0, 2);
+    if (selectedPdfCandidates.length > 0) {
+      acc.toolsCalled.push("read_publication_pdf");
+      const pdfQuery =
+        inheritedTopic && keyword
+          ? `${keyword} ${effectiveQuery}`.trim()
+          : effectiveQuery;
+
+      const pdfSettled = await Promise.allSettled(
+        selectedPdfCandidates.map(async (cand) => {
+          const pdfRes = await extractTableFromPublicationPdf({
+            pdfUrl: cand.pdfUrl,
+            pubTitle: cand.title,
+            query: pdfQuery,
+            domain: cand.domain,
+            domainName: domain.domain_name,
+            officialUrl: cand.pdfUrl,
+            maxPages: 6,
+          });
+          return { cand, pdfRes };
+        }),
+      );
+
+      for (const item of pdfSettled) {
+        if (item.status !== "fulfilled") continue;
+        const { cand, pdfRes } = item.value;
+        for (const t of pdfRes.tables) {
+          if (!acc.tables.some((existing) => existing.id === t.id && existing.source === t.source)) {
+            acc.tables.push(t);
+          }
+        }
+        if (pdfRes.tables.length === 0 && pdfRes.excerpts.length > 0) {
+          pdfNoteSummary += `\n\n### Cuplikan Publikasi PDF (${cand.title})\n${pdfRes.excerpts
+            .slice(0, 2)
+            .map((e) => `- **Hal. ${e.page}:** ${e.excerpt.slice(0, 260)}...`)
+            .join("\n")}`;
+        }
+        addCitationUnique(acc, {
+          title: `${cand.title} (Hal. PDF ${pdfRes.matchedPageNumbers.join(", ") || "1"})`,
+          sourceType: "webapi",
+          resourceType: cand.resourceType,
+          domain: cand.domain,
+          domainName: domain.domain_name,
+          period: `Hal. ${pdfRes.matchedPageNumbers.join(", ")} dari ${pdfRes.totalPages}`,
+          url: cand.pdfUrl,
+          toolUsed: "read_publication_pdf",
+        });
+      }
+    }
+  }
+
+  // Strategic Indicators: only include when explicitly requested or as fallback when no specific table was found
+  if (
+    indRes.status === "fulfilled" &&
+    indRes.value.length > 0 &&
+    (explicitlyRequestedIndicators || acc.tables.length === 0)
+  ) {
+    const filteredInds = filterRelevantIndicators(indRes.value, keyword);
+    const relevantInds =
+      filteredInds.length > 0
+        ? filteredInds
+        : skill?.command === "/indikator"
+          ? indRes.value.slice(0, 8)
+          : [];
+    const regionTitleLabel = formatRegionLabel(
+      domainId === "all" ? "0000" : webApiDomain,
+      domainId === "all" ? "Pusat / Nasional" : domain.domain_name,
+    );
     const indicatorTable = indicatorsToTable(
       relevantInds,
       webApiDomain,
-      domainId === "all" ? "Semua Domain BPS" : domain.domain_name,
+      regionTitleLabel,
       keyword
-        ? `Indikator Strategis BPS (${keyword}) - ${domain.domain_name}`
+        ? `Indikator Strategis BPS (${keyword}) - ${regionTitleLabel}`
         : undefined,
     );
     if (
@@ -826,7 +1748,69 @@ async function runFallbackOrchestrator(
     }
   }
 
-  const answer = `${buildFallbackAnswer(message, keyword, acc)}${pdfNoteSummary}`;
+  // Infographic deep search hits
+  if (deepInfographicRes.status === "fulfilled" && deepInfographicRes.value.length > 0) {
+    deepInfographicRes.value.slice(0, 6).forEach((hit, idx) => {
+      const item = searchHitToResource(hit, idx, "infographic");
+      if (!acc.resources.some((r) => r.kind === item.kind && r.id === item.id)) {
+        acc.resources.push(item);
+      }
+      const hitUrl = pickSpecificBpsUrl(hit.url) ?? item.coverUrl;
+      addCitationUnique(acc, {
+        id: hit.id,
+        title: hit.title,
+        sourceType: "webapi",
+        resourceType: "infographic",
+        domain: hit.domain ?? domainId,
+        domainName: hit.domainName ?? domain.domain_name,
+        period: hit.date,
+        ...(hitUrl ? { url: hitUrl } : {}),
+        toolUsed: "search_bps_deep",
+      });
+    });
+  }
+
+  // Prioritize tables by relevance and active skill preference
+  if (acc.tables.length > 1) {
+    acc.tables.sort((a, b) => {
+      if (skill?.command === "/dinamis") {
+        const dynDiff = Number(b.source === "dynamic") - Number(a.source === "dynamic");
+        if (dynDiff !== 0) return dynDiff;
+      } else if (skill?.command === "/pdf") {
+        const pdfDiff =
+          Number(b.source === "publication-pdf") - Number(a.source === "publication-pdf");
+        if (pdfDiff !== 0) return pdfDiff;
+      }
+      return (
+        scoreTableRelevance(b, effectiveQuery, keyword) -
+        scoreTableRelevance(a, effectiveQuery, keyword)
+      );
+    });
+  }
+
+  // Prioritize resources matching the active resource slash skill
+  const preferredResourceKind =
+    skill?.command === "/publikasi"
+      ? "publication"
+      : skill?.command === "/brs"
+        ? "pressrelease"
+        : skill?.command === "/infographic"
+          ? "infographic"
+          : skill?.command === "/indikator"
+            ? "indicator"
+            : null;
+  if (preferredResourceKind && acc.resources.length > 1) {
+    acc.resources.sort(
+      (a, b) =>
+        Number(b.kind === preferredResourceKind) -
+        Number(a.kind === preferredResourceKind),
+    );
+  }
+
+  const answer = `${buildFallbackAnswer(effectiveQuery, keyword, acc, {
+    inheritedTopic,
+    inheritedRegion,
+  })}${pdfNoteSummary}`;
 
   return {
     answer,
@@ -838,30 +1822,380 @@ async function runFallbackOrchestrator(
     resolvedDomain: acc.resolvedDomain,
     toolsCalled: acc.toolsCalled,
     warnings: acc.warnings.length > 0 ? acc.warnings : undefined,
+    ...(skill
+      ? { preferredTab: skill.preferredTab, activeSkill: skill.command }
+      : {}),
   };
 }
 
-function buildGeminiContents(
+export function buildGeminiContents(
   message: string,
   history?: ChatMessage[],
 ): Content[] {
-  const contents: Content[] = [];
+  let contents: Content[] = [];
   if (Array.isArray(history)) {
-    for (const msg of history.slice(-8)) {
-      if (!msg || typeof msg.content !== "string" || !msg.content.trim()) {
+    const validHistory = history.filter(
+      (msg): msg is ChatMessage =>
+        Boolean(msg) &&
+        (msg.role === "user" || msg.role === "assistant") &&
+        typeof msg.content === "string" &&
+        msg.content.trim().length > 0 &&
+        !msg.isError,
+    );
+
+    for (const msg of validHistory) {
+      const role: "user" | "model" = msg.role === "assistant" ? "model" : "user";
+      const text =
+        role === "model"
+          ? compactAssistantHistoryText(msg.content)
+          : msg.content.trim();
+      if (!text) continue;
+      if (contents.length === 0 && role === "model") {
         continue;
       }
-      contents.push({
-        role: msg.role === "assistant" ? "model" : "user",
-        parts: [{ text: msg.content }],
-      });
+      const prev = contents[contents.length - 1];
+      if (prev && prev.role === role) {
+        const prevText = prev.parts?.[0]?.text ?? "";
+        if (prevText !== text) {
+          prev.parts = [{ text: prevText ? `${prevText}\n\n${text}` : text }];
+        }
+      } else {
+        contents.push({
+          role,
+          parts: [{ text }],
+        });
+      }
+    }
+
+    // Apply 3-turn (6 alternating message) sliding window
+    if (contents.length > MAX_GEMINI_HISTORY_MESSAGES) {
+      contents = contents.slice(-MAX_GEMINI_HISTORY_MESSAGES);
+    }
+    while (contents.length > 0 && contents[0].role === "model") {
+      contents.shift();
     }
   }
-  contents.push({
-    role: "user",
-    parts: [{ text: message }],
-  });
+
+  const trimmedMessage = message.trim();
+  const last = contents[contents.length - 1];
+  if (last && last.role === "user") {
+    const prevText = last.parts?.[0]?.text ?? "";
+    if (prevText !== trimmedMessage) {
+      last.parts = [{ text: prevText ? `${prevText}\n\n${trimmedMessage}` : trimmedMessage }];
+    }
+  } else {
+    contents.push({
+      role: "user",
+      parts: [{ text: trimmedMessage }],
+    });
+  }
+
   return contents;
+}
+
+function buildSlashSkillSystemDirective(skill: SlashSkillDef): string {
+  const parts = [
+    `[ACTIVE SLASH SKILL: ${skill.command} (${skill.label})]`,
+    skill.systemDirective,
+  ];
+
+  if (skill.command === "/publikasi") {
+    parts.push(
+      "STRICT ROUTING RULE: Do NOT call get_strategic_indicators. You MUST call get_publications and search_bps_deep(model=\"publication\") to retrieve official BPS publications.",
+    );
+  } else if (skill.command === "/brs") {
+    parts.push(
+      "STRICT ROUTING RULE: Do NOT call get_strategic_indicators. You MUST call get_press_releases (and optionally search_bps_deep(model=\"pressrelease\")) to retrieve official Berita Resmi Statistik (BRS).",
+    );
+  } else if (skill.command === "/infographic") {
+    parts.push(
+      "STRICT ROUTING RULE: Do NOT call get_strategic_indicators. You MUST call search_bps_deep(model=\"infographic\") and search_bps_global(content=\"infographic\") to retrieve official BPS infographics.",
+    );
+  } else if (skill.command === "/pdf") {
+    parts.push(
+      "STRICT ROUTING RULE: Do NOT call get_strategic_indicators. You MUST locate a relevant BPS publication or BRS PDF via get_publications or get_press_releases and call read_publication_pdf to extract tables or excerpts.",
+    );
+  }
+
+  return parts.join("\n");
+}
+
+function getPreferredResourceKindForSkill(
+  skillCommand?: string,
+): "publication" | "pressrelease" | "infographic" | "indicator" | null {
+  if (skillCommand === "/publikasi") return "publication";
+  if (skillCommand === "/brs") return "pressrelease";
+  if (skillCommand === "/infographic") return "infographic";
+  if (skillCommand === "/indikator") return "indicator";
+  return null;
+}
+
+async function runGeminiSlashSkillSafetyNet(
+  skill: SlashSkillDef,
+  effectiveQuery: string,
+  cleanQuery: string,
+  acc: AgentAccumulator,
+  groundedChunks: string[],
+  history?: ChatMessage[],
+): Promise<boolean> {
+  const needsPub =
+    skill.command === "/publikasi" &&
+    !acc.resources.some((r) => r.kind === "publication");
+  const needsInfographic =
+    skill.command === "/infographic" &&
+    !acc.resources.some((r) => r.kind === "infographic");
+  const needsBrs =
+    skill.command === "/brs" &&
+    !acc.resources.some((r) => r.kind === "pressrelease");
+
+  if (!needsPub && !needsInfographic && !needsBrs) {
+    return false;
+  }
+
+  let activeDomain = acc.resolvedDomain;
+  let cleanKw = "";
+
+  if (!activeDomain || activeDomain.domain_id === "all") {
+    const ctx = await resolveConversationContext(effectiveQuery, history).catch(
+      () => null,
+    );
+    if (ctx) {
+      activeDomain = ctx.domain;
+      if (!acc.resolvedDomain) {
+        acc.resolvedDomain = ctx.domain;
+      }
+      cleanKw = ctx.keyword;
+    }
+  }
+
+  const effectiveDomain = activeDomain ?? ALL_DOMAIN;
+  if (!cleanKw) {
+    cleanKw = cleanQuery
+      ? extractSearchKeyword(cleanQuery, effectiveDomain)
+      : extractExplicitTopicKeyword(effectiveQuery, effectiveDomain);
+  }
+
+  const domainId = effectiveDomain.domain_id || "all";
+  const webApiDomain = /^\d{4}$/.test(domainId) ? domainId : "0000";
+  const deepDomain = /^\d{4}$/.test(domainId) ? domainId : "all";
+  let recovered = false;
+
+  if (needsPub) {
+    if (!acc.toolsCalled.includes("get_publications")) {
+      acc.toolsCalled.push("get_publications");
+    }
+    const [apiPubsRes, deepPubsRes] = await Promise.allSettled([
+      listPublications(webApiDomain, cleanKw, 1),
+      searchBpsContent(deepDomain, "publication", cleanKw || effectiveQuery, {
+        page: 1,
+        perpage: 6,
+      }),
+    ]);
+
+    let pubs = apiPubsRes.status === "fulfilled" ? apiPubsRes.value : [];
+    let pubSourceType: "webapi" | "scraper" = "webapi";
+    if (
+      pubs.length === 0 &&
+      (deepDomain === "all" || webApiDomain === "0000") &&
+      cleanKw
+    ) {
+      pubs = await scrapePublications(cleanKw).catch(() => []);
+      if (pubs.length > 0) pubSourceType = "scraper";
+    }
+
+    const sortedPubs = sortByNewestYear(pubs, (p) => [
+      p.rl_date,
+      p.sch_date,
+      p.title,
+    ]);
+    for (const pub of sortedPubs.slice(0, 6)) {
+      const item = publicationToResource(pub, effectiveDomain);
+      if (!acc.resources.some((r) => r.kind === item.kind && r.id === item.id)) {
+        acc.resources.push(item);
+        recovered = true;
+      }
+      const pubUrl =
+        pickSpecificBpsUrl(pub.officialUrl) ?? pickSpecificBpsUrl(pub.pdf);
+      addCitationUnique(acc, {
+        id: pub.pub_id,
+        title: pub.title,
+        sourceType: pubSourceType,
+        resourceType: "publication",
+        domain: pub.domain ?? domainId,
+        domainName: pub.domainName ?? effectiveDomain.domain_name,
+        period: pub.rl_date ?? pub.sch_date,
+        ...(pubUrl ? { url: pubUrl } : {}),
+        toolUsed: "get_publications",
+      });
+    }
+
+    const deepPubHits = sortByNewestYear(
+      deepPubsRes.status === "fulfilled" ? deepPubsRes.value : [],
+      (h) => [h.date, h.title],
+    );
+    if (deepPubHits.length > 0 && !acc.toolsCalled.includes("search_bps_deep")) {
+      acc.toolsCalled.push("search_bps_deep");
+    }
+    for (const [idx, hit] of deepPubHits.slice(0, 4).entries()) {
+      const item = searchHitToResource(hit, idx, "publication");
+      if (!acc.resources.some((r) => r.kind === item.kind && r.id === item.id)) {
+        acc.resources.push(item);
+        recovered = true;
+      }
+      const hitUrl = pickSpecificBpsUrl(hit.url);
+      addCitationUnique(acc, {
+        id: hit.id,
+        title: hit.title,
+        sourceType: "webapi",
+        resourceType: "publication",
+        domain: hit.domain ?? domainId,
+        domainName: hit.domainName ?? effectiveDomain.domain_name,
+        period: hit.date,
+        ...(hitUrl ? { url: hitUrl } : {}),
+        toolUsed: "search_bps_deep",
+      });
+    }
+
+    if (recovered) {
+      groundedChunks.push(
+        JSON.stringify(
+          acc.resources
+            .filter((r) => r.kind === "publication")
+            .slice(0, 6)
+            .map((r) => ({ title: r.title, date: r.date, url: r.officialUrl })),
+        ),
+      );
+    }
+  }
+
+  if (needsInfographic) {
+    if (!acc.toolsCalled.includes("search_bps_deep")) {
+      acc.toolsCalled.push("search_bps_deep");
+    }
+    const infoHits = await searchBpsContent(
+      deepDomain,
+      "infographic",
+      cleanKw || effectiveQuery,
+      { page: 1, perpage: 6 },
+    ).catch(() => []);
+    for (const [idx, hit] of infoHits.slice(0, 6).entries()) {
+      const item = searchHitToResource(hit, idx, "infographic");
+      if (!acc.resources.some((r) => r.kind === item.kind && r.id === item.id)) {
+        acc.resources.push(item);
+        recovered = true;
+      }
+      const hitUrl = pickSpecificBpsUrl(hit.url) ?? item.coverUrl;
+      addCitationUnique(acc, {
+        id: hit.id,
+        title: hit.title,
+        sourceType: "webapi",
+        resourceType: "infographic",
+        domain: hit.domain ?? domainId,
+        domainName: hit.domainName ?? effectiveDomain.domain_name,
+        period: hit.date,
+        ...(hitUrl ? { url: hitUrl } : {}),
+        toolUsed: "search_bps_deep",
+      });
+    }
+    if (recovered) {
+      groundedChunks.push(
+        JSON.stringify(
+          acc.resources
+            .filter((r) => r.kind === "infographic")
+            .slice(0, 6)
+            .map((r) => ({ title: r.title, date: r.date, url: r.officialUrl })),
+        ),
+      );
+    }
+  }
+
+  if (needsBrs) {
+    if (!acc.toolsCalled.includes("get_press_releases")) {
+      acc.toolsCalled.push("get_press_releases");
+    }
+    const [apiBrsRes, deepBrsRes] = await Promise.allSettled([
+      listPressReleases(webApiDomain, cleanKw, 1),
+      searchBpsContent(deepDomain, "pressrelease", cleanKw || effectiveQuery, {
+        page: 1,
+        perpage: 6,
+      }),
+    ]);
+
+    let releases = apiBrsRes.status === "fulfilled" ? apiBrsRes.value : [];
+    let brsSourceType: "webapi" | "scraper" = "webapi";
+    if (
+      releases.length === 0 &&
+      (deepDomain === "all" || webApiDomain === "0000") &&
+      cleanKw
+    ) {
+      releases = await scrapePressReleases(cleanKw).catch(() => []);
+      if (releases.length > 0) brsSourceType = "scraper";
+    }
+
+    const sortedReleases = sortByNewestYear(releases, (b) => [b.rl_date, b.title]);
+    for (const brs of sortedReleases.slice(0, 6)) {
+      const item = pressReleaseToResource(brs, effectiveDomain);
+      if (!acc.resources.some((r) => r.kind === item.kind && r.id === item.id)) {
+        acc.resources.push(item);
+        recovered = true;
+      }
+      const brsUrl =
+        pickSpecificBpsUrl(brs.officialUrl) ??
+        pickSpecificBpsUrl(brs.pdf) ??
+        pickSpecificBpsUrl(brs.slide);
+      addCitationUnique(acc, {
+        id: brs.brs_id,
+        title: brs.title,
+        sourceType: brsSourceType,
+        resourceType: "pressrelease",
+        domain: brs.domain ?? domainId,
+        domainName: brs.domainName ?? effectiveDomain.domain_name,
+        period: brs.rl_date,
+        ...(brsUrl ? { url: brsUrl } : {}),
+        toolUsed: "get_press_releases",
+      });
+    }
+
+    const deepBrsHits = sortByNewestYear(
+      deepBrsRes.status === "fulfilled" ? deepBrsRes.value : [],
+      (h) => [h.date, h.title],
+    );
+    if (deepBrsHits.length > 0 && !acc.toolsCalled.includes("search_bps_deep")) {
+      acc.toolsCalled.push("search_bps_deep");
+    }
+    for (const [idx, hit] of deepBrsHits.slice(0, 4).entries()) {
+      const item = searchHitToResource(hit, idx, "pressrelease");
+      if (!acc.resources.some((r) => r.kind === item.kind && r.id === item.id)) {
+        acc.resources.push(item);
+        recovered = true;
+      }
+      const hitUrl = pickSpecificBpsUrl(hit.url);
+      addCitationUnique(acc, {
+        id: hit.id,
+        title: hit.title,
+        sourceType: "webapi",
+        resourceType: "pressrelease",
+        domain: hit.domain ?? domainId,
+        domainName: hit.domainName ?? effectiveDomain.domain_name,
+        period: hit.date,
+        ...(hitUrl ? { url: hitUrl } : {}),
+        toolUsed: "search_bps_deep",
+      });
+    }
+
+    if (recovered) {
+      groundedChunks.push(
+        JSON.stringify(
+          acc.resources
+            .filter((r) => r.kind === "pressrelease")
+            .slice(0, 6)
+            .map((r) => ({ title: r.title, date: r.date, url: r.officialUrl })),
+        ),
+      );
+    }
+  }
+
+  return recovered;
 }
 
 async function runGeminiOrchestrator(
@@ -872,7 +2206,13 @@ async function runGeminiOrchestrator(
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   const ai = new GoogleGenAI({ apiKey });
   const acc = createAgentAccumulator();
-  const contents = buildGeminiContents(message, history);
+  const { skill, cleanQuery } = parseSlashCommand(message);
+  const effectiveQuery = cleanQuery || message;
+  const systemInstruction = skill
+    ? `${BPS_AGENT_SYSTEM_INSTRUCTION}\n\n${buildSlashSkillSystemDirective(skill)}`
+    : BPS_AGENT_SYSTEM_INSTRUCTION;
+  const contents = buildGeminiContents(effectiveQuery, history);
+  const groundedChunks: string[] = [];
 
   let finalText = "";
 
@@ -881,9 +2221,9 @@ async function runGeminiOrchestrator(
       model,
       contents,
       config: {
-        systemInstruction: BPS_AGENT_SYSTEM_INSTRUCTION,
+        systemInstruction,
         tools: [{ functionDeclarations: BPS_TOOL_DECLARATIONS }],
-        temperature: 0.2,
+        temperature: 0.1,
       },
     });
 
@@ -911,6 +2251,14 @@ async function runGeminiOrchestrator(
       ),
     );
 
+    for (const res of toolResults) {
+      try {
+        groundedChunks.push(JSON.stringify(res));
+      } catch {
+        // ignore serialization edge cases
+      }
+    }
+
     const responseParts: Part[] = functionCalls.map((fc, idx) => ({
       functionResponse: {
         id: fc.id,
@@ -930,24 +2278,147 @@ async function runGeminiOrchestrator(
         model,
         contents,
         config: {
-          systemInstruction: BPS_AGENT_SYSTEM_INSTRUCTION,
-          temperature: 0.2,
+          systemInstruction,
+          temperature: 0.1,
         },
       });
       finalText = synth.text?.trim() ?? "";
     }
   }
 
+  const recoveredViaSafetyNet = skill
+    ? await runGeminiSlashSkillSafetyNet(
+        skill,
+        effectiveQuery,
+        cleanQuery,
+        acc,
+        groundedChunks,
+        history,
+      )
+    : false;
+
+  const preferredResourceKind = getPreferredResourceKindForSkill(skill?.command);
+  if (preferredResourceKind && acc.resources.length > 1) {
+    acc.resources.sort(
+      (a, b) =>
+        Number(b.kind === preferredResourceKind) -
+        Number(a.kind === preferredResourceKind),
+    );
+  }
+
   if (!acc.resolvedDomain) {
     acc.resolvedDomain = ALL_DOMAIN;
   }
 
-  if (!finalText) {
-    finalText = buildFallbackAnswer(
-      message,
-      extractSearchKeyword(message, acc.resolvedDomain),
+  const groundedCorpus = [
+    ...groundedChunks,
+    ...acc.tables.map((t) => `${t.title} ${t.headers.join(" ")} ${t.rows.flat().join(" ")}`),
+    ...acc.resources.map((r) => `${r.title} ${r.abstract ?? ""} ${r.value ?? ""} ${r.date ?? ""}`),
+  ].join("\n");
+
+  if (finalText) {
+    const ungrounded = findUngroundedNumbers(finalText, groundedCorpus, effectiveQuery);
+    if (ungrounded.length > 0) {
+      try {
+        const correctionContents: Content[] = [
+          ...contents,
+          {
+            role: "model",
+            parts: [{ text: finalText }],
+          },
+          {
+            role: "user",
+            parts: [
+              {
+                text: `PERINGATAN VERIFIKASI ANTI-HALUSINASI: Angka statistik berikut pada draf jawaban Anda TIDAK ditemukan di hasil tool sesi ini: ${ungrounded.join(", ")}. Susun ulang jawaban HANYA menggunakan angka dan tautan spesifik bps.go.id yang benar-benar ada pada hasil tool.${
+                  acc.tables.length > 0
+                    ? " Data tabel resmi SUDAH tersedia di hasil tool; tampilkan ringkasan tabel Markdown memakai angka persis dari hasil tool tersebut dan JANGAN menyatakan rincian angka belum dapat ditampilkan."
+                    : " Jika angka yang diminta tidak ada di hasil tool, nyatakan secara jujur bahwa angka belum ditemukan dan sebutkan saja dokumen/tabel relevan yang ditemukan tanpa menebak angka apa pun."
+                }`,
+              },
+            ],
+          },
+        ];
+        const corrected = await ai.models.generateContent({
+          model,
+          contents: correctionContents,
+          config: {
+            systemInstruction,
+            temperature: 0.0,
+          },
+        });
+        const correctedText = corrected.text?.trim() ?? "";
+        if (
+          correctedText &&
+          findUngroundedNumbers(correctedText, groundedCorpus, effectiveQuery).length === 0
+        ) {
+          finalText = correctedText;
+        } else {
+          finalText = "";
+        }
+      } catch {
+        finalText = "";
+      }
+    }
+  }
+
+  if (finalText) {
+    finalText = stripGenericBpsLinks(finalText);
+  }
+
+  const hydratedTableFromLinks = await hydrateTablesFromDiscoveredUrls(
+    acc,
+    finalText,
+    skill?.command,
+  );
+
+  const extractedKw = extractSearchKeyword(effectiveQuery, acc.resolvedDomain);
+  if (hydratedTableFromLinks && acc.tables.length > 0 && !finalText.includes("|")) {
+    const preview = formatMarkdownTablePreview(acc.tables[0], 6, 10);
+    if (preview) {
+      finalText = finalText
+        ? `${finalText}\n\n### ${acc.tables[0].title}\n${preview}`
+        : buildFallbackAnswer(effectiveQuery, extractedKw, acc);
+    }
+  } else if (finalText) {
+    finalText = syncAnswerAndResultPanel(
+      finalText,
+      acc,
+      effectiveQuery,
+      extractedKw,
+      skill?.command,
+    );
+  }
+
+  if (!finalText || (recoveredViaSafetyNet && preferredResourceKind)) {
+    const fallbackSynthesis = buildFallbackAnswer(
+      effectiveQuery,
+      extractedKw,
       acc,
     );
+    if (!finalText) {
+      finalText = fallbackSynthesis;
+    } else if (recoveredViaSafetyNet && preferredResourceKind) {
+      const recoveredItems = acc.resources
+        .filter((r) => r.kind === preferredResourceKind)
+        .slice(0, 4);
+      if (recoveredItems.length > 0) {
+        const heading =
+          preferredResourceKind === "publication"
+            ? "Publikasi BPS"
+            : preferredResourceKind === "pressrelease"
+              ? "Berita Resmi Statistik / BRS"
+              : "Infografis BPS";
+        const lines = recoveredItems.map((item) => {
+          const link = pickSpecificBpsUrl(item.officialUrl ?? item.pdfUrl);
+          const datePart = item.date ? ` (Rilis: ${item.date})` : "";
+          return link
+            ? `- **${item.title}**${datePart} | [Halaman Konten Asli](${link})`
+            : `- **${item.title}**${datePart}`;
+        });
+        finalText = `${finalText}\n\n### ${heading}\n${lines.join("\n")}`;
+      }
+    }
   }
 
   return {
@@ -960,31 +2431,62 @@ async function runGeminiOrchestrator(
     resolvedDomain: acc.resolvedDomain,
     toolsCalled: acc.toolsCalled,
     warnings: acc.warnings.length > 0 ? acc.warnings : undefined,
+    ...(skill
+      ? { preferredTab: skill.preferredTab, activeSkill: skill.command }
+      : {}),
   };
 }
 
 /**
  * Main entry point for the BPS Data Agent orchestrator.
- * Uses Gemini tool-calling when `GEMINI_API_KEY` is configured and falls back
- * gracefully to the deterministic multi-source keyword engine if absent or on error.
+ * Uses Gemini tool-calling across configured keys (`GEMINI_API_KEY`, `GEMINI_API_KEY_2`,
+ * `GEMINI_API_KEYS`) with automatic failover and falls back gracefully to the
+ * deterministic multi-source keyword engine if absent or all keys fail.
  */
 export async function runBpsDataAgent(
   message: string,
   history?: ChatMessage[],
 ): Promise<AgentResponsePayload> {
   const trimmed = message.trim();
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const keys = getGeminiApiKeys();
 
-  if (geminiKey) {
-    try {
-      return await runGeminiOrchestrator(geminiKey, trimmed, history);
-    } catch (err) {
-      const reason = sanitizeErrorMessage(err);
-      return runFallbackOrchestrator(trimmed, [
-        `Mode AI Gemini gagal dijalankan (${reason}); beralih ke Mode Pencarian Cepat BPS.`,
-      ]);
+  if (keys.length > 0) {
+    const now = Date.now();
+    const activeKeys = keys.filter((k) => {
+      const blockedUntil = exhaustedGeminiKeys.get(k);
+      return !blockedUntil || blockedUntil <= now;
+    });
+    const orderedKeys =
+      activeKeys.length > 0
+        ? activeKeys
+        : [...keys].sort(
+            (a, b) =>
+              (exhaustedGeminiKeys.get(a) ?? 0) - (exhaustedGeminiKeys.get(b) ?? 0),
+          );
+
+    let lastError: unknown = null;
+    for (const geminiKey of orderedKeys) {
+      try {
+        const result = await runGeminiOrchestrator(geminiKey, trimmed, history);
+        exhaustedGeminiKeys.delete(geminiKey);
+        return result;
+      } catch (err) {
+        lastError = err;
+        if (isQuotaOrAuthError(err)) {
+          exhaustedGeminiKeys.set(geminiKey, Date.now() + GEMINI_QUOTA_COOLDOWN_MS);
+        }
+      }
     }
+
+    const reason = sanitizeErrorMessage(lastError);
+    return runFallbackOrchestrator(
+      trimmed,
+      [
+        `Mode AI Gemini gagal dijalankan (${reason}); beralih ke Mode Pencarian Cepat BPS.`,
+      ],
+      history,
+    );
   }
 
-  return runFallbackOrchestrator(trimmed);
+  return runFallbackOrchestrator(trimmed, [], history);
 }

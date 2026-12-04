@@ -1,22 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BpsDynamicData } from "../types";
 import {
+  BPS_TOPIC_SYNONYMS,
   buildWebApiUrl,
   dynamicDataToTableAndChart,
   getDynamicData,
+  getDynamicDimensions,
+  getCsaTableDetail,
   getPressReleaseDetail,
   getPublicationDetail,
   getStaticTableDetail,
   getStrategicIndicators,
   indicatorsToTable,
+  listCsaTables,
   listDynamicVars,
   listPressReleases,
   listPublications,
+  normalizeBpsCoverUrl,
   normalizeWebApiDomain,
   parseBpsHtmlTable,
+  scoreDynamicVarRelevance,
   searchBpsContent,
+  searchRankedDynamicVars,
   searchStaticTables,
 } from "../webapi";
+import {
+  pressReleaseToResource,
+  publicationToResource,
+  searchHitToResource,
+} from "../../agent/tools";
 import {
   buildBpsArticleUrl,
   buildBpsTableUrl,
@@ -390,6 +402,8 @@ describe("webapi", () => {
     const indTable = indicatorsToTable(indicators, "0000", "Indonesia");
     expect(indTable?.headers).toEqual(["Indikator", "Nilai", "Satuan", "Periode", "Keterangan"]);
     expect(indTable?.rows).toHaveLength(2);
+    expect(indTable?.notes).not.toContain("Web API BPS");
+    expect(indTable?.rows.flat().join(" ")).not.toContain("Web API BPS");
     expect(indTable?.apiEndpoint).toContain("/list/model/indicators/domain/0000/");
   });
 
@@ -453,5 +467,546 @@ describe("webapi", () => {
     expect(String(fetchMock.mock.calls[0][0])).not.toContain("/domain/all/");
     expect(hits[0].domain).toBe("6409");
     expect(hits[0].domainName).toBe("Kabupaten Penajam Paser Utara");
+  });
+
+  it("searchBpsContent replaces generic item URLs with canonical table/article URLs", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: "OK",
+        "data-availability": "available",
+        data: [
+          { total: 2 },
+          [
+            {
+              id: "77",
+              domain: "6400",
+              title: "Publikasi Kalimantan Timur",
+              released: "2026-03-01",
+              url: "https://www.bps.go.id/id/publication",
+            },
+            {
+              id: "88",
+              domain: "0000",
+              title: "Inflasi Indonesia",
+              url: "https://www.bps.go.id",
+            },
+          ],
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const pubs = await searchBpsContent("6400", "publication", "kaltim", { apiKey: "k1" });
+    expect(pubs[0].url).toBe(
+      "https://kaltim.bps.go.id/id/publication/2026/03/01/77/publikasi-kalimantan-timur.html"
+    );
+
+    const tables = await searchBpsContent("0000", "tablestatistic", "inflasi", { apiKey: "k1" });
+    expect(tables[1].url).toBe(
+      `https://www.bps.go.id/id/statistics-table/1/${Buffer.from("88#1", "utf8").toString("base64")}/inflasi-indonesia.html`
+    );
+  });
+
+  it("listCsaTables and getCsaTableDetail handle HTML yearbook tables and structured array fallback", async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/list/model/tablestatistic/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [
+              { total: 1 },
+              [
+                {
+                  id: "yb-1",
+                  title: "PDRB Kalimantan Timur",
+                  subject: "Neraca Wilayah",
+                  tablesource: "3",
+                },
+              ],
+            ],
+          }),
+        };
+      }
+      if (url.includes("/id/yb-1/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: {
+              id: "yb-1",
+              title: "PDRB Kalimantan Timur",
+              tablesource: "3",
+              table: "<table><thead><tr><th>Tahun</th><th>Nilai</th></tr></thead><tbody><tr><td>2025</td><td>845,2</td></tr></tbody></table>",
+            },
+          }),
+        };
+      }
+      if (url.includes("/id/yb-2/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: {
+              id: "yb-2",
+              title: "Data Terstruktur Yearbook",
+              tablesource: "3",
+              data: [{ Wilayah: "PPU", Nilai: 12.5 }],
+            },
+          }),
+        };
+      }
+      return { ok: false };
+    });
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+
+    const list = await listCsaTables("6400", 12, 1, 10, "k1");
+    expect(list).toEqual([
+      {
+        id: "yb-1",
+        title: "PDRB Kalimantan Timur",
+        subject: "Neraca Wilayah",
+        tablesource: "3",
+      },
+    ]);
+
+    const htmlDetail = await getCsaTableDetail("6400", "yb-1", 2025, "k1");
+    expect(htmlDetail?.source).toBe("yearbook");
+    expect(htmlDetail?.rows).toEqual([[2025, 845.2]]);
+    expect(htmlDetail?.officialUrl).toBe(
+      `https://kaltim.bps.go.id/id/statistics-table/3/${Buffer.from("yb-1#3", "utf8").toString("base64")}/pdrb-kalimantan-timur.html`
+    );
+
+    const arrayDetail = await getCsaTableDetail("6400", "yb-2", undefined, "k1");
+    expect(arrayDetail?.source).toBe("yearbook");
+    expect(arrayDetail?.headers).toEqual(["Wilayah", "Nilai"]);
+    expect(arrayDetail?.rows).toEqual([["PPU", 12.5]]);
+  });
+
+  it("normalizeBpsCoverUrl normalizes BPS cover URLs, upgrades http to https, resolves relative paths, and rejects unsafe values", () => {
+    expect(
+      normalizeBpsCoverUrl("  http://webapi.bps.go.id/cover.php?f=AQAD123  ")
+    ).toBe("https://webapi.bps.go.id/cover.php?f=AQAD123");
+    expect(
+      normalizeBpsCoverUrl("http://kaltim.bps.go.id/images/pub/2026.jpg")
+    ).toBe("https://kaltim.bps.go.id/images/pub/2026.jpg");
+    expect(
+      normalizeBpsCoverUrl("//www.bps.go.id/images/cover.png")
+    ).toBe("https://www.bps.go.id/images/cover.png");
+    expect(
+      normalizeBpsCoverUrl("/cover.php?f=token123", "6400")
+    ).toBe("https://webapi.bps.go.id/cover.php?f=token123");
+    expect(
+      normalizeBpsCoverUrl("/images/pub/cover.webp", "6400")
+    ).toBe("https://kaltim.bps.go.id/images/pub/cover.webp");
+
+    expect(normalizeBpsCoverUrl("")).toBeUndefined();
+    expect(normalizeBpsCoverUrl("   ")).toBeUndefined();
+    expect(normalizeBpsCoverUrl("null")).toBeUndefined();
+    expect(normalizeBpsCoverUrl("https://www.bps.go.id/images/no-cover.png")).toBeUndefined();
+    expect(normalizeBpsCoverUrl("javascript:alert(1)")).toBeUndefined();
+    expect(normalizeBpsCoverUrl("data:image/png;base64,AAAA")).toBeUndefined();
+    expect(normalizeBpsCoverUrl("http://insecure.example.com/cover.jpg")).toBeUndefined();
+  });
+
+  it("extracts and propagates normalized coverUrl across listPublications, searchBpsContent, and resource mappers", async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/list/model/publication/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [
+              { total: 2 },
+              [
+                {
+                  pub_id: "pub-cover-1",
+                  title: "Statistik Ekspor Impor 2026",
+                  rl_date: "2026-05-01",
+                  pdf: "https://webapi.bps.go.id/download.php?f=pdf1",
+                  cover: "http://webapi.bps.go.id/cover.php?f=cov1",
+                },
+                {
+                  pub_id: "pub-cover-2",
+                  title: "Publikasi Tanpa Sampul",
+                  rl_date: "2026-05-02",
+                  cover: "javascript:alert(1)",
+                },
+              ],
+            ],
+          }),
+        };
+      }
+      if (url.includes("/searching/content/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [
+              { total: 1 },
+              [
+                {
+                  id: "pub-deep-1",
+                  domain: "6400",
+                  title: "Ekspor Impor Kaltim 2026",
+                  released: "2026-04-10",
+                  thumbnail: "  /cover.php?f=deepcov1  ",
+                  url: "https://kaltim.bps.go.id/id/publication/2026/04/10/pub-deep-1/ekspor-impor-kaltim-2026.html",
+                },
+              ],
+            ],
+          }),
+        };
+      }
+      return { ok: false };
+    });
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+
+    const pubs = await listPublications("0000", "ekspor", 1, "k1");
+    expect(pubs[0]?.cover).toBe("https://webapi.bps.go.id/cover.php?f=cov1");
+    expect(pubs[1]?.cover).toBeUndefined();
+
+    const pubRes = publicationToResource(pubs[0]);
+    expect(pubRes.coverUrl).toBe("https://webapi.bps.go.id/cover.php?f=cov1");
+
+    const deepHits = await searchBpsContent("6400", "publication", "ekspor", { apiKey: "k1" });
+    expect(deepHits[0]?.coverUrl).toBe("https://webapi.bps.go.id/cover.php?f=deepcov1");
+
+    const hitRes = searchHitToResource(deepHits[0], 0);
+    expect(hitRes.coverUrl).toBe("https://webapi.bps.go.id/cover.php?f=deepcov1");
+
+    const brsRes = pressReleaseToResource({
+      brs_id: "brs-9",
+      title: "BRS Inflasi",
+      domain: "6400",
+      thumbnail: "http://kaltim.bps.go.id/images/brs-thumb.jpg",
+    });
+    expect(brsRes.coverUrl).toBe("https://kaltim.bps.go.id/images/brs-thumb.jpg");
+  });
+
+  it("dynamicDataToTableAndChart attaches dynamicMeta onto BpsTableResult", () => {
+    const dynamic: BpsDynamicData = {
+      varId: 502,
+      title: "PDRB Atas Dasar Harga Konstan",
+      domain: "6409",
+      unit: "Miliar Rupiah",
+      vervar: [
+        { val: 1, label: "Pertanian" },
+        { val: 2, label: "Industri Pengolahan" },
+      ],
+      turvar: [
+        { val: 10, label: "ADHK 2010" },
+        { val: 11, label: "ADHB" },
+      ],
+      tahun: [
+        { val: 124, label: "2024" },
+        { val: 125, label: "2025" },
+      ],
+      turtahun: [{ val: 0, label: "Tahunan" }],
+      datacontent: {
+        "1502101240": 100.5,
+        "1502101250": 106.2,
+        "1502111240": 120.1,
+        "1502111250": 129.4,
+        "2502101240": 80.2,
+        "2502101250": 84.7,
+        "2502111240": 95.0,
+        "2502111250": 101.3,
+      },
+    };
+
+    const { table } = dynamicDataToTableAndChart(dynamic);
+    expect(table.source).toBe("dynamic");
+    expect(table.dynamicMeta).toEqual({
+      varId: 502,
+      vervar: dynamic.vervar,
+      turvar: dynamic.turvar,
+      tahun: dynamic.tahun,
+      turtahun: dynamic.turtahun,
+      datacontent: dynamic.datacontent,
+    });
+  });
+
+  it("searchRankedDynamicVars ranks PDRB far above IBS and expands demographic synonyms plus page 2", async () => {
+    expect(BPS_TOPIC_SYNONYMS["usia produktif"]).toEqual(["kelompok umur", "umur", "penduduk"]);
+    expect(BPS_TOPIC_SYNONYMS["ketergantungan"]).toEqual(["kelompok umur", "umur", "penduduk"]);
+
+    const pdrbScore = scoreDynamicVarRelevance(
+      {
+        title: "Laju Pertumbuhan PDRB Atas Dasar Harga Konstan Menurut Lapangan Usaha",
+        sub_name: "Produk Domestik Regional Bruto",
+      },
+      "pertumbuhan ekonomi pdrb"
+    );
+    const ibsScore = scoreDynamicVarRelevance(
+      {
+        title: "Pertumbuhan Produksi IBS Tahunan",
+        sub_name: "Industri Besar dan Sedang",
+      },
+      "pertumbuhan ekonomi pdrb"
+    );
+    expect(pdrbScore).toBeGreaterThan(ibsScore + 50);
+
+    const fetchedUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      fetchedUrls.push(url);
+
+      if (url.includes("/keyword/pertumbuhan+ekonomi+pdrb/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [
+              { total: 1 },
+              [{ var_id: 901, title: "Pertumbuhan Produksi IBS Tahunan", sub_name: "Industri" }],
+            ],
+          }),
+        };
+      }
+
+      if (url.includes("/keyword/pdrb/") && url.includes("/page/1/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [
+              { total: 2 },
+              [{ var_id: 101, title: "PDRB Menurut Lapangan Usaha", sub_name: "PDRB" }],
+            ],
+          }),
+        };
+      }
+
+      if (url.includes("/keyword/pdrb/") && url.includes("/page/2/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [
+              { total: 2 },
+              [
+                {
+                  var_id: 102,
+                  title: "Laju Pertumbuhan PDRB Atas Dasar Harga Konstan",
+                  sub_name: "Produk Domestik Regional Bruto",
+                  unit: "Persen",
+                },
+              ],
+            ],
+          }),
+        };
+      }
+
+      if (url.includes("/keyword/kelompok+umur/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [
+              { total: 1 },
+              [
+                {
+                  var_id: 201,
+                  title: "Jumlah Penduduk Menurut Kelompok Umur dan Jenis Kelamin",
+                  sub_name: "Kependudukan",
+                },
+              ],
+            ],
+          }),
+        };
+      }
+
+      if (url.includes("/keyword/umur/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [
+              { total: 1 },
+              [
+                {
+                  var_id: 202,
+                  title: "Komposisi Penduduk Menurut Umur Tunggal",
+                  sub_name: "Kependudukan",
+                },
+              ],
+            ],
+          }),
+        };
+      }
+
+      if (url.includes("/keyword/penduduk/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [
+              { total: 1 },
+              [{ var_id: 203, title: "Jumlah Penduduk Menurut Kecamatan", sub_name: "Kependudukan" }],
+            ],
+          }),
+        };
+      }
+
+      return {
+        ok: true,
+        json: async () => ({ status: "OK", "data-availability": "list-not-available", data: [] }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+
+    const pdrbRes = await searchRankedDynamicVars("6409", "pertumbuhan ekonomi pdrb", 1, "k1");
+    expect(pdrbRes.items.map((i) => i.var_id)).toEqual([102, 101, 901]);
+    expect(pdrbRes.items[0].score).toBeGreaterThan(pdrbRes.items[2].score);
+    expect(fetchedUrls.some((u) => u.includes("/keyword/pdrb/") && u.includes("/page/2/"))).toBe(true);
+
+    const demoRes = await searchRankedDynamicVars("6409", "usia produktif", 1, "k1");
+    expect(demoRes.items.length).toBeGreaterThanOrEqual(2);
+    expect(demoRes.items[0].var_id).toBe(201);
+
+    const depRes = await listDynamicVars("6409", "ketergantungan", 1, "k1");
+    expect(depRes.items[0].var_id).toBe(201);
+  });
+
+  it("getDynamicDimensions and getDynamicData support flexible dimension options and clamped yearCount", async () => {
+    expect(await getDynamicDimensions("6409", 500)).toEqual({
+      vervar: [],
+      turvar: [],
+      th: [],
+      turtahun: [],
+    });
+
+    const dataUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/model/vervar/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [{ total: 2 }, [{ kode_ver_id: 1, vervar: "Babulu" }, { kode_ver_id: 2, vervar: "Penajam" }]],
+          }),
+        };
+      }
+      if (url.includes("/model/turvar/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [{ total: 2 }, [{ turvar_id: 10, turvar: "Laki-laki" }, { turvar_id: 11, turvar: "Perempuan" }]],
+          }),
+        };
+      }
+      if (url.includes("/model/th/")) {
+        const years = Array.from({ length: 12 }, (_, idx) => ({
+          th_id: 115 + idx,
+          th: 2015 + idx,
+        }));
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [{ total: years.length }, years],
+          }),
+        };
+      }
+      if (url.includes("/model/turtahun/")) {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            data: [{ total: 2 }, [{ turtahun_id: 1, turtahun: "Triwulan I" }, { turtahun_id: 0, turtahun: "Tahunan" }]],
+          }),
+        };
+      }
+      if (url.includes("/model/data/")) {
+        dataUrls.push(url);
+        return {
+          ok: true,
+          json: async () => ({
+            status: "OK",
+            "data-availability": "available",
+            var: [{ val: 500, label: "Penduduk Menurut Kelompok Umur", unit: "Jiwa" }],
+            vervar: [{ val: 1, label: "Babulu" }],
+            turvar: [{ val: 10, label: "Laki-laki" }],
+            tahun: [{ val: 126, label: "2026" }],
+            turtahun: [{ val: 1, label: "Triwulan I" }],
+            datacontent: { "1500101261": 15200 },
+          }),
+        };
+      }
+      return { ok: false };
+    });
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+
+    const dims = await getDynamicDimensions("6409", 500, "k1");
+    expect(dims.vervar).toEqual([
+      { val: 1, label: "Babulu" },
+      { val: 2, label: "Penajam" },
+    ]);
+    expect(dims.turvar).toEqual([
+      { val: 10, label: "Laki-laki" },
+      { val: 11, label: "Perempuan" },
+    ]);
+    expect(dims.th).toHaveLength(12);
+    expect(dims.turtahun).toEqual([
+      { val: 1, label: "Triwulan I" },
+      { val: 0, label: "Tahunan" },
+    ]);
+
+    const dynFiltered = await getDynamicData(
+      "6409",
+      500,
+      {
+        vervar: "1",
+        turvar: "10",
+        turtahun: "1",
+        yearCount: 99,
+      },
+      "k1"
+    );
+    expect(dynFiltered?.table?.dynamicMeta?.varId).toBe(500);
+    expect(dynFiltered?.table?.rows).toEqual([["Babulu", 15200]]);
+    expect(dataUrls[0]).toContain("/vervar/1/");
+    expect(dataUrls[0]).toContain("/turvar/10/");
+    expect(dataUrls[0]).toContain("/turth/1/");
+    // yearCount=99 is clamped to 10 newest years (126 down to 117)
+    const thSegment = dataUrls[0].match(/\/th\/([^/]+)\//)?.[1] ?? "";
+    expect(thSegment.split(";")).toHaveLength(10);
+    expect(thSegment.split(";")[0]).toBe("126");
+
+    const dynClampedLow = await getDynamicData(
+      "6409",
+      500,
+      { yearCount: 0 },
+      "k1"
+    );
+    expect(dynClampedLow).not.toBeNull();
+    const lowThSegment = dataUrls[1].match(/\/th\/([^/]+)\//)?.[1] ?? "";
+    expect(lowThSegment.split(";")).toEqual(["126"]);
+
+    // Backward-compatible string th parameter still works
+    const dynLegacy = await getDynamicData("6409", 500, "125;126", "k1");
+    expect(dynLegacy).not.toBeNull();
+    expect(dataUrls[2]).toContain("/th/125;126/");
   });
 });

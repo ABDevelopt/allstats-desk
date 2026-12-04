@@ -72,6 +72,55 @@ function tryDecodeTableHash(rawId: string): { tablesource: "1" | "2" | "3" } | n
  * Encodes a BPS table/variable ID and `tablesource` (`1` static, `2` dynamic, `3` yearbook)
  * into the base64 segment used by `/id/statistics-table/{tablesource}/{hash}/{slug}.html`.
  */
+export interface ParsedBpsTableUrl {
+  id: string;
+  tablesource: "1" | "2" | "3";
+  domain: string;
+}
+
+/**
+ * Parses a canonical BPS statistics-table URL (`/id/statistics-table/{1|2|3}/{base64}/...`)
+ * back into its `{ id, tablesource, domain }` so discovered links can be hydrated into real tables.
+ */
+export function parseBpsTableUrl(rawUrl: string | undefined | null): ParsedBpsTableUrl | null {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "bps.go.id" && !host.endsWith(".bps.go.id")) return null;
+
+    const match = /^\/(?:id|en)\/statistics-table\/([123])\/([^/]+)\//i.exec(parsed.pathname);
+    if (!match) return null;
+
+    const pathSource = match[1] as "1" | "2" | "3";
+    const encodedHash = decodeURIComponent(match[2]);
+    const padded = encodedHash + "=".repeat((4 - (encodedHash.length % 4)) % 4);
+    const decoded = Buffer.from(padded, "base64").toString("utf8");
+    const hashMatch = /^([^#]+)#([123])$/.exec(decoded);
+    const id = (hashMatch ? hashMatch[1] : encodedHash).trim();
+    const tablesource = (hashMatch ? hashMatch[2] : pathSource) as "1" | "2" | "3";
+    if (!id) return null;
+
+    let domain = "0000";
+    if (host !== "www.bps.go.id" && host !== "bps.go.id") {
+      const matchedDomain = FALLBACK_DOMAINS.find((d) => {
+        try {
+          return new URL(d.domain_url).hostname.toLowerCase() === host;
+        } catch {
+          return false;
+        }
+      });
+      if (matchedDomain?.domain_id) {
+        domain = matchedDomain.domain_id;
+      }
+    }
+
+    return { id, tablesource, domain };
+  } catch {
+    return null;
+  }
+}
+
 export function encodeBpsTableHash(
   id: string | number,
   tablesource: "1" | "2" | "3" = "1"

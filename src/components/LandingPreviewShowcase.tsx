@@ -15,9 +15,9 @@ const SAMPLE_QUERY = "Persentase penduduk miskin Indonesia terbaru";
 const PREVIEW_TABLES: BpsTableResult[] = [
   {
     id: "landing-preview-indicators",
-    title: "Indikator Strategis BPS - Pusat (Contoh Hasil Web API)",
+    title: "Indikator Strategis BPS - Pusat / Nasional",
     domain: "0000",
-    domainName: "Pusat",
+    domainName: "Pusat / Nasional",
     source: "webapi",
     subject: "Indikator Strategis",
     updatedAt: "November 2026",
@@ -67,7 +67,7 @@ const PREVIEW_TABLES: BpsTableResult[] = [
       ],
     ],
     notes:
-      "Contoh pratinjau berdasarkan data Web API BPS (https://webapi.bps.go.id/v1/api/list/model/indicators/domain/0000/lang/ind/).",
+      "Contoh pratinjau berdasarkan data resmi Badan Pusat Statistik.",
     officialUrl:
       "https://www.bps.go.id/id/statistics-table/2/MTkyIzI=/persentase-penduduk-miskin-maret-2026.html",
     apiEndpoint:
@@ -79,7 +79,7 @@ const PREVIEW_CHARTS: BpsChartSeries[] = [
   {
     id: "landing-preview-chart",
     title: "Perbandingan Indikator Makro Persentase (2026)",
-    subtitle: "Contoh grafik interaktif yang disusun dari data Web API BPS",
+    subtitle: "Contoh grafik interaktif yang disusun dari data resmi BPS",
     unit: "Persen",
     xAxisKey: "label",
     chartType: "bar",
@@ -95,7 +95,7 @@ const PREVIEW_CHARTS: BpsChartSeries[] = [
 ];
 
 /**
- * Interactive landing-page showcase displaying an authentic Web API BPS chart
+ * Interactive landing-page showcase displaying an authentic BPS chart
  * and filterable/exportable table before users launch a query.
  */
 export function LandingPreviewShowcase({
@@ -110,16 +110,16 @@ export function LandingPreviewShowcase({
   return (
     <section
       aria-label="Contoh grafik dan tabel hasil pencarian"
-      className="mt-10"
+      className="mt-14 sm:mt-16"
     >
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
             Contoh Grafik &amp; Tabel Hasil Pencarian
           </h2>
-          <p className="mt-1 text-pretty text-sm text-[var(--text-secondary)]">
+          <p className="mt-2 text-pretty text-sm text-[var(--text-secondary)]">
             Pratinjau interaktif grafik dan tabel siap ekspor (CSV/JSON) yang disusun langsung
-            dari Web API BPS.
+            dari data resmi BPS.
           </p>
         </div>
 
@@ -133,7 +133,7 @@ export function LandingPreviewShowcase({
         </button>
       </div>
 
-      <div className="space-y-5">
+      <div className="space-y-7 sm:space-y-8">
         {hasMounted ? (
           <TrendChart charts={PREVIEW_CHARTS} tables={PREVIEW_TABLES} />
         ) : (

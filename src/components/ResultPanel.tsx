@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   BarChart3,
   BookOpen,
-  Database,
+  ChevronDown,
+  Copy,
+  Download,
   ExternalLink,
   Globe,
   Link2,
@@ -14,6 +17,7 @@ import {
   Table2,
   Wrench,
 } from "lucide-react";
+import { formatRegionLabel } from "@/lib/bps/region-label";
 import type { AgentResponsePayload, AgentSourceCitation } from "@/lib/bps/types";
 import { EMIL_SPRING, EMIL_STAGE_TRANSITION } from "@/lib/motion";
 import { DataTableView } from "./DataTableView";
@@ -36,6 +40,7 @@ const RESOURCE_TYPE_LABELS: Record<AgentSourceCitation["resourceType"], string> 
   publication: "Publikasi",
   pressrelease: "Berita Resmi Statistik",
   indicator: "Indikator Strategis",
+  infographic: "Infografis",
   search: "Pencarian Portal",
 };
 
@@ -46,7 +51,105 @@ export function ResultPanel({
   onTabChange,
 }: ResultPanelProps) {
   const [internalTab, setInternalTab] = useState<ResultTab>("tables");
+  const [citationMenuOpen, setCitationMenuOpen] = useState(false);
+  const citationMenuRef = useRef<HTMLDivElement>(null);
   const activeTab = controlledTab ?? internalTab;
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (citationMenuRef.current && !citationMenuRef.current.contains(e.target as Node)) {
+        setCitationMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const buildCitationsText = (sources: AgentSourceCitation[]) => {
+    return sources
+      .map((src, idx) => {
+        const region = formatRegionLabel(src.domain, src.domainName);
+        const typeLabel = RESOURCE_TYPE_LABELS[src.resourceType] ?? src.resourceType;
+        const meta = [
+          typeLabel,
+          region ? `Wilayah: ${region}` : null,
+          src.period ? `Periode: ${src.period}` : null,
+        ]
+          .filter(Boolean)
+          .join(" | ");
+        return `${idx + 1}. Badan Pusat Statistik (BPS). "${src.title}". (${meta}).${src.url ? ` ${src.url}` : ""}`;
+      })
+      .join("\n");
+  };
+
+  const buildCitationsBibtex = (sources: AgentSourceCitation[]) => {
+    return sources
+      .map((src, idx) => {
+        const region = formatRegionLabel(src.domain, src.domainName);
+        const yearMatch = src.period?.match(/\b(19\d{2}|20\d{2})\b/) ?? src.title.match(/\b(19\d{2}|20\d{2})\b/);
+        const year = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
+        const key = `bps_${idx + 1}_${year}`;
+        const safeTitle = src.title.replace(/[{}]/g, "");
+        const lines = [
+          `@misc{${key},`,
+          `  author = {{Badan Pusat Statistik}},`,
+          `  title = {${safeTitle}},`,
+          `  year = {${year}},`,
+          `  note = {Wilayah: ${region}${src.period ? `; Periode: ${src.period}` : ""}},`,
+          ...(src.url ? [`  url = {${src.url}}`] : []),
+          `}`,
+        ];
+        return lines.join("\n");
+      })
+      .join("\n\n");
+  };
+
+  const triggerDownloadText = (content: string, filename: string, mimeType: string) => {
+    const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadCitations = (format: "txt" | "bib" | "json") => {
+    if (!payload || payload.sources.length === 0) return;
+    setCitationMenuOpen(false);
+
+    if (format === "txt") {
+      triggerDownloadText(buildCitationsText(payload.sources), "sitasi-bps.txt", "text/plain");
+      toast.success("Daftar sitasi (.txt) berhasil diunduh.");
+      return;
+    }
+
+    if (format === "bib") {
+      triggerDownloadText(buildCitationsBibtex(payload.sources), "sitasi-bps.bib", "application/x-bibtex");
+      toast.success("Daftar sitasi BibTeX (.bib) berhasil diunduh.");
+      return;
+    }
+
+    const cleanSources = payload.sources.map((src) => ({
+      title: src.title,
+      type: RESOURCE_TYPE_LABELS[src.resourceType] ?? src.resourceType,
+      region: formatRegionLabel(src.domain, src.domainName),
+      ...(src.period ? { period: src.period } : {}),
+      ...(src.url ? { url: src.url } : {}),
+    }));
+    triggerDownloadText(JSON.stringify(cleanSources, null, 2), "sitasi-bps.json", "application/json");
+    toast.success("Daftar sitasi JSON berhasil diunduh.");
+  };
+
+  const handleCopyCitations = async () => {
+    if (!payload || payload.sources.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(buildCitationsText(payload.sources));
+      toast.success("Daftar sitasi berhasil disalin.");
+    } catch {
+      toast.error("Gagal menyalin daftar sitasi.");
+    }
+  };
 
   const setActiveTab = (tab: ResultTab) => {
     if (onTabChange) {
@@ -62,20 +165,33 @@ export function ResultPanel({
     return deriveChartsFromTables(payload.tables).length;
   }, [payload]);
 
-  // Automatically pick the most useful non-empty tab when a new payload loads
+  // Honor preferredTab when non-empty, otherwise pick the most useful non-empty tab
   useEffect(() => {
     if (!payload) return;
-    if (payload.tables.length > 0) {
+
+    const tabHasItems: Record<ResultTab, boolean> = {
+      tables: payload.tables.length > 0,
+      charts: effectiveChartCount > 0,
+      resources: payload.resources.length > 0,
+      sources: payload.sources.length > 0,
+    };
+
+    if (payload.preferredTab && tabHasItems[payload.preferredTab]) {
+      setActiveTab(payload.preferredTab);
+      return;
+    }
+
+    if (tabHasItems.tables) {
       setActiveTab("tables");
-    } else if (effectiveChartCount > 0) {
+    } else if (tabHasItems.charts) {
       setActiveTab("charts");
-    } else if (payload.resources.length > 0) {
+    } else if (tabHasItems.resources) {
       setActiveTab("resources");
     } else {
       setActiveTab("sources");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payload]);
+  }, [payload, effectiveChartCount]);
 
   const counts = {
     tables: payload?.tables.length ?? 0,
@@ -102,11 +218,11 @@ export function ResultPanel({
       className="flex h-full min-h-0 flex-col bg-[var(--bg-app)]"
     >
       {/* bps.go.id-style Underline Tabs Header (2x2 on mobile so no tab clips) */}
-      <div className="bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-6">
+      <div className="bg-[var(--bg-surface)] px-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-7">
         <div
           role="tablist"
           aria-label="Kategori hasil analisis"
-          className="grid grid-cols-2 gap-1 sm:flex sm:items-center sm:gap-6"
+          className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-1.5"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -118,7 +234,7 @@ export function ResultPanel({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative inline-flex min-h-[44px] items-center justify-center gap-1.5 px-2 py-2.5 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] sm:justify-start sm:px-1 sm:text-[13px] ${
+                className={`relative inline-flex min-h-[44px] items-center justify-center gap-2 px-2.5 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] sm:justify-start sm:px-1 sm:text-[15.5px] ${
                   isSelected
                     ? "text-[#003c80] dark:text-sky-300"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -130,7 +246,7 @@ export function ResultPanel({
                 />
                 <span className="truncate">{tab.label}</span>
                 <span
-                  className={`rounded-[6px] px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                  className={`rounded-[6px] px-2 py-0.5 text-[13px] tabular-nums ${
                     isSelected
                       ? "bg-[#003c80] text-white dark:bg-[#00669e]"
                       : "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
@@ -154,23 +270,23 @@ export function ResultPanel({
 
       {/* Follow-up Indeterminate Progress Bar when refreshing an existing workspace */}
       {isLoading && payload && (
-        <div className="relative overflow-hidden bg-[var(--bg-surface)] px-4 py-2 sm:px-6" role="status" aria-live="polite">
+        <div className="relative overflow-hidden bg-[var(--bg-surface)] px-5 py-3 sm:px-7" role="status" aria-live="polite">
           <p className="text-xs font-medium text-[#003c80] dark:text-sky-300">
             Memperbarui tabel, grafik, dan rujukan untuk pertanyaan terbaru...
           </p>
-          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
             <div className="allstats-progress-bar h-full w-1/3 rounded-full bg-[#0093dd]" />
           </div>
         </div>
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+      <div className="flex-1 space-y-6 overflow-y-auto p-5 sm:p-7">
         {payload?.warnings && payload.warnings.length > 0 && (
-          <div className="rounded-[16px] bg-[var(--bg-surface)] p-4 text-xs text-[var(--text-primary)] shadow-[var(--surface-shadow)]">
-            <div className="flex items-start gap-2.5">
+          <div className="rounded-[16px] bg-[var(--bg-surface)] p-5 text-xs text-[var(--text-primary)] shadow-[var(--surface-shadow)]">
+            <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#9e4700] dark:text-orange-300" aria-hidden="true" />
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 {payload.warnings.map((warn, idx) => (
                   <p key={idx}>{warn}</p>
                 ))}
@@ -180,21 +296,21 @@ export function ResultPanel({
         )}
 
         {isLoading && !payload ? (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <AgentThinkingLoader compact />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2" aria-hidden="true">
-              <div className="space-y-3 rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)]">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2" aria-hidden="true">
+              <div className="space-y-3.5 rounded-[16px] bg-[var(--bg-surface)] p-6 shadow-[var(--surface-shadow)]">
                 <div className="allstats-skeleton h-4 w-3/4 rounded-[6px]" />
                 <div className="allstats-skeleton h-10 w-full rounded-[10px]" />
                 <div className="allstats-skeleton h-3 w-1/2 rounded-[6px]" />
               </div>
-              <div className="space-y-3 rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)]">
+              <div className="space-y-3.5 rounded-[16px] bg-[var(--bg-surface)] p-6 shadow-[var(--surface-shadow)]">
                 <div className="allstats-skeleton h-4 w-2/3 rounded-[6px]" />
                 <div className="allstats-skeleton h-10 w-full rounded-[10px]" />
                 <div className="allstats-skeleton h-3 w-1/3 rounded-[6px]" />
               </div>
             </div>
-            <div className="space-y-2.5 rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)]" aria-hidden="true">
+            <div className="space-y-3 rounded-[16px] bg-[var(--bg-surface)] p-6 shadow-[var(--surface-shadow)]" aria-hidden="true">
               <div className="allstats-skeleton h-8 w-full rounded-[10px]" />
               <div className="allstats-skeleton h-7 w-full rounded-[6px]" />
               <div className="allstats-skeleton h-7 w-5/6 rounded-[6px]" />
@@ -202,18 +318,15 @@ export function ResultPanel({
             </div>
           </div>
         ) : !payload ? (
-          <div className="flex h-full min-h-[300px] flex-col items-center justify-center rounded-[16px] bg-[var(--bg-surface)] px-6 py-12 text-center shadow-[var(--surface-shadow)]">
-            <img
-              src="/assets/icons/webapi.svg"
-              alt=""
-              width={44}
-              height={44}
-              className="mb-4 h-11 w-11 object-contain"
+          <div className="flex h-full min-h-[300px] flex-col items-center justify-center rounded-[16px] bg-[var(--bg-surface)] px-7 py-16 text-center shadow-[var(--surface-shadow)]">
+            <BarChart3
+              className="mb-5 h-11 w-11 text-[#003c80] dark:text-sky-300"
+              aria-hidden="true"
             />
             <h2 className="text-base font-bold text-[var(--text-primary)]">
               Workspace Data &amp; Analitik Statistik BPS
             </h2>
-            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
+            <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
               Kirim pertanyaan di panel percakapan untuk menampilkan tabel statistik terstruktur,
               grafik tren, kartu publikasi atau BRS, serta tautan sitasi resmi ke bps.go.id.
             </p>
@@ -231,73 +344,117 @@ export function ResultPanel({
             )}
             {activeTab === "resources" && <ResourceCards resources={payload.resources} />}
             {activeTab === "sources" && (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {payload.sources.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center rounded-[16px] bg-[var(--bg-surface)] px-6 py-14 text-center shadow-[var(--surface-shadow)]">
-                    <Link2 className="mb-3 h-9 w-9 text-[var(--text-secondary)] opacity-60" aria-hidden="true" />
+                  <div className="flex flex-col items-center justify-center rounded-[16px] bg-[var(--bg-surface)] px-7 py-16 text-center shadow-[var(--surface-shadow)]">
+                    <Link2 className="mb-3.5 h-9 w-9 text-[var(--text-secondary)] opacity-60" aria-hidden="true" />
                     <p className="text-sm font-semibold text-[var(--text-primary)]">
                       Tidak ada daftar sitasi sumber
                     </p>
-                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                    <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
                       Ajukan pertanyaan statistik baru untuk melihat daftar sumber resmi yang digunakan.
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--surface-shadow)] sm:px-5">
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        {payload.sources.length} Sumber Resmi BPS
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleCopyCitations}
+                          className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                        >
+                          <Copy className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                          Salin
+                        </button>
+                        <div className="relative" ref={citationMenuRef}>
+                          <button
+                            type="button"
+                            onClick={() => setCitationMenuOpen((prev) => !prev)}
+                            aria-expanded={citationMenuOpen}
+                            aria-haspopup="menu"
+                            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                          >
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Unduh Sitasi</span>
+                            <ChevronDown className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+                          </button>
+                          {citationMenuOpen && (
+                            <div
+                              role="menu"
+                              className="absolute right-0 z-20 mt-1.5 w-40 overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-lg"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => handleDownloadCitations("txt")}
+                                className="flex min-h-[40px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                              >
+                                Teks (.txt)
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => handleDownloadCitations("bib")}
+                                className="flex min-h-[40px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                              >
+                                BibTeX (.bib)
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => handleDownloadCitations("json")}
+                                className="flex min-h-[40px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                              >
+                                JSON (.json)
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
                     {payload.sources.map((src, idx) => {
-                      const isWebApi = src.sourceType === "webapi";
+                      const isPortal = src.sourceType !== "webapi";
                       return (
                         <div
                           key={`${src.id ?? src.title}-${idx}`}
-                          className="flex flex-wrap items-start justify-between gap-3 rounded-[16px] bg-[var(--bg-surface)] p-4 shadow-[var(--surface-shadow)] sm:p-5"
+                          className="flex flex-wrap items-start justify-between gap-4 rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)] sm:p-6"
                         >
-                          <div className="min-w-0 flex-1 space-y-2">
-                            <h3 className="text-xs font-semibold text-[var(--text-primary)] sm:text-sm">
+                          <div className="min-w-0 flex-1 space-y-2.5">
+                            <h3 className="text-xs font-semibold leading-snug text-[var(--text-primary)] sm:text-sm">
                               {src.title}
                             </h3>
 
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                              <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 font-semibold text-[var(--text-primary)]">
-                                {isWebApi ? (
-                                  <Database className="h-3 w-3 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
-                                ) : (
-                                  <Globe className="h-3 w-3 text-[#27630a] dark:text-lime-300" aria-hidden="true" />
-                                )}
-                                {isWebApi ? "Web API BPS" : "Portal bps.go.id"}
-                              </span>
+                            <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+                              {isPortal && (
+                                <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-semibold text-[var(--text-primary)]">
+                                  <Globe className="h-3.5 w-3.5 text-[#27630a] dark:text-lime-300" aria-hidden="true" />
+                                  Portal bps.go.id
+                                </span>
+                              )}
 
-                              <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 font-medium text-[var(--text-primary)]">
+                              <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-primary)]">
                                 {RESOURCE_TYPE_LABELS[src.resourceType] ?? src.resourceType}
                               </span>
 
                               {(src.domainName || src.domain) && (
-                                <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 text-[var(--text-secondary)]">
-                                  <MapPin className="h-3 w-3" aria-hidden="true" />
-                                  {src.domainName ??
-                                    (src.domain === "all"
-                                      ? "Semua Domain BPS"
-                                      : src.domain)}
-                                  {src.domain &&
-                                  src.domainName &&
-                                  src.domain !== "all"
-                                    ? ` (${src.domain})`
-                                    : ""}
+                                <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[var(--text-secondary)]">
+                                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Wilayah: {formatRegionLabel(src.domain, src.domainName)}
                                 </span>
                               )}
 
                               {src.period && (
-                                <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 font-medium text-[var(--text-primary)]">
+                                <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-primary)]">
                                   <span className="h-1.5 w-1.5 rounded-full bg-[#e27303]" aria-hidden="true" />
                                   Periode: {src.period}
                                 </span>
                               )}
                             </div>
-
-                            {src.apiEndpoint && (
-                              <p className="break-all font-mono text-[11px] text-[var(--text-secondary)]">
-                                Sumber Web API: {src.apiEndpoint}
-                              </p>
-                            )}
                           </div>
 
                           {src.url && (
@@ -305,7 +462,7 @@ export function ResultPanel({
                               href={src.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
                             >
                               <ExternalLink className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
                               Halaman Konten
@@ -318,12 +475,12 @@ export function ResultPanel({
                 )}
 
                 {payload.toolsCalled && payload.toolsCalled.length > 0 && (
-                  <details className="rounded-[16px] bg-[var(--bg-surface)] px-4 py-2 text-xs text-[var(--text-secondary)] shadow-[var(--surface-shadow)]">
+                  <details className="mt-5 rounded-[16px] bg-[var(--bg-surface)] px-5 py-3 text-xs text-[var(--text-secondary)] shadow-[var(--surface-shadow)]">
                     <summary className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                       <Wrench className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
                       Detail Teknis Pengambilan Data
                     </summary>
-                    <p className="mt-2 font-mono text-[11px]">
+                    <p className="mt-2 font-mono text-[13.5px]">
                       {payload.toolsCalled.join(", ")}
                     </p>
                   </details>

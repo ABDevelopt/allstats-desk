@@ -27,7 +27,60 @@ export function isAllowedBpsPdfUrl(rawUrl: string): boolean {
   }
 }
 
-function tokenizeQuery(query: string): string[] {
+const BPS_SYNONYM_MAP: Record<string, readonly string[]> = {
+  produktif: ["15-64", "umur", "ketergantungan", "usia"],
+  ihk: ["indeks", "harga", "konsumen", "inflasi"],
+  inflasi: ["indeks", "harga", "konsumen", "ihk"],
+  tpt: ["pengangguran", "angkatan", "kerja", "terbuka"],
+  pengangguran: ["tpt", "angkatan", "kerja", "terbuka"],
+  tpak: ["partisipasi", "angkatan", "kerja"],
+  ipm: ["indeks", "pembangunan", "manusia"],
+  pdrb: ["produk", "domestik", "regional", "bruto"],
+  pdb: ["produk", "domestik", "bruto"],
+  kemiskinan: ["miskin", "garis", "kedalaman", "keparahan"],
+  miskin: ["kemiskinan", "garis"],
+  gini: ["rasio", "ketimpangan", "pengeluaran"],
+  ketimpangan: ["gini", "rasio"],
+  uhh: ["umur", "harapan", "hidup"],
+  hls: ["harapan", "lama", "sekolah"],
+  rls: ["rata-rata", "lama", "sekolah"],
+  ntp: ["nilai", "tukar", "petani"],
+  ntn: ["nilai", "tukar", "nelayan"],
+  tpk: ["tingkat", "penghunian", "kamar", "hotel"],
+  wisman: ["wisatawan", "mancanegara"],
+  lansia: ["lanjut", "usia", "umur"],
+  balita: ["bawah", "lima", "umur", "0-4"],
+  fertilitas: ["tfr", "kelahiran", "anak"],
+  tfr: ["fertilitas", "kelahiran"],
+};
+
+/** Expands BPS domain terms/acronyms into common phrasing found in publication PDFs. */
+export function expandQuerySynonyms(tokens: string[]): string[] {
+  const expanded: string[] = [];
+  const seen = new Set<string>();
+
+  const addToken = (token: string) => {
+    const normalized = token.trim().toLowerCase();
+    if (normalized.length >= 2 && !seen.has(normalized)) {
+      seen.add(normalized);
+      expanded.push(normalized);
+    }
+  };
+
+  for (const token of tokens) {
+    addToken(token);
+    const synonyms = BPS_SYNONYM_MAP[token.trim().toLowerCase()];
+    if (synonyms) {
+      for (const synonym of synonyms) {
+        addToken(synonym);
+      }
+    }
+  }
+
+  return expanded;
+}
+
+export function tokenizeQuery(query: string): string[] {
   const stop = new Set([
     "cari",
     "data",
@@ -52,26 +105,134 @@ function tokenizeQuery(query: string): string[] {
     "kota",
     "provinsi",
   ]);
-  return query
+  const baseTokens = query
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/gi, " ")
     .split(/\s+/)
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !stop.has(t));
+  return expandQuerySynonyms(baseTokens);
 }
 
 function isLikelyTocLine(line: string): boolean {
-  return /\.{3,}\s*\d{1,4}\s*$/.test(line) || /\bdaftar\s+(isi|tabel|gambar)\b/i.test(line);
+  return (
+    /(?:\.{3,}|…{2,}|(?:\.\s){3,})\s*\d{1,4}\s*$/.test(line) ||
+    /\bdaftar\s+(isi|tabel|gambar)\b/i.test(line)
+  );
+}
+
+function extractHeaderFooterPageNumbers(
+  pageText: string
+): Array<{ pageNum: number; weight: number }> {
+  const lines = pageText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+
+  // Skip pure TOC / List of Tables pages so referenced page numbers aren't mistaken for footers
+  const tocLineCount = lines.filter(isLikelyTocLine).length;
+  if (tocLineCount >= 3) return [];
+
+  const candidateIndices = new Set<number>();
+  for (let i = 0; i < Math.min(2, lines.length); i++) candidateIndices.add(i);
+  for (let i = Math.max(0, lines.length - 2); i < lines.length; i++) candidateIndices.add(i);
+
+  const candidates: Array<{ pageNum: number; weight: number }> = [];
+  for (const idx of candidateIndices) {
+    const line = lines[idx];
+    if (isLikelyTocLine(line)) continue;
+
+    // Skip data table rows that carry multiple numeric columns
+    const numCount = line.match(/\b\d+(?:[.,]\d+)?%?\b/g)?.length ?? 0;
+    if (numCount >= 3) continue;
+
+    const standaloneMatch = line.match(
+      /^(?:hal(?:aman)?\.?\s*)?[-–—|[\]()]*\s*(\d{1,4})\s*[-–—|[\]()]*$/i
+    );
+    if (standaloneMatch) {
+      candidates.push({ pageNum: Number.parseInt(standaloneMatch[1], 10), weight: 2 });
+      continue;
+    }
+
+    const explicitMatch = line.match(/\bhal(?:aman)?\.?\s*(\d{1,4})\b/i);
+    if (explicitMatch) {
+      candidates.push({ pageNum: Number.parseInt(explicitMatch[1], 10), weight: 2 });
+      continue;
+    }
+
+    if (line.length <= 90 && !/^(?:bab|tabel|gambar|grafik|sumber|source|catatan)\b/i.test(line)) {
+      const trailingMatch = line.match(/(?:\|\s*|\s{2,}|\s)(\d{1,4})\s*$/);
+      if (trailingMatch && !/(?:tahun|bab|tabel|gambar|grafik)\s+\d{1,4}\s*$/i.test(line)) {
+        candidates.push({ pageNum: Number.parseInt(trailingMatch[1], 10), weight: 1 });
+      }
+      const leadingMatch = line.match(/^(\d{1,4})(?:\s*\||\s{2,}|\s)/);
+      if (
+        leadingMatch &&
+        !/^\d{1,4}(?:\s*%|\.\d|\s*(?:tahun|orang|persen|ribu|juta)\b)/i.test(line)
+      ) {
+        candidates.push({ pageNum: Number.parseInt(leadingMatch[1], 10), weight: 1 });
+      }
+    }
+  }
+
+  return candidates;
+}
+
+/**
+ * Estimates the offset (`1-based PDF index - printed page number`) by scanning printed page
+ * headers and footers across early pages and finding a consensus offset.
+ * Returns `null` when no consistent offset can be detected.
+ */
+export function detectPdfPageOffset(pages: string[]): number | null {
+  const scanLimit = Math.min(pages.length, 50);
+  const offsetVotes = new Map<number, { pages: Set<number>; weight: number }>();
+
+  for (let i = 0; i < scanLimit; i++) {
+    const pdfPage = i + 1;
+    const candidates = extractHeaderFooterPageNumbers(pages[i]);
+    for (const { pageNum, weight } of candidates) {
+      if (pageNum < 1 || pageNum > pages.length) continue;
+      const offset = pdfPage - pageNum;
+      if (offset < -5 || offset > 80) continue;
+
+      const entry = offsetVotes.get(offset) ?? { pages: new Set<number>(), weight: 0 };
+      if (!entry.pages.has(pdfPage)) {
+        entry.pages.add(pdfPage);
+        entry.weight += weight;
+      }
+      offsetVotes.set(offset, entry);
+    }
+  }
+
+  let bestOffset: number | null = null;
+  let bestScore = -1;
+
+  for (const [offset, stats] of offsetVotes.entries()) {
+    if (stats.pages.size < 2) continue;
+    const score = stats.pages.size * 10 + stats.weight;
+    if (
+      score > bestScore ||
+      (score === bestScore && bestOffset !== null && Math.abs(offset) < Math.abs(bestOffset))
+    ) {
+      bestScore = score;
+      bestOffset = offset;
+    }
+  }
+
+  return bestOffset;
 }
 
 /**
  * Extracts referenced page numbers from Table of Contents / List of Tables lines
- * matching the query tokens (e.g. `Tabel 4.1 Penduduk Miskin ...... 112`).
+ * matching the query tokens (e.g. `Tabel 4.1 Penduduk Miskin ...... 112`), calibrated
+ * against the detected PDF front-matter page offset when available.
  */
 export function findTocReferencedPages(pages: string[], tokens: string[], totalPages: number): number[] {
   if (tokens.length === 0) return [];
   const referenced = new Set<number>();
   const scanLimit = Math.min(pages.length, 25);
+  const offset = detectPdfPageOffset(pages);
 
   for (let i = 0; i < scanLimit; i++) {
     const lines = pages[i].split(/\r?\n/);
@@ -84,10 +245,17 @@ export function findTocReferencedPages(pages: string[], tokens: string[], totalP
       const pageMatch = line.match(/(\d{1,4})\s*$/);
       if (pageMatch) {
         const printedPage = Number.parseInt(pageMatch[1], 10);
-        if (printedPage >= 1 && printedPage <= totalPages) {
-          // Roman front-matter offsets printed page numbers slightly forward in PDF indices
+        if (printedPage < 1 || printedPage > totalPages) continue;
+
+        if (offset !== null) {
+          const calibrated = printedPage + offset;
+          for (let candidate = calibrated - 1; candidate <= calibrated + 1; candidate++) {
+            if (candidate >= 1 && candidate <= totalPages) {
+              referenced.add(candidate);
+            }
+          }
+        } else {
           referenced.add(printedPage);
-          if (printedPage + 10 <= totalPages) referenced.add(printedPage + 10);
         }
       }
     }
@@ -178,26 +346,83 @@ async function fetchAndCachePdf(pdfUrl: string): Promise<CachedPdfData> {
   return entry;
 }
 
+export interface SelectedPdfPage {
+  page: number;
+  text: string;
+  score: number;
+}
+
 export interface PdfRelevantPagesResult {
   totalPages: number;
-  matchedPages: Array<{ page: number; text: string; score: number }>;
+  matchedPages: SelectedPdfPage[];
   slicedPdfBase64?: string;
 }
 
-/**
- * Downloads an official BPS PDF publication, indexes its pages with `unpdf`,
- * selects the top relevant pages for `query`, and slices them with `pdf-lib`.
- */
-export async function extractPdfRelevantPages(
-  pdfUrl: string,
-  query: string,
-  maxPages = 4
-): Promise<PdfRelevantPagesResult> {
-  if (!isAllowedBpsPdfUrl(pdfUrl)) {
-    throw new Error("URL PDF harus berasal dari domain resmi *.bps.go.id.");
+function endsWithDenseNumericRows(pageText: string): boolean {
+  const rawLines = pageText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (rawLines.length === 0) return false;
+
+  // Strip trailing standalone page-number footer so table rows at page bottom are inspected
+  const lines = [...rawLines];
+  if (
+    lines.length > 1 &&
+    /^(?:hal(?:aman)?\.?\s*)?[-–—|[\]()]*\s*\d{1,4}\s*[-–—|[\]()]*$/i.test(lines[lines.length - 1])
+  ) {
+    lines.pop();
+  }
+  if (lines.length === 0) return false;
+
+  const lastLine = lines[lines.length - 1];
+  if (/^(?:sumber|source|catatan|note)\s*:/i.test(lastLine)) {
+    return false;
   }
 
-  const { bytes, pages } = await fetchAndCachePdf(pdfUrl);
+  const tail = lines.slice(-4);
+  let denseRowCount = 0;
+  let totalNumbers = 0;
+
+  for (const line of tail) {
+    const nums = line.match(/\b\d+(?:[.,]\d+)?%?\b/g)?.length ?? 0;
+    totalNumbers += nums;
+    if (nums >= 2) denseRowCount++;
+  }
+
+  return denseRowCount >= 2 && totalNumbers >= 5;
+}
+
+export function indicatesContinuation(pageText: string, nextPageText?: string): boolean {
+  if (/\b(?:lanjutan|continued)\b/i.test(pageText)) {
+    return true;
+  }
+  if (nextPageText) {
+    const nextHeader = nextPageText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 5)
+      .join(" ");
+    if (/\b(?:lanjutan|continued)\b/i.test(nextHeader)) {
+      return true;
+    }
+  }
+  return endsWithDenseNumericRows(pageText);
+}
+
+/**
+ * Scores PDF pages for `query` (using BPS synonym expansion and calibrated TOC boosts)
+ * and selects up to `maxPages` pages, automatically including an adjacent continuation
+ * page (`page + 1`) when a matched page indicates continuation within budget.
+ */
+export function selectRelevantPages(
+  pages: string[],
+  query: string,
+  maxPages = 6
+): SelectedPdfPage[] {
+  if (pages.length === 0 || maxPages <= 0) return [];
+
   const tokens = tokenizeQuery(query);
   const tocBoost = new Set(findTocReferencedPages(pages, tokens, pages.length));
 
@@ -215,14 +440,60 @@ export async function extractPdfRelevantPages(
     .filter((p) => p.score > 0)
     .sort((a, b) => b.score - a.score);
 
-  const selected = (scored.length > 0
-    ? scored.slice(0, maxPages)
-    : pages.slice(0, Math.min(maxPages, pages.length)).map((text, idx) => ({
-        page: idx + 1,
-        text,
-        score: 1,
-      }))
-  ).sort((a, b) => a.page - b.page);
+  if (scored.length === 0) {
+    return pages.slice(0, Math.min(maxPages, pages.length)).map((text, idx) => ({
+      page: idx + 1,
+      text,
+      score: 1,
+    }));
+  }
+
+  const scoredByPage = new Map(scored.map((p) => [p.page, p]));
+  const selectedMap = new Map<number, SelectedPdfPage>();
+
+  for (const candidate of scored) {
+    if (selectedMap.size >= maxPages) break;
+
+    if (!selectedMap.has(candidate.page)) {
+      selectedMap.set(candidate.page, candidate);
+    }
+
+    if (selectedMap.size >= maxPages) break;
+
+    const nextPageNum = candidate.page + 1;
+    if (
+      nextPageNum <= pages.length &&
+      !selectedMap.has(nextPageNum) &&
+      indicatesContinuation(candidate.text, pages[nextPageNum - 1])
+    ) {
+      const nextText = pages[nextPageNum - 1];
+      const existingNext = scoredByPage.get(nextPageNum);
+      selectedMap.set(nextPageNum, {
+        page: nextPageNum,
+        text: nextText,
+        score: existingNext?.score ?? Math.max(1, candidate.score - 1),
+      });
+    }
+  }
+
+  return [...selectedMap.values()].sort((a, b) => a.page - b.page);
+}
+
+/**
+ * Downloads an official BPS PDF publication, indexes its pages with `unpdf`,
+ * selects the top relevant pages for `query`, and slices them with `pdf-lib`.
+ */
+export async function extractPdfRelevantPages(
+  pdfUrl: string,
+  query: string,
+  maxPages = 6
+): Promise<PdfRelevantPagesResult> {
+  if (!isAllowedBpsPdfUrl(pdfUrl)) {
+    throw new Error("URL PDF harus berasal dari domain resmi *.bps.go.id.");
+  }
+
+  const { bytes, pages } = await fetchAndCachePdf(pdfUrl);
+  const selected = selectRelevantPages(pages, query, maxPages);
 
   let slicedPdfBase64: string | undefined;
   try {
@@ -281,6 +552,7 @@ export async function extractTableFromPublicationPdf(options: {
   domainName?: string;
   officialUrl?: string;
   geminiApiKey?: string;
+  maxPages?: number;
 }): Promise<PdfExtractionOutput> {
   const {
     pdfUrl,
@@ -290,23 +562,35 @@ export async function extractTableFromPublicationPdf(options: {
     domainName = "BPS RI (Nasional)",
     officialUrl,
     geminiApiKey,
+    maxPages = 6,
   } = options;
 
-  const relevant = await extractPdfRelevantPages(pdfUrl, query, 4);
+  const relevant = await extractPdfRelevantPages(pdfUrl, query, maxPages);
   const matchedPageNumbers = relevant.matchedPages.map((p) => p.page);
   const excerpts = relevant.matchedPages.map((p) => ({
     page: p.page,
     excerpt: p.text.replace(/\s+/g, " ").trim().slice(0, 900),
   }));
 
-  const key = (geminiApiKey ?? process.env.GEMINI_API_KEY ?? "").trim();
-  if (key && relevant.slicedPdfBase64) {
-    try {
-      const ai = new GoogleGenAI({ apiKey: key });
-      const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-      const pageList = matchedPageNumbers.join(", ");
+  const candidateKeys = Array.from(
+    new Set(
+      [
+        geminiApiKey,
+        process.env.GEMINI_API_KEY,
+        process.env.GEMINI_API_KEY_2,
+        process.env.GEMINI_API_KEY_3,
+        ...(process.env.GEMINI_API_KEYS?.split(/[\r\n,;]+/) ?? []),
+      ]
+        .map((k) => (k ?? "").trim())
+        .filter(Boolean),
+    ),
+  );
 
-      const prompt = `Anda adalah asisten ekstraktor tabel statistik resmi BPS.
+  if (candidateKeys.length > 0 && relevant.slicedPdfBase64) {
+    const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+    const pageList = matchedPageNumbers.join(", ");
+
+    const prompt = `Anda adalah asisten ekstraktor tabel statistik resmi BPS.
 Dari potongan halaman PDF publikasi "${pubTitle}" (halaman PDF: ${pageList}) untuk pertanyaan pengguna: "${query}",
 ekstrak tabel statistik atau angka yang paling relevan secara PERSIS seperti tertulis di dokumen (JANGAN mengarang atau mengubah angka).
 
@@ -326,64 +610,69 @@ Balas HANYA dalam format JSON valid tanpa markdown fence:
 }
 Jika halaman yang diberikan tidak memuat data yang ditanyakan, isi "tables": [] dan jelaskan apa yang ada di halaman tersebut.`;
 
-      const resp = await ai.models.generateContent({
-        model,
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                inlineData: {
-                  mimeType: "application/pdf",
-                  data: relevant.slicedPdfBase64,
+    for (const key of candidateKeys) {
+      try {
+        const ai = new GoogleGenAI({ apiKey: key });
+        const resp = await ai.models.generateContent({
+          model,
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: "application/pdf",
+                    data: relevant.slicedPdfBase64,
+                  },
                 },
-              },
-              { text: prompt },
-            ],
-          },
-        ],
-      });
+                { text: prompt },
+              ],
+            },
+          ],
+        });
 
-      const rawText = (resp.text ?? "").trim();
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]) as GeminiPdfTableSchema;
-        const tables: BpsTableResult[] = (parsed.tables ?? [])
-          .filter((t) => Array.isArray(t.headers) && t.headers.length > 0 && Array.isArray(t.rows) && t.rows.length > 0)
-          .map((t, idx) => ({
-            id: `pdf-${Buffer.from(pubTitle).toString("base64url").slice(0, 12)}-${idx + 1}`,
-            title: `${t.title || pubTitle} (Hal. PDF ${
-              t.pageNumbers?.length ? t.pageNumbers.join(", ") : pageList
-            })`,
-            domain,
-            domainName,
-            source: "publication-pdf",
-            ...(t.unit ? { unit: t.unit } : {}),
-            headers: t.headers!,
-            rows: t.rows!,
-            notes: [
-              t.notes,
-              `Diekstrak dari PDF Publikasi "${pubTitle}" (halaman PDF: ${
+        const rawText = (resp.text ?? "").trim();
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]) as GeminiPdfTableSchema;
+          const tables: BpsTableResult[] = (parsed.tables ?? [])
+            .filter((t) => Array.isArray(t.headers) && t.headers.length > 0 && Array.isArray(t.rows) && t.rows.length > 0)
+            .map((t, idx) => ({
+              id: `pdf-${Buffer.from(pubTitle).toString("base64url").slice(0, 12)}-${idx + 1}`,
+              title: `${t.title || pubTitle} (Hal. PDF ${
                 t.pageNumbers?.length ? t.pageNumbers.join(", ") : pageList
-              } dari ${relevant.totalPages} hal.).`,
-            ]
-              .filter(Boolean)
-              .join(" "),
-            officialUrl: officialUrl ?? pdfUrl,
-          }));
+              })`,
+              domain,
+              domainName,
+              source: "publication-pdf",
+              ...(t.unit ? { unit: t.unit } : {}),
+              headers: t.headers!,
+              rows: t.rows!,
+              notes: [
+                t.notes,
+                `Diekstrak dari PDF Publikasi "${pubTitle}" (halaman PDF: ${
+                  t.pageNumbers?.length ? t.pageNumbers.join(", ") : pageList
+                } dari ${relevant.totalPages} hal.).`,
+              ]
+                .filter(Boolean)
+                .join(" "),
+              officialUrl: officialUrl ?? pdfUrl,
+            }));
 
-        return {
-          summary:
-            parsed.summary?.trim() ||
-            `Berhasil mengekstrak ${tables.length} tabel dari publikasi PDF "${pubTitle}" (hal. ${pageList}).`,
-          tables,
-          matchedPageNumbers,
-          totalPages: relevant.totalPages,
-          excerpts,
-        };
+          return {
+            summary:
+              parsed.summary?.trim() ||
+              `Berhasil mengekstrak ${tables.length} tabel dari publikasi PDF "${pubTitle}" (hal. ${pageList}).`,
+            tables,
+            matchedPageNumbers,
+            totalPages: relevant.totalPages,
+            excerpts,
+          };
+        }
+        break;
+      } catch {
+        // Try next configured Gemini key before falling through to local excerpt output
       }
-    } catch {
-      // Fall through cleanly to local text excerpt output
     }
   }
 

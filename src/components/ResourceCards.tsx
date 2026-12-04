@@ -1,17 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   Calendar,
   ExternalLink,
+  Eye,
   FileDown,
   FileText,
+  Image as ImageIcon,
+  Loader2,
   Newspaper,
   Presentation,
   Search,
   TrendingUp,
+  X,
 } from "lucide-react";
+import { formatRegionLabel } from "@/lib/bps/region-label";
 import type { BpsResourceItem } from "@/lib/bps/types";
 
 interface ResourceCardsProps {
@@ -19,6 +24,95 @@ interface ResourceCardsProps {
 }
 
 type KindFilter = "all" | BpsResourceItem["kind"];
+
+function getSafeCoverUrl(url: string | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
+function ResourceCover({
+  coverUrl,
+  title,
+  kind,
+  onPreviewClick,
+}: {
+  coverUrl?: string;
+  title: string;
+  kind: BpsResourceItem["kind"];
+  onPreviewClick?: () => void;
+}) {
+  const [hasError, setHasError] = useState(false);
+  const safeCoverUrl = getSafeCoverUrl(coverUrl);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [coverUrl]);
+
+  if (safeCoverUrl && !hasError) {
+    const isInfographic = kind === "infographic";
+    const imageNode = (
+      <div
+        className={`relative w-full overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] ${
+          isInfographic
+            ? "aspect-[4/3] sm:h-72 sm:aspect-auto"
+            : "flex h-56 items-center justify-center p-3 sm:h-64"
+        }`}
+      >
+        <img
+          src={safeCoverUrl}
+          alt={isInfographic ? `Infografis ${title}` : `Sampul ${title}`}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setHasError(true)}
+          onLoad={(event) => {
+            if (event.currentTarget.naturalWidth === 0) {
+              setHasError(true);
+            }
+          }}
+          className={
+            isInfographic
+              ? "h-full w-full object-contain p-2 transition-transform duration-200 group-hover:scale-[1.02]"
+              : "h-full w-auto max-w-full rounded-[6px] object-contain shadow-md transition-transform duration-200 group-hover:scale-[1.03]"
+          }
+        />
+      </div>
+    );
+
+    if (onPreviewClick) {
+      return (
+        <button
+          type="button"
+          onClick={onPreviewClick}
+          aria-label={isInfographic ? `Perbesar infografis ${title}` : `Buka pratinjau ${title}`}
+          className="mb-4 block w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] rounded-[12px]"
+        >
+          {imageNode}
+        </button>
+      );
+    }
+
+    return <div className="mb-4">{imageNode}</div>;
+  }
+
+  if (kind !== "publication") {
+    return null;
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className="mb-4 flex h-36 w-full flex-col items-center justify-center gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 text-center"
+    >
+      <BookOpen className="h-7 w-7 text-[#003c80] opacity-75 dark:text-sky-300" />
+      <span className="text-xs font-medium text-[var(--text-secondary)]">
+        Sampul Publikasi BPS
+      </span>
+    </div>
+  );
+}
 
 const KIND_META: Record<
   BpsResourceItem["kind"],
@@ -43,6 +137,11 @@ const KIND_META: Record<
     iconClass: "text-[#27630a] dark:text-lime-300",
     icon: TrendingUp,
   },
+  infographic: {
+    label: "Infografis",
+    iconClass: "text-[#6d28d9] dark:text-violet-300",
+    icon: ImageIcon,
+  },
   search: {
     label: "Pencarian",
     iconClass: "text-[#00669e] dark:text-sky-300",
@@ -50,8 +149,295 @@ const KIND_META: Record<
   },
 };
 
+interface ExtractedPdfPage {
+  page: number;
+  text: string;
+}
+
+function PdfReaderModal({
+  title,
+  pdfUrl,
+  onClose,
+}: {
+  title: string;
+  pdfUrl: string;
+  onClose: () => void;
+}) {
+  const [mode, setMode] = useState<"preview" | "text">("preview");
+  const [isPreviewLoading, setIsPreviewLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [pages, setPages] = useState<ExtractedPdfPage[]>([]);
+  const [totalPages, setTotalPages] = useState<number | null>(null);
+  const [isLoadingText, setIsLoadingText] = useState(false);
+  const [textError, setTextError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const loadExtractedText = async (searchQuery: string) => {
+    setIsLoadingText(true);
+    setTextError(null);
+    try {
+      const res = await fetch(
+        `/api/bps/pdf?url=${encodeURIComponent(pdfUrl)}&mode=text&q=${encodeURIComponent(searchQuery)}`,
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal membaca teks PDF.");
+      }
+      setTotalPages(data.totalPages ?? null);
+      setPages(Array.isArray(data.pages) ? data.pages : []);
+    } catch (err) {
+      setTextError(err instanceof Error ? err.message : "Gagal membaca teks PDF.");
+    } finally {
+      setIsLoadingText(false);
+    }
+  };
+
+  const handleSwitchMode = (nextMode: "preview" | "text") => {
+    setMode(nextMode);
+    if (nextMode === "preview") {
+      setIsPreviewLoading(true);
+    } else if (nextMode === "text" && pages.length === 0 && !isLoadingText) {
+      void loadExtractedText(query);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Pembaca PDF: ${title}`}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-xs sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-6">
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-sm font-bold text-[var(--text-primary)] sm:text-base">
+              {title}
+            </h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-[10px] bg-[var(--bg-elevated)] p-1">
+              <button
+                type="button"
+                onClick={() => handleSwitchMode("preview")}
+                className={`min-h-[36px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${
+                  mode === "preview"
+                    ? "bg-[#003c80] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Pratinjau PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchMode("text")}
+                className={`min-h-[36px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${
+                  mode === "text"
+                    ? "bg-[#003c80] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Baca Teks
+              </button>
+            </div>
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
+            >
+              <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+              Unduh
+            </a>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup pembaca PDF"
+              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[10px] bg-[var(--bg-elevated)] text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {mode === "preview" ? (
+          <div className="relative min-h-0 flex-1 bg-[var(--bg-app)] p-2 sm:p-4">
+            {isPreviewLoading && (
+              <div className="pointer-events-none absolute inset-2 z-10 flex flex-col items-center justify-center gap-2 rounded-[10px] bg-[var(--bg-surface)]/95 text-xs text-[var(--text-secondary)] sm:inset-4">
+                <Loader2 className="h-5 w-5 animate-spin text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                <span>Memuat pratinjau PDF publikasi BPS...</span>
+              </div>
+            )}
+            <iframe
+              src={`/api/bps/pdf?url=${encodeURIComponent(pdfUrl)}`}
+              title={title}
+              onLoad={() => setIsPreviewLoading(false)}
+              className="h-full w-full rounded-[10px] border border-[var(--border-subtle)] bg-white"
+            />
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg-app)] p-4 sm:p-6">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadExtractedText(query);
+              }}
+              className="mb-4 flex gap-2"
+            >
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari kata kunci atau angka di dalam PDF..."
+                className="min-h-[44px] flex-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[#003c80]"
+              />
+              <button
+                type="submit"
+                disabled={isLoadingText}
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a] disabled:opacity-60"
+              >
+                {isLoadingText ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                Cari
+              </button>
+            </form>
+
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+              {totalPages !== null && !isLoadingText && !textError && (
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Menampilkan {pages.length} halaman paling relevan dari total {totalPages} halaman.
+                </p>
+              )}
+              {isLoadingText && (
+                <div className="flex items-center gap-2 rounded-[12px] bg-[var(--bg-surface)] p-4 text-xs text-[var(--text-secondary)]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#003c80]" aria-hidden="true" />
+                  Mengekstrak teks dokumen PDF...
+                </div>
+              )}
+              {textError && (
+                <div className="rounded-[12px] bg-red-500/10 p-4 text-xs text-red-700 dark:text-red-300">
+                  {textError}
+                </div>
+              )}
+              {!isLoadingText &&
+                !textError &&
+                pages.map((p) => (
+                  <div
+                    key={p.page}
+                    className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+                  >
+                    <p className="mb-2 text-xs font-bold text-[#003c80] dark:text-sky-300">
+                      Halaman {p.page}
+                    </p>
+                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-primary)]">
+                      {p.text}
+                    </p>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InfographicLightboxModal({
+  title,
+  imageUrl,
+  officialUrl,
+  onClose,
+}: {
+  title: string;
+  imageUrl: string;
+  officialUrl?: string;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Infografis: ${title}`}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-xs sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-6">
+          <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-[var(--text-primary)] sm:text-base">
+            {title}
+          </h3>
+          <div className="flex items-center gap-2">
+            {officialUrl && (
+              <a
+                href={officialUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                Halaman Konten
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup infografis"
+              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[10px] bg-[var(--bg-elevated)] text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[var(--bg-app)] p-4 sm:p-6">
+          <img
+            src={imageUrl}
+            alt={title}
+            referrerPolicy="no-referrer"
+            className="max-h-[74vh] w-auto max-w-full rounded-[12px] object-contain shadow-md"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ResourceCards({ resources }: ResourceCardsProps) {
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [activePdf, setActivePdf] = useState<{ title: string; pdfUrl: string } | null>(null);
+  const [activeInfographic, setActiveInfographic] = useState<{
+    title: string;
+    imageUrl: string;
+    officialUrl?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setKindFilter("all");
+  }, [resources]);
 
   const availableKinds = useMemo(() => {
     const counts = new Map<BpsResourceItem["kind"], number>();
@@ -84,13 +470,13 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
   const showFilterBar = availableKinds.size > 1;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {showFilterBar && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setKindFilter("all")}
-            className={`inline-flex min-h-[44px] items-center rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+            className={`inline-flex min-h-[44px] items-center rounded-[10px] px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
               kindFilter === "all"
                 ? "bg-[#003c80] text-white dark:bg-[#00669e]"
                 : "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--surface-shadow)] hover:bg-[var(--bg-elevated)]"
@@ -98,7 +484,7 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
           >
             Semua ({resources.length})
           </button>
-          {(["publication", "pressrelease", "indicator", "search"] as const).map((kind) => {
+          {(["publication", "pressrelease", "infographic", "indicator", "search"] as const).map((kind) => {
             const count = availableKinds.get(kind);
             if (!count) return null;
             const meta = KIND_META[kind];
@@ -107,7 +493,7 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                 key={kind}
                 type="button"
                 onClick={() => setKindFilter(kind)}
-                className={`inline-flex min-h-[44px] items-center rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+                className={`inline-flex min-h-[44px] items-center rounded-[10px] px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
                   kindFilter === kind
                     ? "bg-[#003c80] text-white dark:bg-[#00669e]"
                     : "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--surface-shadow)] hover:bg-[var(--bg-elevated)]"
@@ -120,7 +506,7 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
         {filtered.map((item, idx) => {
           const meta = KIND_META[item.kind] ?? KIND_META.search;
           const Icon = meta.icon;
@@ -128,48 +514,71 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
           return (
             <article
               key={`${item.kind}-${item.id}-${idx}`}
-              className="group flex flex-col justify-between rounded-[16px] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--surface-shadow)] transition hover:shadow-md"
+              className="group flex flex-col justify-between rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)] transition hover:shadow-md sm:p-6"
             >
               <div>
-                <h3 className="text-sm font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[#003c80] dark:group-hover:text-sky-300">
-                  {item.title}
-                </h3>
+                <ResourceCover
+                  coverUrl={item.coverUrl}
+                  title={item.title}
+                  kind={item.kind}
+                  onPreviewClick={
+                    item.kind === "infographic" && getSafeCoverUrl(item.coverUrl)
+                      ? () =>
+                          setActiveInfographic({
+                            title: item.title,
+                            imageUrl: getSafeCoverUrl(item.coverUrl)!,
+                            officialUrl: item.officialUrl,
+                          })
+                      : item.pdfUrl
+                        ? () =>
+                            setActivePdf({
+                              title: item.title,
+                              pdfUrl: item.pdfUrl!,
+                            })
+                        : getSafeCoverUrl(item.coverUrl)
+                          ? () =>
+                              setActiveInfographic({
+                                title: item.title,
+                                imageUrl: getSafeCoverUrl(item.coverUrl)!,
+                                officialUrl: item.officialUrl,
+                              })
+                          : undefined
+                  }
+                />
 
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                  <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 font-semibold text-[var(--text-primary)]">
-                    <Icon className={`h-3 w-3 ${meta.iconClass}`} aria-hidden="true" />
-                    {meta.label}
-                  </span>
-                  {(item.domainName || item.domain) && (
-                    <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 font-medium text-[var(--text-secondary)]">
-                      {item.domainName ??
-                        (item.domain === "all"
-                          ? "Semua Domain BPS"
-                          : `Domain ${item.domain}`)}
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[#003c80] dark:group-hover:text-sky-300">
+                    {item.title}
+                  </h3>
+
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[13.5px] text-[var(--text-secondary)]">
+                    <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-semibold text-[var(--text-primary)]">
+                      <Icon className={`h-3.5 w-3.5 ${meta.iconClass}`} aria-hidden="true" />
+                      {meta.label}
                     </span>
-                  )}
-                  {item.apiEndpoint && (
-                    <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 font-medium text-[var(--text-secondary)]">
-                      Web API BPS
-                    </span>
-                  )}
-                  {item.size && (
-                    <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                      {item.size}
-                    </span>
-                  )}
+                    {(item.domainName || item.domain) && (
+                      <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-secondary)]">
+                        Wilayah: {formatRegionLabel(item.domain, item.domainName)}
+                      </span>
+                    )}
+                    {item.size && (
+                      <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[13px] tabular-nums text-[var(--text-secondary)]">
+                        {item.size}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {item.kind === "indicator" &&
                   item.value !== undefined &&
                   item.value !== null &&
                   String(item.value).trim() !== "" && (
-                    <div className="mt-3 flex items-baseline gap-2 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2.5">
+                    <div className="mt-4 flex items-baseline gap-2.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 py-3">
                       <span
                         className="h-2 w-2 shrink-0 rounded-full bg-[#5dab2c]"
                         aria-hidden="true"
                       />
-                      <span className="font-mono text-lg font-bold tabular-nums text-[var(--text-primary)]">
+                      <span className="text-lg font-bold tabular-nums text-[var(--text-primary)]">
                         {item.value}
                       </span>
                       {item.unit && (
@@ -181,33 +590,64 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                   )}
 
                 {item.abstract && (
-                  <p className="mt-2.5 line-clamp-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  <p className="mt-3.5 line-clamp-3 text-xs leading-relaxed text-[var(--text-secondary)]">
                     {item.abstract}
                   </p>
                 )}
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-3">
+                <div className="flex flex-wrap items-center gap-3 text-[13.5px] text-[var(--text-secondary)]">
                   {item.date && (
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3 w-3 opacity-75" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
                       {item.date}
                     </span>
                   )}
-                  {item.issn && <span className="font-mono">ISSN {item.issn}</span>}
+                  {item.issn && <span className="tabular-nums">ISSN {item.issn}</span>}
                   {!item.issn && item.katNo && (
-                    <span className="font-mono">Kat. {item.katNo}</span>
+                    <span className="tabular-nums">Kat. {item.katNo}</span>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {item.kind === "infographic" && getSafeCoverUrl(item.coverUrl) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveInfographic({
+                          title: item.title,
+                          imageUrl: getSafeCoverUrl(item.coverUrl)!,
+                          officialUrl: item.officialUrl,
+                        })
+                      }
+                      className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#6d28d9] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#5b21b6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6d28d9]"
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      Lihat Gambar
+                    </button>
+                  )}
+                  {item.pdfUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActivePdf({
+                          title: item.title,
+                          pdfUrl: item.pdfUrl!,
+                        })
+                      }
+                      className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      Baca PDF
+                    </button>
+                  )}
                   {item.pdfUrl && (
                     <a
                       href={item.pdfUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[#003c80] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
                     >
                       <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
                       Unduh PDF
@@ -241,6 +681,23 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
           );
         })}
       </div>
+
+      {activePdf && (
+        <PdfReaderModal
+          title={activePdf.title}
+          pdfUrl={activePdf.pdfUrl}
+          onClose={() => setActivePdf(null)}
+        />
+      )}
+
+      {activeInfographic && (
+        <InfographicLightboxModal
+          title={activeInfographic.title}
+          imageUrl={activeInfographic.imageUrl}
+          officialUrl={activeInfographic.officialUrl}
+          onClose={() => setActiveInfographic(null)}
+        />
+      )}
     </div>
   );
 }
