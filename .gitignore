@@ -36,5 +36,7 @@ allstats-desk-cpanel.zip
 __pycache__/
 *.pyc
 anti-slop/
+AGENTS.md
+
 
 
