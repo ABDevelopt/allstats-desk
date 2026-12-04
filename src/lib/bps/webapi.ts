@@ -14,6 +14,11 @@ import type {
 import { buildBpsArticleUrl, buildBpsTableUrl, pickSpecificBpsUrl } from "./url";
 import { formatRegionLabel } from "./region-label";
 import { cleanBpsText } from "./text";
+import {
+  getOntologySynonymExpansions,
+  resolveBpsOntology,
+  scoreTextAgainstOntology,
+} from "./ontology";
 
 const BPS_WEBAPI_BASE = "https://webapi.bps.go.id/v1/api";
 const BPS_SEARCHING_CONTENT_BASE = "https://webapi.bps.go.id/v1/searching/content";
@@ -1345,13 +1350,21 @@ function expandDynamicTopicSynonyms(query: string): string[] {
   if (!norm) return [];
 
   const expanded: string[] = [];
+  const pushUnique = (val: string) => {
+    const cleanSyn = normalizeMatchText(val);
+    if (cleanSyn && !expanded.includes(cleanSyn)) {
+      expanded.push(cleanSyn);
+    }
+  };
+
+  for (const syn of getOntologySynonymExpansions(query)) {
+    pushUnique(syn);
+  }
+
   for (const key of SORTED_SYNONYM_KEYS) {
     if (hasNormalizedPhrase(norm, key)) {
       for (const syn of BPS_TOPIC_SYNONYMS[key]) {
-        const cleanSyn = normalizeMatchText(syn);
-        if (cleanSyn && !expanded.includes(cleanSyn)) {
-          expanded.push(cleanSyn);
-        }
+        pushUnique(syn);
       }
     }
   }
@@ -1423,6 +1436,7 @@ export function scoreDynamicVarRelevance(
   const domainTokens = rawTokens.filter((t) => !GENERIC_MODIFIER_TOKENS.has(t));
   const modifierTokens = rawTokens.filter((t) => GENERIC_MODIFIER_TOKENS.has(t));
   const synonyms = expandDynamicTopicSynonyms(queryNorm);
+  const ontologyRes = resolveBpsOntology(query);
 
   let score = 0;
 
@@ -1470,6 +1484,21 @@ export function scoreDynamicVarRelevance(
     } else if (inSub) {
       score += 14;
       matchedSynonymCount++;
+    }
+  }
+
+  if (ontologyRes.activated) {
+    const titleOntScore = scoreTextAgainstOntology(item.title ?? "", ontologyRes);
+    const subOntScore = scoreTextAgainstOntology(item.sub_name ?? "", ontologyRes);
+    if (titleOntScore >= 0.85) {
+      score += 45;
+      matchedSynonymCount++;
+    } else if (titleOntScore >= 0.7) {
+      score += 25;
+      matchedSynonymCount++;
+    }
+    if (subOntScore >= 0.7) {
+      score += 15;
     }
   }
 

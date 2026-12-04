@@ -11,6 +11,7 @@ if (typeof net.setDefaultAutoSelectFamily === "function") {
   net.setDefaultAutoSelectFamily(false);
 }
 import { ALL_DOMAIN, resolveDomainFromQuery } from "@/lib/bps/domain-resolver";
+import { resolveBpsOntology, scoreTextAgainstOntology } from "@/lib/bps/ontology";
 import { extractTableFromPublicationPdf } from "@/lib/bps/pdf-extractor";
 import {
   globalSearchBps,
@@ -445,11 +446,17 @@ function filterRelevantIndicators(
 ): BpsStrategicIndicator[] {
   if (!keyword) return indicators.slice(0, 8);
   const terms = keyword.toLowerCase().split(/\s+/).filter((t) => t.length >= 3);
-  if (terms.length === 0) return indicators.slice(0, 8);
+  const ontologyRes = resolveBpsOntology(keyword);
+  if (terms.length === 0 && !ontologyRes.activated) return indicators.slice(0, 8);
 
   const matched = indicators.filter((ind) => {
-    const haystack = `${ind.title} ${ind.name ?? ""} ${ind.category ?? ""}`.toLowerCase();
-    return terms.some((t) => haystack.includes(t));
+    const haystack = `${ind.title} ${ind.name ?? ""} ${ind.category ?? ""}`;
+    const haystackLower = haystack.toLowerCase();
+    if (terms.some((t) => haystackLower.includes(t))) return true;
+    if (ontologyRes.activated && scoreTextAgainstOntology(haystack, ontologyRes) >= 0.72) {
+      return true;
+    }
+    return false;
   });
 
   if (matched.length > 0) return matched.slice(0, 8);
@@ -559,6 +566,24 @@ export function scoreTableRelevance(
   let score = totalWeight / coreTokens.length;
   if (matchedCount === coreTokens.length && matchedCount > 0) {
     score = Math.min(1, score + 0.15);
+  }
+
+  // Ontology-aware semantic reranking: lift tables matching official BPS labels/acronyms
+  // when users query with everyday/layman phrasing (e.g. "daya beli petani" -> "Nilai Tukar Petani").
+  const ontologyRes = resolveBpsOntology(keyword.trim() ? `${query} ${keyword}` : query);
+  if (ontologyRes.activated) {
+    const titleOntScore = scoreTextAgainstOntology(
+      `${table.title ?? ""} ${table.subject ?? ""}`,
+      ontologyRes,
+    );
+    const headerOntScore =
+      titleOntScore < 0.8
+        ? scoreTextAgainstOntology((table.headers ?? []).join(" "), ontologyRes) * 0.8
+        : 0;
+    const semanticScore = Math.max(titleOntScore, headerOntScore);
+    if (semanticScore > score) {
+      score = Math.min(1, semanticScore);
+    }
   }
 
   return Math.round(score * 1000) / 1000;
@@ -1251,17 +1276,33 @@ async function runFallbackOrchestrator(
 
   acc.resolvedDomain = domain;
 
+  const ontologyRes = resolveBpsOntology(
+    inheritedTopic ? `${effectiveQuery} ${keyword}` : effectiveQuery,
+  );
+  // Bridge layman phrases (e.g. "daya beli petani") into canonical BPS catalog keywords
+  // when the raw keyword doesn't already contain an official catalog keyword.
+  const searchKeyword = (() => {
+    if (!ontologyRes.activated || ontologyRes.expandedKeywords.length === 0) {
+      return keyword;
+    }
+    const lowerRaw = keyword.toLowerCase();
+    const alreadyCanonical = ontologyRes.expandedKeywords.some((kw) =>
+      lowerRaw.includes(kw.toLowerCase()),
+    );
+    return alreadyCanonical ? keyword : ontologyRes.expandedKeywords[0];
+  })();
+
   const domainId = domain.domain_id || "all";
   const webApiDomain = /^\d{4}$/.test(domainId) ? domainId : "0000";
   const globalQuery =
     domainId !== "all" &&
     domainId !== "0000" &&
-    !keyword.toLowerCase().includes(domain.domain_name.toLowerCase())
-      ? `${keyword} ${domain.domain_name}`.trim()
-      : keyword || effectiveQuery;
+    !searchKeyword.toLowerCase().includes(domain.domain_name.toLowerCase())
+      ? `${searchKeyword} ${domain.domain_name}`.trim()
+      : searchKeyword || effectiveQuery;
 
   const lowerMsg = effectiveQuery.toLowerCase();
-  const lowerKw = keyword.toLowerCase();
+  const lowerKw = searchKeyword.toLowerCase();
   const explicitlyRequestedIndicators =
     skill?.command === "/indikator" ||
     [
@@ -1272,6 +1313,7 @@ async function runFallbackOrchestrator(
     ].some((t) => lowerMsg.includes(t));
   const shouldFetchIndicators =
     explicitlyRequestedIndicators ||
+    ontologyRes.activated ||
     STRATEGIC_HINT_TERMS.some((t) => lowerMsg.includes(t) || lowerKw.includes(t));
 
   acc.toolsCalled.push(
@@ -1286,7 +1328,7 @@ async function runFallbackOrchestrator(
     acc.toolsCalled.push("get_strategic_indicators");
   }
 
-  const deepKeyword = keyword || effectiveQuery;
+  const deepKeyword = searchKeyword || effectiveQuery;
   const wantsInfographic =
     skill?.command === "/infographic" ||
     lowerMsg.includes("infografis") ||
@@ -1321,10 +1363,10 @@ async function runFallbackOrchestrator(
     deepInfographicRes,
     deepBrsRes,
   ] = await Promise.allSettled([
-    searchStaticTables(webApiDomain, keyword, 1),
-    listDynamicVars(webApiDomain, keyword, 1),
-    listPublications(webApiDomain, keyword, 1),
-    listPressReleases(webApiDomain, keyword, 1),
+    searchStaticTables(webApiDomain, searchKeyword, 1),
+    listDynamicVars(webApiDomain, searchKeyword, 1),
+    listPublications(webApiDomain, searchKeyword, 1),
+    listPressReleases(webApiDomain, searchKeyword, 1),
     shouldFetchIndicators ? getStrategicIndicators(webApiDomain) : Promise.resolve([]),
     globalSearchBps(globalQuery, globalContentFilter, 1, domainId, false),
     scrapePublications(deepKeyword),
@@ -2270,9 +2312,15 @@ async function runGeminiOrchestrator(
   const acc = createAgentAccumulator();
   const { skill, cleanQuery } = parseSlashCommand(message);
   const effectiveQuery = cleanQuery || message;
-  const systemInstruction = skill
-    ? `${BPS_AGENT_SYSTEM_INSTRUCTION}\n\n${buildSlashSkillSystemDirective(skill)}`
-    : BPS_AGENT_SYSTEM_INSTRUCTION;
+  const ontologyRes = resolveBpsOntology(effectiveQuery);
+  const systemInstructionParts = [BPS_AGENT_SYSTEM_INSTRUCTION];
+  if (ontologyRes.activated && ontologyRes.promptContext) {
+    systemInstructionParts.push(ontologyRes.promptContext);
+  }
+  if (skill) {
+    systemInstructionParts.push(buildSlashSkillSystemDirective(skill));
+  }
+  const systemInstruction = systemInstructionParts.join("\n\n");
   const contents = buildGeminiContents(effectiveQuery, history);
   const groundedChunks: string[] = [];
 
@@ -2435,6 +2483,44 @@ async function runGeminiOrchestrator(
   );
 
   const extractedKw = extractSearchKeyword(effectiveQuery, acc.resolvedDomain);
+
+  // Prevent generic "Indikator Strategis BPS - <Wilayah>" dumps from overshadowing
+  // specific statistical tables when the user did not explicitly request strategic indicators.
+  const lowerEffective = effectiveQuery.toLowerCase();
+  const explicitlyAskedIndicators =
+    skill?.command === "/indikator" ||
+    /\b(?:indikator\s+strategis|indikator\s+makro|indikator\s+utama|makro\s+ekonomi)\b/i.test(
+      lowerEffective,
+    );
+
+  if (!explicitlyAskedIndicators && acc.tables.length > 0) {
+    const specificTables = acc.tables.filter((t) => !t.id.startsWith("indicators-"));
+    if (specificTables.length > 0) {
+      acc.tables = specificTables;
+    } else if (extractedKw) {
+      const kwTerms = extractedKw
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w.length >= 3);
+      if (kwTerms.length > 0) {
+        acc.tables = acc.tables.map((t) => {
+          if (!t.id.startsWith("indicators-")) return t;
+          const matchingRows = t.rows.filter((row) => {
+            const rowText = row.map((cell) => String(cell ?? "")).join(" ").toLowerCase();
+            return kwTerms.some((term) => rowText.includes(term));
+          });
+          if (matchingRows.length > 0 && matchingRows.length < t.rows.length) {
+            return {
+              ...t,
+              title: `${t.title} (${extractedKw})`,
+              rows: matchingRows,
+            };
+          }
+          return t;
+        });
+      }
+    }
+  }
   if (hydratedTableFromLinks && acc.tables.length > 0 && !finalText.includes("|")) {
     const preview = formatMarkdownTablePreview(acc.tables[0], 6, 10);
     if (preview) {

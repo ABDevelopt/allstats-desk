@@ -1,5 +1,6 @@
 import { Type, type FunctionDeclaration } from "@google/genai";
 import { resolveDomainFromQuery } from "@/lib/bps/domain-resolver";
+import { getBpsConceptById, resolveBpsOntology } from "@/lib/bps/ontology";
 import { extractTableFromPublicationPdf } from "@/lib/bps/pdf-extractor";
 import {
   globalSearchBps,
@@ -215,6 +216,22 @@ export function searchHitToResource(
 
 /** Gemini FunctionDeclarations for BPS Data Agent tools. */
 export const BPS_TOOL_DECLARATIONS: FunctionDeclaration[] = [
+  {
+    name: "resolve_bps_concept",
+    description:
+      "Resolve everyday Indonesian statistical terms or difficult BPS technical acronyms/concepts (e.g. 'daya beli petani', 'kesenjangan kaya miskin', 'P1 dan P2', 'ADHB vs ADHK', 'TPT vs TPAK', 'NTP', 'TPK', 'RLMT', 'IPM', 'ICOR') into official BPS terminology, catalog search keywords, plain-language definitions, disambiguation notes, and related indicators.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: {
+          type: Type.STRING,
+          description:
+            "User statistical term, layman phrase, or BPS acronym to resolve.",
+        },
+      },
+      required: ["query"],
+    },
+  },
   {
     name: "resolve_region",
     description:
@@ -593,6 +610,42 @@ export async function executeAgentTool(
   }
 
   switch (name) {
+    case "resolve_bps_concept": {
+      const query = asString(args.query);
+      if (!query) {
+        return { activated: false, matches: [], error: "Parameter 'query' is required." };
+      }
+      const resolved = resolveBpsOntology(query, { maxMatches: 4 });
+      return {
+        activated: resolved.activated,
+        expandedKeywords: resolved.expandedKeywords,
+        matches: resolved.matches.map((m) => ({
+          id: m.concept.id,
+          prefLabel: m.concept.prefLabel,
+          acronyms: m.concept.acronyms,
+          score: m.score,
+          matchType: m.matchType,
+          catalogKeywords: m.concept.catalogKeywords,
+          plainDefinition: m.concept.plainDefinition,
+          disambiguation: m.concept.disambiguation ?? null,
+          unit: m.concept.unit ?? null,
+          sourceSurvey: m.concept.sourceSurvey ?? null,
+          components: (m.concept.components ?? [])
+            .map((cid) => getBpsConceptById(cid)?.prefLabel)
+            .filter(Boolean),
+          confusedWith: (m.concept.confusedWith ?? [])
+            .map((cid) => getBpsConceptById(cid)?.prefLabel)
+            .filter(Boolean),
+        })),
+        relatedConcepts: resolved.relatedConcepts.map((r) => ({
+          id: r.id,
+          prefLabel: r.prefLabel,
+          acronyms: r.acronyms,
+          plainDefinition: r.plainDefinition,
+        })),
+      };
+    }
+
     case "resolve_region": {
       const query = asString(args.query, "all");
       const { domain, matchedTerm } = await resolveDomainFromQuery(query);

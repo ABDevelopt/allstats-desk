@@ -1,0 +1,142 @@
+import type { BpsConceptNode } from "../types";
+
+export const AGRICULTURE_CONCEPTS: BpsConceptNode[] = [
+  {
+    id: "bps:ntp",
+    domain: "agriculture",
+    prefLabel: "Nilai Tukar Petani",
+    acronyms: ["NTP"],
+    altLabels: [
+      "Nilai Tukar Petani",
+      "Farmer Terms of Trade",
+      "Indeks Nilai Tukar Petani",
+    ],
+    laymanTerms: [
+      "daya beli petani",
+      "kesejahteraan petani",
+      "kemampuan beli petani",
+      "keuntungan petani",
+      "beda ntp dan ntup",
+    ],
+    catalogKeywords: ["nilai tukar petani", "ntp"],
+    catalogSubjects: ["Nilai Tukar Petani", "Pertanian"],
+    narrower: ["bps:ntup"],
+    related: ["bps:ntn", "bps:tanaman_pangan", "bps:inflasi"],
+    confusedWith: ["bps:ntup", "bps:ntn"],
+    plainDefinition:
+      "Perbandingan antara indeks harga yang diterima petani (It) dari hasil panen dengan indeks harga yang dibayar petani (Ib) untuk konsumsi rumah tangga dan biaya produksi. NTP > 100 menandakan surplus daya beli petani.",
+    disambiguation:
+      "NTP menghitung biaya konsumsi rumah tangga DAN biaya produksi usaha tani, sedangkan NTUP khusus menghitung biaya produksi dan penambahan barang modal usaha tani saja (tanpa konsumsi rumah tangga).",
+    unit: "Indeks (Tahun Dasar = 100)",
+    sourceSurvey: "Survei Harga Perdesaan BPS",
+    commonDimensions: ["Subsektor (Tanaman Pangan, Hortikultura, Perkebunan, Peternakan, Perikanan)", "Provinsi", "Bulanan"],
+  },
+  {
+    id: "bps:ntup",
+    domain: "agriculture",
+    prefLabel: "Nilai Tukar Usaha Rumah Tangga Pertanian",
+    acronyms: ["NTUP"],
+    altLabels: [
+      "Nilai Tukar Usaha Pertanian",
+      "Nilai Tukar Usaha Rumah Tangga Pertanian",
+    ],
+    laymanTerms: [
+      "keuntungan murni usaha tani",
+      "daya tukar usaha pertanian",
+      "margin usaha petani",
+      "beda ntup dan ntp",
+    ],
+    catalogKeywords: ["ntup", "nilai tukar usaha", "nilai tukar petani"],
+    catalogSubjects: ["Nilai Tukar Petani", "Pertanian"],
+    broader: ["bps:ntp"],
+    related: ["bps:ntp", "bps:ntn"],
+    confusedWith: ["bps:ntp"],
+    plainDefinition:
+      "Perbandingan indeks harga yang diterima petani (It) terhadap indeks harga biaya produksi dan penambahan barang modal (BPPBM) tanpa memasukkan konsumsi rumah tangga.",
+    disambiguation:
+      "NTUP lebih murni mengukur profitabilitas usaha pertanian dibanding NTP karena tidak terpengaruh fluktuasi biaya konsumsi rumah tangga petani.",
+    unit: "Indeks (Tahun Dasar = 100)",
+    sourceSurvey: "Survei Harga Perdesaan BPS",
+  },
+  {
+    id: "bps:ntn",
+    domain: "agriculture",
+    prefLabel: "Nilai Tukar Nelayan",
+    acronyms: ["NTN", "NTNP"],
+    altLabels: [
+      "Nilai Tukar Nelayan",
+      "Nilai Tukar Pembudidaya Ikan",
+      "Nilai Tukar Nelayan dan Pembudidaya Ikan",
+    ],
+    laymanTerms: [
+      "daya beli nelayan",
+      "kesejahteraan nelayan",
+      "kemampuan beli nelayan",
+      "daya beli petani ikan",
+    ],
+    catalogKeywords: ["nilai tukar nelayan", "ntn", "nilai tukar petani"],
+    catalogSubjects: ["Nilai Tukar Petani", "Perikanan"],
+    related: ["bps:ntp", "bps:ntup"],
+    confusedWith: ["bps:ntp"],
+    plainDefinition:
+      "Perbandingan indeks harga yang diterima nelayan dari hasil tangkapan ikan terhadap indeks harga yang dibayar nelayan untuk konsumsi rumah tangga dan biaya operasional melaut.",
+    unit: "Indeks (Tahun Dasar = 100)",
+    sourceSurvey: "Survei Harga Perdesaan BPS",
+  },
+  {
+    id: "bps:luas_panen_padi",
+    domain: "agriculture",
+    prefLabel: "Luas Panen dan Produksi Padi (KSA)",
+    acronyms: ["KSA", "GKG"],
+    altLabels: [
+      "Luas Panen Padi",
+      "Produksi Padi",
+      "Produksi Beras",
+      "Kerangka Sampel Area",
+      "Gabah Kering Giling",
+    ],
+    laymanTerms: [
+      "hasil panen padi",
+      "produksi gabah",
+      "jumlah panen beras",
+      "luas sawah panen",
+    ],
+    catalogKeywords: ["padi", "beras", "luas panen"],
+    catalogSubjects: ["Tanaman Pangan", "Pertanian"],
+    broader: ["bps:tanaman_pangan"],
+    related: ["bps:ntp"],
+    plainDefinition:
+      "Estimasi luas panen padi (hektare) berbasis pengamatan objektif Kerangka Sampel Area (KSA) serta produksi padi dalam bentuk Gabah Kering Giling (GKG) dan konversi beras untuk konsumsi pangan penduduk.",
+    disambiguation:
+      "Produksi padi BPS dinyatakan dalam ton GKG (Gabah Kering Giling), lalu dikonversi menjadi ton beras dengan faktor konversi resmi per provinsi.",
+    unit: "Hektare / Ton GKG / Ton Beras",
+    sourceSurvey: "Survei Kerangka Sampel Area (KSA) & Survei Ubinan BPS",
+  },
+  {
+    id: "bps:tanaman_pangan",
+    domain: "agriculture",
+    prefLabel: "Pertanian, Tanaman Pangan, dan Hortikultura",
+    acronyms: ["ST2023"],
+    altLabels: [
+      "Tanaman Pangan",
+      "Hortikultura",
+      "Perkebunan",
+      "Peternakan",
+      "Sensus Pertanian",
+    ],
+    laymanTerms: [
+      "hasil pertanian",
+      "produksi pangan daerah",
+      "sektor pertanian",
+      "palawija dan sayuran",
+    ],
+    catalogKeywords: ["pertanian", "tanaman pangan", "hortikultura"],
+    catalogSubjects: ["Tanaman Pangan", "Hortikultura", "Perkebunan", "Peternakan"],
+    narrower: ["bps:luas_panen_padi"],
+    related: ["bps:ntp", "bps:pdrb"],
+    plainDefinition:
+      "Statistik kegiatan usaha budidaya pertanian mencakup tanaman pangan (padi, jagung, kedelai), hortikultura (sayuran, buah), perkebunan, peternakan, kehutanan, dan perikanan.",
+    unit: "Ton / Hektare / Ekor",
+    sourceSurvey: "Sensus Pertanian (ST) & Survei Pertanian BPS",
+  },
+];

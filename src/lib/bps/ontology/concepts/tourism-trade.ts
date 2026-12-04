@@ -1,0 +1,142 @@
+import type { BpsConceptNode } from "../types";
+
+export const TOURISM_TRADE_CONCEPTS: BpsConceptNode[] = [
+  {
+    id: "bps:tpk",
+    domain: "tourism-trade",
+    prefLabel: "Tingkat Penghunian Kamar Hotel",
+    acronyms: ["TPK"],
+    altLabels: [
+      "Tingkat Penghunian Kamar",
+      "Okupansi Hotel",
+      "Room Occupancy Rate",
+      "TPK Hotel Bintang",
+    ],
+    laymanTerms: [
+      "tingkat isian hotel",
+      "kamar hotel terisi",
+      "persentase hunian hotel",
+      "okupansi penginapan",
+      "seberapa ramai hotel",
+    ],
+    catalogKeywords: ["tingkat penghunian kamar", "tpk", "hotel"],
+    catalogSubjects: ["Pariwisata"],
+    related: ["bps:rlmt", "bps:wisatawan"],
+    confusedWith: ["bps:rlmt"],
+    plainDefinition:
+      "Persentase banyaknya malam kamar hotel yang terpakai terhadap total malam kamar yang tersedia pada periode tertentu.",
+    disambiguation:
+      "TPK mengukur persentase kamar yang terisi (%), sedangkan RLMT mengukur berapa hari/malam rata-rata seorang tamu menginap di hotel.",
+    unit: "Persen",
+    sourceSurvey: "Survei Tingkat Penghunian Kamar Hotel (VHT-S) BPS",
+    commonDimensions: ["Hotel Bintang / Nonbintang", "Provinsi", "Bulanan"],
+  },
+  {
+    id: "bps:rlmt",
+    domain: "tourism-trade",
+    prefLabel: "Rata-rata Lama Menginap Tamu",
+    acronyms: ["RLMT"],
+    altLabels: [
+      "Rata-rata Lama Menginap Tamu",
+      "Rata-rata Lama Menginap",
+      "Average Length of Stay",
+    ],
+    laymanTerms: [
+      "berapa lama turis menginap",
+      "lama tinggal tamu hotel",
+      "rata-rata malam menginap di hotel",
+      "durasi menginap wisatawan",
+    ],
+    catalogKeywords: ["lama menginap", "rlmt", "hotel"],
+    catalogSubjects: ["Pariwisata"],
+    related: ["bps:tpk", "bps:wisatawan"],
+    confusedWith: ["bps:tpk"],
+    plainDefinition:
+      "Rata-rata jumlah malam menginap tamu (asing maupun domestik) di hotel/akomodasi komersial selama satu kali kunjungan.",
+    unit: "Hari / Malam",
+    sourceSurvey: "Survei Tingkat Penghunian Kamar Hotel (VHT-S) BPS",
+  },
+  {
+    id: "bps:wisatawan",
+    domain: "tourism-trade",
+    prefLabel: "Kunjungan Wisatawan (Wisman dan Wisnus)",
+    acronyms: ["Wisman", "Wisnus", "Wisnas"],
+    altLabels: [
+      "Wisatawan Mancanegara",
+      "Wisatawan Nusantara",
+      "Wisatawan Nasional",
+      "Kunjungan Pariwisata",
+      "Foreign Visitors",
+    ],
+    laymanTerms: [
+      "jumlah turis asing",
+      "jumlah turis lokal",
+      "pengunjung wisata",
+      "perjalanan wisata domestik",
+      "beda wisman wisnus wisnas",
+    ],
+    catalogKeywords: ["wisatawan", "pariwisata", "wisman", "wisnus"],
+    catalogSubjects: ["Pariwisata"],
+    related: ["bps:tpk", "bps:rlmt"],
+    plainDefinition:
+      "Statistik kunjungan/perjalanan wisata meliputi Wisman (warga negara asing berkunjung ke Indonesia), Wisnus (perjalanan penduduk Indonesia di dalam negeri), dan Wisnas (perjalanan penduduk Indonesia ke luar negeri).",
+    disambiguation:
+      "Wisman dihitung per kunjungan (bukan orang unik), sedangkan Wisnus dihitung per perjalanan lintas kabupaten/kota di dalam Indonesia menggunakan Mobile Positioning Data (MPD) dan survei.",
+    unit: "Kunjungan / Perjalanan",
+    sourceSurvey: "Imigrasi, Mobile Positioning Data (MPD), & Survei Pariwisata BPS",
+  },
+  {
+    id: "bps:ekspor_impor",
+    domain: "tourism-trade",
+    prefLabel: "Ekspor dan Impor",
+    acronyms: ["FOB", "CIF", "HS"],
+    altLabels: [
+      "Ekspor",
+      "Impor",
+      "Perdagangan Luar Negeri",
+      "Ekspor Migas dan Nonmigas",
+      "Foreign Trade",
+    ],
+    laymanTerms: [
+      "barang dijual ke luar negeri",
+      "barang dibeli dari luar negeri",
+      "nilai ekspor daerah",
+      "nilai impor indonesia",
+      "beda fob dan cif",
+    ],
+    catalogKeywords: ["ekspor", "impor"],
+    catalogSubjects: ["Ekspor-Impor"],
+    related: ["bps:neraca_perdagangan", "bps:pdrb"],
+    plainDefinition:
+      "Nilai dan volume perdagangan barang keluar (ekspor, dicatat berbasis nilai FOB di pelabuhan muat) dan masuk (impor, dicatat berbasis nilai CIF termasuk asuransi dan angkutan) wilayah pabean Indonesia.",
+    disambiguation:
+      "Ekspor dinilai dengan FOB (Free on Board) sedangkan Impor dinilai dengan CIF (Cost, Insurance, and Freight). Klasifikasi barang menggunakan kode HS (Harmonized System).",
+    unit: "Juta US$ / Ribu Ton",
+    sourceSurvey: "Kompilasi Dokumen Kepabeanan (PEB/PIB) DJBC & BPS",
+    commonDimensions: ["Migas / Nonmigas", "Negara Tujuan/Asal", "Golongan Barang (HS 2-digit)", "Bulanan"],
+  },
+  {
+    id: "bps:neraca_perdagangan",
+    domain: "tourism-trade",
+    prefLabel: "Neraca Perdagangan",
+    acronyms: [],
+    altLabels: [
+      "Neraca Perdagangan",
+      "Trade Balance",
+      "Surplus Perdagangan",
+      "Defisit Perdagangan",
+    ],
+    laymanTerms: [
+      "selisih ekspor dan impor",
+      "surplus atau defisit dagang",
+      "kelebihan ekspor dibanding impor",
+    ],
+    catalogKeywords: ["neraca perdagangan", "ekspor", "impor"],
+    catalogSubjects: ["Ekspor-Impor"],
+    related: ["bps:ekspor_impor", "bps:pdb"],
+    plainDefinition:
+      "Selisih antara total nilai ekspor dan total nilai impor barang dalam suatu periode; bernilai positif disebut surplus perdagangan dan bernilai negatif disebut defisit perdagangan.",
+    unit: "Juta US$",
+    sourceSurvey: "Statistik Perdagangan Luar Negeri BPS",
+  },
+];
