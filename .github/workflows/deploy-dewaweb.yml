@@ -1,0 +1,142 @@
+name: Deploy Allstats Desk to Dewaweb
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dewaweb
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build & Deploy to Dewaweb
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24 (matches Dewaweb nodevenv)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Build Next.js production bundle
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_SITE_URL: "https://searchengine.bpsppu.com"
+        run: npm run build
+
+      - name: Package production artifact
+        run: |
+          tar --exclude='.next/cache' -czf deploy-bundle.tar.gz \
+            .next \
+            public \
+            server.js \
+            next.config.ts \
+            package.json \
+            package-lock.json
+          ls -lh deploy-bundle.tar.gz
+
+      - name: Upload and activate release on Dewaweb
+        env:
+          DEWAWEB_SSH_HOST: ${{ secrets.DEWAWEB_SSH_HOST }}
+          DEWAWEB_SSH_PORT: ${{ secrets.DEWAWEB_SSH_PORT }}
+          DEWAWEB_SSH_USER: ${{ secrets.DEWAWEB_SSH_USER }}
+          DEWAWEB_APP_DIR: ${{ secrets.DEWAWEB_APP_DIR }}
+          DEWAWEB_SSH_KEY: ${{ secrets.DEWAWEB_SSH_KEY }}
+        run: |
+          set -euo pipefail
+
+          for var in DEWAWEB_SSH_HOST DEWAWEB_SSH_PORT DEWAWEB_SSH_USER DEWAWEB_APP_DIR DEWAWEB_SSH_KEY; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing required GitHub Secret: $var"
+              exit 1
+            fi
+          done
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEWAWEB_SSH_KEY" > ~/.ssh/id_dewaweb
+          chmod 600 ~/.ssh/id_dewaweb
+          ssh-keyscan -p "$DEWAWEB_SSH_PORT" -H "$DEWAWEB_SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+          SSH_OPTS="-i ~/.ssh/id_dewaweb -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+          REMOTE="${DEWAWEB_SSH_USER}@${DEWAWEB_SSH_HOST}"
+
+          # Ensure target directory exists and upload compressed bundle
+          ssh $SSH_OPTS -p "$DEWAWEB_SSH_PORT" "$REMOTE" "mkdir -p '$DEWAWEB_APP_DIR'"
+          scp $SSH_OPTS -P "$DEWAWEB_SSH_PORT" deploy-bundle.tar.gz "${REMOTE}:${DEWAWEB_APP_DIR}/.deploy-bundle.tar.gz"
+
+          # Extract safely, preserve .env & node_modules symlink, install prod deps only if lockfile changed, restart Passenger
+          ssh $SSH_OPTS -p "$DEWAWEB_SSH_PORT" "$REMOTE" 'bash -s' -- "$DEWAWEB_APP_DIR" << 'EOF'
+          set -euo pipefail
+          APP_DIR="$1"
+          cd "$APP_DIR"
+
+          OLD_LOCK_HASH=""
+          if [ -f package-lock.json ]; then
+            OLD_LOCK_HASH="$(sha256sum package-lock.json | awk '{print $1}')"
+          fi
+
+          rm -rf .deploy-stage
+          mkdir -p .deploy-stage
+          tar -xzf .deploy-bundle.tar.gz -C .deploy-stage
+
+          # Swap .next atomically to minimize downtime
+          rm -rf .next.old
+          if [ -d .next ]; then
+            mv .next .next.old
+          fi
+          mv .deploy-stage/.next .next
+          rm -rf .next.old
+
+          # Swap public cleanly
+          rm -rf public.old
+          if [ -d public ]; then
+            mv public public.old
+          fi
+          mv .deploy-stage/public public
+          rm -rf public.old
+
+          # Update runtime entrypoints and manifests (keeps .env / .env.local untouched)
+          cp -f .deploy-stage/server.js server.js
+          cp -f .deploy-stage/next.config.ts next.config.ts
+          cp -f .deploy-stage/package.json package.json
+          cp -f .deploy-stage/package-lock.json package-lock.json
+
+          rm -rf .deploy-stage .deploy-bundle.tar.gz
+
+          NEW_LOCK_HASH="$(sha256sum package-lock.json | awk '{print $1}')"
+          if [ "$OLD_LOCK_HASH" != "$NEW_LOCK_HASH" ] || [ ! -e node_modules ]; then
+            APP_NAME="$(basename "$APP_DIR")"
+            VENV_ACTIVATE="$HOME/nodevenv/${APP_NAME}/24/bin/activate"
+            if [ -f "$VENV_ACTIVATE" ]; then
+              # shellcheck disable=SC1090
+              source "$VENV_ACTIVATE"
+            fi
+            echo "package-lock.json changed; running npm install --omit=dev inside CloudLinux nodevenv..."
+            npm install --omit=dev --no-audit --no-fund
+          else
+            echo "package-lock.json unchanged; skipping npm install."
+          fi
+
+          # Trigger Phusion Passenger restart on cPanel
+          mkdir -p tmp
+          touch tmp/restart.txt
+          echo "Deploy complete and Passenger restart triggered at $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          EOF
