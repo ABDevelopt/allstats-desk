@@ -105,6 +105,7 @@
   [role="button"]:not([aria-disabled="true"]),
   [role="tab"]:not([aria-disabled="true"]) {
     cursor: pointer;
+    touch-action: manipulation;
   }
 
   button:disabled,
@@ -113,6 +114,15 @@
   textarea:disabled {
     cursor: not-allowed;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 html,

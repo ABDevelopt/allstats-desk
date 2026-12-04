@@ -473,11 +473,11 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
   return (
     <div className="space-y-5">
       {showFilterBar && (
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:gap-2.5">
           <button
             type="button"
             onClick={() => setKindFilter("all")}
-            className={`inline-flex min-h-[44px] items-center rounded-[10px] px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:px-4 ${
               kindFilter === "all"
                 ? "bg-[#003c80] text-white dark:bg-[#00669e]"
                 : "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--surface-shadow)] hover:bg-[var(--bg-elevated)]"
@@ -494,7 +494,7 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                 key={kind}
                 type="button"
                 onClick={() => setKindFilter(kind)}
-                className={`inline-flex min-h-[44px] items-center rounded-[10px] px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+                className={`inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:px-4 ${
                   kindFilter === kind
                     ? "bg-[#003c80] text-white dark:bg-[#00669e]"
                     : "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--surface-shadow)] hover:bg-[var(--bg-elevated)]"
@@ -517,7 +517,7 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
           return (
             <article
               key={`${item.kind}-${item.id}-${idx}`}
-              className="group flex flex-col justify-between rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)] transition hover:shadow-md sm:p-6"
+              className="group flex flex-col justify-between rounded-[16px] bg-[var(--bg-surface)] p-4 shadow-[var(--surface-shadow)] transition hover:shadow-md sm:p-6"
             >
               <div>
                 <ResourceCover

@@ -140,7 +140,7 @@ export function HelpVideoShowcase({
   return (
     <section
       aria-labelledby="video-guide-heading"
-      className={`rounded-[18px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)] sm:p-6 ${className}`.trim()}
+      className={`rounded-[18px] bg-[var(--bg-surface)] p-3.5 shadow-[var(--surface-shadow)] sm:p-6 ${className}`.trim()}
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -162,7 +162,7 @@ export function HelpVideoShowcase({
         <div
           role="tablist"
           aria-label="Pilih video panduan"
-          className="flex flex-wrap gap-2"
+          className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
         >
           {HELP_DEMO_SCENARIOS.map((scenario) => {
             const isSelected = scenario.id === activeScenario.id;
@@ -173,7 +173,7 @@ export function HelpVideoShowcase({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => handleSelectScenario(scenario.id)}
-                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-[#0093dd] ${
+                className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-[#0093dd] sm:px-4 ${
                   isSelected
                     ? "bg-[#003c80] text-white shadow-sm dark:bg-[#00669e]"
                     : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-app)]"

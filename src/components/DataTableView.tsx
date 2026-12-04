@@ -747,7 +747,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
         </div>
       )}
 
-      <div className="rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)] sm:p-7">
+      <div className="rounded-[16px] bg-[var(--bg-surface)] p-3.5 shadow-[var(--surface-shadow)] sm:p-7">
         {/* Official BPS Table Header & Simplified Action Toolbar */}
         <div className="flex flex-col gap-4">
           <div className="space-y-2.5">
@@ -822,11 +822,11 @@ export function DataTableView({ tables }: DataTableViewProps) {
               </button>
 
               {downloadMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Opsi unduhan tabel"
-                  className="absolute left-0 z-40 mt-2 w-56 overflow-hidden rounded-[12px] bg-[var(--bg-surface)] p-1.5 shadow-[var(--surface-shadow)] ring-1 ring-black/10 dark:ring-white/15"
-                >
+                  <div
+                    role="menu"
+                    aria-label="Opsi unduhan tabel"
+                    className="absolute left-0 z-40 mt-2 w-52 max-w-[calc(100vw-2rem)] overflow-hidden rounded-[12px] bg-[var(--bg-surface)] p-1.5 shadow-[var(--surface-shadow)] ring-1 ring-black/10 dark:ring-white/15 sm:w-56"
+                  >
                   <button
                     type="button"
                     role="menuitem"
@@ -899,7 +899,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
               role="region"
               aria-label="Kontrol interaktif tabel statistik"
             >
-              <div className="relative flex min-h-[44px] min-w-[200px] flex-1 items-center sm:max-w-[260px]">
+              <div className="relative flex min-h-[44px] w-full min-w-0 flex-1 items-center sm:min-w-[200px] sm:max-w-[260px]">
                 <Search
                   className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--text-secondary)]"
                   aria-hidden="true"
@@ -1014,7 +1014,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
         )}
 
         {/* Scrollable Official BPS Green Data Table */}
-        <div className="mt-6 max-h-[520px] overflow-auto rounded-[12px] border border-[var(--border-subtle)]">
+        <div className="mt-4 max-h-[520px] overflow-auto rounded-[12px] border border-[var(--border-subtle)] sm:mt-6">
           <table id="data-table" className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-20 bg-[#135208] text-white">
               <tr>
@@ -1035,12 +1035,12 @@ export function DataTableView({ tables }: DataTableViewProps) {
                     <th
                       key={`${stripHtmlTags(header)}-${colIdx}`}
                       scope="col"
-                      className={`whitespace-normal bg-[#135208] px-4 py-3 align-bottom font-semibold leading-snug ${
+                      className={`whitespace-normal bg-[#135208] px-2.5 py-2.5 align-bottom font-semibold leading-snug sm:px-4 sm:py-3 ${
                         isSerial
-                          ? "w-14 min-w-[56px] text-center"
+                          ? "w-12 min-w-[48px] text-center sm:w-14 sm:min-w-[56px]"
                           : isNumeric
-                            ? "min-w-[110px] max-w-[200px] text-right"
-                            : "min-w-[150px] max-w-[240px] text-left"
+                            ? "min-w-[88px] max-w-[160px] text-right sm:min-w-[110px] sm:max-w-[200px]"
+                            : "min-w-[116px] max-w-[160px] text-left sm:min-w-[150px] sm:max-w-[240px]"
                       } ${isStickyStub ? "sticky left-0 z-30 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.25)]" : ""}`}
                     >
                       <button
@@ -1141,12 +1141,12 @@ export function DataTableView({ tables }: DataTableViewProps) {
                         return (
                           <td
                             key={colIdx}
-                            className={`px-4 py-3.5 align-top text-[var(--text-primary)] ${
+                            className={`px-2.5 py-2.5 align-top text-[var(--text-primary)] sm:px-4 sm:py-3.5 ${
                               isSerial
-                                ? "w-14 whitespace-nowrap text-center tabular-nums text-[var(--text-secondary)]"
+                                ? "w-12 whitespace-nowrap text-center tabular-nums text-[var(--text-secondary)] sm:w-14"
                                 : isNumeric
                                   ? `whitespace-nowrap text-right tabular-nums ${isSummary ? "font-bold" : ""}`
-                                  : `min-w-[150px] ${isSummary ? "font-bold" : "font-medium"}`
+                                  : `min-w-[116px] max-w-[160px] break-words sm:min-w-[150px] sm:max-w-none ${isSummary ? "font-bold" : "font-medium"}`
                             } ${
                               isStickyStub
                                 ? `sticky left-0 z-10 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] group-hover:bg-[#e2e8f0] dark:group-hover:bg-[#24324a] ${stickyCellBg}`

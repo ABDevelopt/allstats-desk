@@ -478,15 +478,15 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {effectiveCharts.length > 1 && (
-        <div className="flex flex-wrap gap-2.5">
+        <div className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:gap-2.5 sm:overflow-visible sm:pb-0">
           {effectiveCharts.map((c, idx) => (
             <button
               key={`${c.id}-${idx}`}
               type="button"
               onClick={() => setSelectedIndex(idx)}
-              className={`inline-flex min-h-[44px] max-w-[260px] items-center truncate rounded-[10px] px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+              className={`inline-flex min-h-[44px] max-w-[240px] shrink-0 items-center truncate rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:max-w-[260px] sm:px-4 ${
                 idx === selectedIndex
                   ? "bg-[#003c80] text-white dark:bg-[#00669e]"
                   : "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--surface-shadow)] hover:bg-[var(--bg-elevated)]"
@@ -498,8 +498,8 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
         </div>
       )}
 
-      <div className="rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)] sm:p-7">
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="rounded-[16px] bg-[var(--bg-surface)] p-3.5 shadow-[var(--surface-shadow)] sm:p-7">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:mb-6 sm:gap-4">
           <div>
             <h3 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
               {stripHtmlTags(activeChart.title)}
@@ -590,28 +590,28 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
           </div>
         </div>
 
-        <div ref={chartContainerRef} className="h-[360px] w-full">
+        <div ref={chartContainerRef} className="h-[290px] w-full sm:h-[360px]">
           <ResponsiveContainer width="100%" height="100%">
             {chartType === "line" ? (
               <LineChart
                 data={activeChart.data}
-                margin={{ top: 10, right: 16, left: 4, bottom: manyPoints ? 28 : 8 }}
+                margin={{ top: 10, right: 10, left: 0, bottom: manyPoints ? 28 : 8 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
                 <XAxis
                   dataKey={activeChart.xAxisKey}
-                  tick={{ fill: "var(--text-secondary)", fontSize: 14, fontFamily: "var(--font-sans)" }}
+                  tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
                   angle={manyPoints ? -25 : 0}
                   textAnchor={manyPoints ? "end" : "middle"}
-                  height={manyPoints ? 58 : 30}
+                  height={manyPoints ? 56 : 30}
                   interval="preserveStartEnd"
                 />
                 <YAxis
-                  tick={{ fill: "var(--text-secondary)", fontSize: 14, fontFamily: "var(--font-sans)" }}
-                  width={64}
+                  tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
+                  width={54}
                 />
                 <Tooltip content={<ChartTooltip unit={activeChart.unit} />} />
-                <Legend wrapperStyle={{ fontSize: "14.5px", fontFamily: "var(--font-sans)", paddingTop: "20px", color: "var(--text-primary)" }} />
+                <Legend wrapperStyle={{ fontSize: "13px", fontFamily: "var(--font-sans)", paddingTop: "14px", color: "var(--text-primary)" }} />
                 {activeChart.seriesKeys.map((series, idx) => (
                   <Line
                     key={series.key}
@@ -629,23 +629,23 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
             ) : (
               <BarChart
                 data={activeChart.data}
-                margin={{ top: 10, right: 16, left: 4, bottom: manyPoints ? 28 : 8 }}
+                margin={{ top: 10, right: 10, left: 0, bottom: manyPoints ? 28 : 8 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
                 <XAxis
                   dataKey={activeChart.xAxisKey}
-                  tick={{ fill: "var(--text-secondary)", fontSize: 14, fontFamily: "var(--font-sans)" }}
+                  tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
                   angle={manyPoints ? -25 : 0}
                   textAnchor={manyPoints ? "end" : "middle"}
-                  height={manyPoints ? 58 : 30}
+                  height={manyPoints ? 56 : 30}
                   interval="preserveStartEnd"
                 />
                 <YAxis
-                  tick={{ fill: "var(--text-secondary)", fontSize: 14, fontFamily: "var(--font-sans)" }}
-                  width={64}
+                  tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
+                  width={54}
                 />
                 <Tooltip content={<ChartTooltip unit={activeChart.unit} />} />
-                <Legend wrapperStyle={{ fontSize: "14.5px", fontFamily: "var(--font-sans)", paddingTop: "20px", color: "var(--text-primary)" }} />
+                <Legend wrapperStyle={{ fontSize: "13px", fontFamily: "var(--font-sans)", paddingTop: "14px", color: "var(--text-primary)" }} />
                 {activeChart.seriesKeys.map((series, idx) => (
                   <Bar
                     key={series.key}

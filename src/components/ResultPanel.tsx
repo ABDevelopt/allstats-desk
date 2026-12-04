@@ -217,12 +217,12 @@ export function ResultPanel({
       aria-label="Panel Hasil Analisis Statistik BPS"
       className="flex h-full min-h-0 flex-col bg-[var(--bg-app)]"
     >
-      {/* bps.go.id-style Underline Tabs Header (2x2 on mobile so no tab clips) */}
-      <div className="bg-[var(--bg-surface)] px-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-7">
+      {/* Compact single-row horizontal swipeable underline tabs on mobile, wrapped row on desktop */}
+      <div className="bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-7">
         <div
           role="tablist"
           aria-label="Kategori hasil analisis"
-          className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-1.5"
+          className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto sm:flex-wrap sm:gap-x-6 sm:gap-y-1.5"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -234,7 +234,7 @@ export function ResultPanel({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative inline-flex min-h-[44px] items-center justify-center gap-2 px-2.5 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] sm:justify-start sm:px-1 sm:text-[15.5px] ${
+                className={`relative inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] sm:justify-start sm:gap-2 sm:px-1 sm:py-3 sm:text-[15.5px] ${
                   isSelected
                     ? "text-[#003c80] dark:text-sky-300"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -281,7 +281,7 @@ export function ResultPanel({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 space-y-6 overflow-y-auto p-5 sm:p-7">
+      <div className="flex-1 space-y-4 overflow-y-auto px-3 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:p-7">
         {payload?.warnings && payload.warnings.length > 0 && (
           <div className="rounded-[16px] bg-[var(--bg-surface)] p-5 text-xs text-[var(--text-primary)] shadow-[var(--surface-shadow)]">
             <div className="flex items-start gap-3">

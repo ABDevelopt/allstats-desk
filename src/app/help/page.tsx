@@ -62,18 +62,18 @@ export default function HelpPage() {
   return (
     <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* Header */}
-      <header className="sticky top-0 z-20 bg-[#002b6a] text-white shadow-sm">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-4 px-5 sm:h-[72px] sm:px-8">
+      <header className="sticky top-0 z-20 bg-[#002b6a] pt-[env(safe-area-inset-top)] text-white shadow-sm">
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-2.5 px-3.5 sm:h-[72px] sm:gap-4 sm:px-8">
           <Link
             href="/"
-            className="flex min-h-[44px] items-center gap-3.5 text-left transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd]"
+            className="flex min-h-[44px] min-w-0 items-center gap-3 text-left transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:gap-3.5"
           >
             <img
               src="/assets/logo-allstats-search.png"
               alt="AllStats Search"
               width={336}
               height={106}
-              className="h-7 w-auto shrink-0 object-contain sm:h-8"
+              className="h-6 w-auto shrink-0 object-contain sm:h-8"
             />
             <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden="true" />
             <div className="hidden leading-tight sm:block">
@@ -84,10 +84,10 @@ export default function HelpPage() {
             </div>
           </Link>
 
-          <nav aria-label="Navigasi panduan" className="flex items-center gap-2">
+          <nav aria-label="Navigasi panduan" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href="/"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:px-3.5"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Kembali</span>
@@ -97,7 +97,7 @@ export default function HelpPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-10 px-5 py-8 sm:px-8 sm:py-10">
+      <main className="mx-auto max-w-4xl space-y-8 px-3.5 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:space-y-10 sm:px-8 sm:py-10">
         {/* 1. Concise Intro */}
         <section className="flex flex-wrap items-center justify-between gap-4">
           <div className="max-w-xl">

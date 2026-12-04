@@ -432,28 +432,28 @@ export default function HomePage() {
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* Floating Transparent Liquid Glass Header on Landing; Official Solid BPS Navy in Workspace */}
       <header
-        className={`z-20 transition-colors ${
+        className={`z-20 pt-[env(safe-area-inset-top)] transition-colors ${
           isLanding
             ? "taka-liquid-glass-header absolute inset-x-0 top-0 text-[var(--text-primary)] dark:text-white"
             : "relative shrink-0 bg-[#002b6a] text-white"
         }`}
       >
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-4 px-5 sm:h-[72px] sm:px-8 lg:px-12">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2.5 px-3.5 sm:h-[72px] sm:gap-4 sm:px-8 lg:px-12">
           <button
             type="button"
             onClick={handleClearChat}
             disabled={isLoading || isLanding}
             aria-label={isLanding ? "Allstats Desk" : "Kembali ke halaman pencarian utama"}
-            className="flex min-h-[44px] items-center gap-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] disabled:cursor-default"
+            className="flex min-h-[44px] min-w-0 items-center gap-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] disabled:cursor-default sm:gap-3"
           >
             {isLanding ? (
               <>
-                <AllstatsMark aria-hidden="true" className="h-7 w-auto shrink-0 sm:h-8" />
-                <div className="leading-tight">
-                  <span className="block text-sm font-semibold tracking-tight text-[var(--text-primary)] dark:text-white">
+                <AllstatsMark aria-hidden="true" className="h-6 w-auto shrink-0 sm:h-8" />
+                <div className="min-w-0 leading-tight">
+                  <span className="block truncate text-sm font-semibold tracking-tight text-[var(--text-primary)] dark:text-white">
                     Allstats Desk
                   </span>
-                  <span className="block text-[13px] text-[var(--text-secondary)] dark:text-white/75">
+                  <span className="hidden truncate text-[13px] text-[var(--text-secondary)] min-[380px]:block dark:text-white/75">
                     Badan Pusat Statistik
                   </span>
                 </div>
@@ -466,7 +466,7 @@ export default function HomePage() {
                   width={336}
                   height={106}
                   fetchPriority="high"
-                  className="h-7 w-auto shrink-0 object-contain sm:h-8"
+                  className="h-6 w-auto shrink-0 object-contain sm:h-8"
                 />
                 <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden="true" />
                 <div className="hidden leading-tight sm:block">
@@ -481,16 +481,16 @@ export default function HomePage() {
             )}
           </button>
 
-          <nav aria-label="Navigasi utama" className="flex items-center gap-2">
+          <nav aria-label="Navigasi utama" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href="/help"
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:px-3 ${
                 isLanding
                   ? "taka-liquid-glass-pill text-[var(--text-primary)] dark:text-white/90"
                   : "text-white/90 hover:bg-white/10 hover:text-white"
               }`}
             >
-              <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Panduan</span>
             </Link>
             <div className={isLanding ? "taka-liquid-glass-pill rounded-[10px]" : ""}>
@@ -559,19 +559,19 @@ export default function HomePage() {
       {isLanding ? (
         /* State 1: Full-Viewport Centered Canvas flowing cleanly behind Transparent Liquid Glass Header */
         <main className="relative z-10 flex h-full flex-1 flex-col overflow-x-hidden overflow-y-auto bg-[var(--bg-app)]">
-          <div className="relative z-10 mx-auto my-auto flex w-full max-w-[760px] flex-col px-4 pt-24 pb-8 sm:px-6 sm:pt-28 sm:pb-12">
+          <div className="relative z-10 mx-auto my-auto flex w-full max-w-[760px] flex-col px-3.5 pt-[calc(4.75rem+env(safe-area-inset-top))] pb-6 sm:px-6 sm:pt-28 sm:pb-12">
             {/* Editorial Greeting & Bespoke AllStats Search Prism Brand Mark */}
-            <div className="mb-7 text-center sm:mb-8">
+            <div className="mb-5 text-center sm:mb-8">
               <AllstatsMark
                 aria-hidden="true"
-                className="mx-auto mb-4 h-9 w-auto sm:h-10"
+                className="mx-auto mb-3 h-8 w-auto sm:mb-4 sm:h-10"
               />
 
-              <h1 className="text-balance text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[2.1rem] sm:leading-[1.2]">
+              <h1 className="text-balance text-[1.45rem] font-semibold leading-tight tracking-tight text-[var(--text-primary)] sm:text-[2.1rem] sm:leading-[1.2]">
                 Mau cari data statistik apa hari ini?
               </h1>
 
-              <p className="mx-auto mt-2.5 max-w-xl text-pretty text-sm leading-relaxed text-[var(--text-secondary)]">
+              <p className="mx-auto mt-2 max-w-xl text-pretty text-xs leading-relaxed text-[var(--text-secondary)] sm:mt-2.5 sm:text-sm">
                 Tanyakan indikator, wilayah, tabel, grafik, publikasi PDF, atau Berita Resmi
                 Statistik BPS.
               </p>
@@ -583,7 +583,7 @@ export default function HomePage() {
                 <div className="allstats-prompt-aurora-shell shadow-[0_8px_28px_rgba(0,43,106,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.5)]">
                   <div className="allstats-prompt-aurora-glow" aria-hidden="true" />
                   <div className="allstats-prompt-aurora-ring" aria-hidden="true" />
-                  <div className="relative z-10 rounded-[23px] bg-[var(--bg-surface)] px-4 pt-3.5 pb-3 sm:px-5 sm:pt-4 sm:pb-3.5">
+                  <div className="relative z-10 rounded-[23px] bg-[var(--bg-surface)] px-3.5 pt-3 pb-2.5 sm:px-5 sm:pt-4 sm:pb-3.5">
                   <label
                     htmlFor="landing-prompt-input"
                     className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
@@ -617,16 +617,16 @@ export default function HomePage() {
                         ? `hero-slash-command-menu-option-${heroSlashMenu.activeIndex}`
                         : undefined
                     }
-                    placeholder="Contoh: inflasi Kalimantan Timur terbaru, atau ketik / untuk perintah cepat..."
-                    className="max-h-[180px] min-h-[54px] w-full resize-none bg-transparent py-1 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:text-base"
+                    placeholder="Contoh: inflasi Kalimantan Timur terbaru, atau ketik / untuk perintah..."
+                    className="max-h-[160px] min-h-[48px] w-full resize-none bg-transparent py-1 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:max-h-[180px] sm:min-h-[54px] sm:text-base"
                   />
 
-                  {/* Integrated Mode Selector Bar with Custom BPS Geometric Icons & Tactile Send Button */}
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                  {/* Integrated Mode Selector Bar (single horizontal swipe rail on mobile) & Symmetric Send Button */}
+                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                     <div
                       role="group"
                       aria-label="Pilih mode pencarian BPS"
-                      className="flex flex-wrap items-center gap-1.5"
+                      className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap"
                     >
                       {LANDING_MODE_CHIPS.map((chip) => {
                         const isSelected = activeHeroSkillCommand === chip.command;
@@ -636,7 +636,7 @@ export default function HomePage() {
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => handleToggleLandingMode(chip.command)}
-                            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 ${
+                            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 ${
                               isSelected
                                 ? "bg-[#003c80] text-white dark:bg-[#00669e]"
                                 : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-slate-200/80 dark:hover:bg-slate-700/70"
@@ -683,19 +683,19 @@ export default function HomePage() {
             </form>
 
             {/* Quiet Matte Quick-Prompt Suggestions */}
-            <section aria-label="Contoh pertanyaan cepat" className="mt-5">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <section aria-label="Contoh pertanyaan cepat" className="mt-4 sm:mt-5">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5">
                 {LANDING_SUGGESTIONS.map((item) => (
                   <button
                     key={item.prompt}
                     type="button"
                     onClick={() => void handleSendMessage(item.prompt)}
-                    className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-[14px] border border-slate-200/80 bg-[var(--bg-surface)]/80 px-4 py-3 text-left transition hover:border-[#003c80]/35 hover:bg-[var(--bg-surface)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:bg-[var(--bg-surface)]/75 dark:hover:border-sky-400/40 dark:hover:bg-[var(--bg-surface)] dark:focus-visible:ring-sky-400"
+                    className="flex min-h-[52px] flex-col justify-center gap-0.5 rounded-[14px] border border-slate-200/80 bg-[var(--bg-surface)]/80 px-3.5 py-2.5 text-left transition hover:border-[#003c80]/35 hover:bg-[var(--bg-surface)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:bg-[var(--bg-surface)]/75 dark:hover:border-sky-400/40 dark:hover:bg-[var(--bg-surface)] dark:focus-visible:ring-sky-400 sm:min-h-[60px] sm:px-4 sm:py-3"
                   >
-                    <span className="text-sm font-medium leading-snug text-[var(--text-primary)]">
+                    <span className="text-xs font-medium leading-snug text-[var(--text-primary)] sm:text-sm">
                       {item.prompt}
                     </span>
-                    <span className="text-xs text-[var(--text-secondary)]">
+                    <span className="text-[13px] text-[var(--text-secondary)] sm:text-xs">
                       {item.label}
                     </span>
                   </button>
@@ -705,8 +705,8 @@ export default function HomePage() {
           </div>
 
           {/* Slim Institutional Footer Anchored at Bottom */}
-          <footer className="relative z-10 mt-auto border-t border-[var(--border-subtle)] px-5 py-3.5 sm:px-8">
-            <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
+          <footer className="relative z-10 mt-auto border-t border-[var(--border-subtle)] px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-3.5">
+            <div className="mx-auto flex max-w-[1600px] flex-col items-center gap-1.5 text-center text-xs text-[var(--text-secondary)] sm:flex-row sm:justify-between sm:gap-3 sm:text-left">
               <div className="flex items-center gap-2">
                 <img
                   src="/assets/logo-bps.png"
@@ -717,7 +717,7 @@ export default function HomePage() {
                 />
                 <span>Sumber data resmi Badan Pusat Statistik.</span>
               </div>
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center justify-center gap-1">
                 <Link
                   href="/help"
                   className="inline-flex min-h-[44px] items-center rounded-[10px] px-3 font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"

@@ -626,7 +626,7 @@ export function ChatPanel({
       className="flex h-full min-h-0 flex-col bg-[var(--bg-surface)]"
     >
       {/* Scrollable Messages */}
-      <div ref={scrollRef} className="flex-1 space-y-7 overflow-y-auto bg-[var(--bg-app)] px-5 py-6 sm:px-7 sm:py-7">
+      <div ref={scrollRef} className="flex-1 space-y-5 overflow-y-auto bg-[var(--bg-app)] px-3 py-4 sm:space-y-7 sm:px-7 sm:py-7">
         {messages.length === 0 && !isLoading && (
           <div className="flex h-full flex-col justify-center py-6">
             <div className="rounded-[16px] bg-[var(--bg-elevated)] p-6 sm:p-7">
@@ -678,7 +678,7 @@ export function ChatPanel({
                 transition={EMIL_ENTER}
                 className="flex justify-end"
               >
-                <div className="max-w-[85%] rounded-[16px] rounded-tr-[6px] bg-[#002b6a] px-5 py-3.5 text-white dark:bg-[#003c80]">
+                <div className="max-w-[90%] rounded-[16px] rounded-tr-[6px] bg-[#002b6a] px-3.5 py-2.5 text-white dark:bg-[#003c80] sm:max-w-[85%] sm:px-5 sm:py-3.5">
                   <p className="whitespace-pre-wrap text-xs leading-relaxed sm:text-[16px]">
                     {msg.content}
                   </p>
@@ -696,7 +696,7 @@ export function ChatPanel({
               className="flex justify-start"
             >
               <div
-                className={`w-full rounded-[16px] rounded-tl-[6px] p-5 transition sm:p-6 ${
+                className={`w-full rounded-[16px] rounded-tl-[6px] p-3.5 transition sm:p-6 ${
                   msg.isError
                     ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--surface-shadow)]"
                     : isActive
@@ -914,7 +914,7 @@ export function ChatPanel({
       {/* Composer */}
       <form
         onSubmit={handleSubmit}
-        className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3.5 sm:px-6 sm:py-4"
+        className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4"
       >
         <div ref={slashMenu.containerRef} className="relative mx-auto w-full max-w-[768px]">
           {slashMenu.isOpen && (
@@ -927,7 +927,7 @@ export function ChatPanel({
               placement="top"
             />
           )}
-          <div className="flex w-full items-end gap-2.5 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-app)] p-2 pl-3.5 transition focus-within:border-[#003c80]/40 focus-within:bg-[var(--bg-surface)] focus-within:ring-2 focus-within:ring-[#003c80]/20 dark:focus-within:border-sky-400/40 dark:focus-within:ring-sky-400/20">
+          <div className="flex w-full items-end gap-2 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-app)] p-1.5 pl-3 transition focus-within:border-[#003c80]/40 focus-within:bg-[var(--bg-surface)] focus-within:ring-2 focus-within:ring-[#003c80]/20 dark:focus-within:border-sky-400/40 dark:focus-within:ring-sky-400/20 sm:gap-2.5 sm:p-2 sm:pl-3.5">
             <textarea
               ref={textareaRef}
               rows={1}
@@ -950,13 +950,13 @@ export function ChatPanel({
               }
               placeholder="Tanyakan statistik BPS atau ketik / untuk perintah..."
               aria-label="Ketik pertanyaan statistik BPS"
-              className="min-h-[44px] max-h-[132px] flex-1 resize-none bg-transparent py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none sm:text-[15.5px]"
+              className="min-h-[44px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none sm:text-[15.5px]"
             />
             <button
               type="submit"
               disabled={isLoading || !input.trim()}
               aria-label="Kirim pertanyaan"
-              className="inline-flex h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:disabled:bg-slate-700 dark:disabled:text-slate-300"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#003c80] text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-700 dark:disabled:text-slate-300 sm:w-auto sm:rounded-[12px] sm:px-4"
             >
               <AllstatsSendIcon className="h-[18px] w-[18px]" />
               <span className="hidden sm:inline">Kirim</span>
