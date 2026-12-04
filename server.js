@@ -1,6 +1,16 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+const dns = require("dns");
 const http = require("http");
+const net = require("net");
 const next = require("next");
+
+// Shared hosting (cPanel/CloudLinux) often drops IPv6 egress; prefer IPv4 to avoid Node fetch failures.
+if (typeof dns.setDefaultResultOrder === "function") {
+  dns.setDefaultResultOrder("ipv4first");
+}
+if (typeof net.setDefaultAutoSelectFamily === "function") {
+  net.setDefaultAutoSelectFamily(false);
+}
 
 const dev = process.env.NODE_ENV === "development";
 const hostname = process.env.HOSTNAME || "0.0.0.0";

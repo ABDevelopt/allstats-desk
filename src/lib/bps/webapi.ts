@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import { buildBpsArticleUrl, buildBpsTableUrl, pickSpecificBpsUrl } from "./url";
 import { formatRegionLabel } from "./region-label";
+import { cleanBpsText } from "./text";
 
 const BPS_WEBAPI_BASE = "https://webapi.bps.go.id/v1/api";
 const BPS_SEARCHING_CONTENT_BASE = "https://webapi.bps.go.id/v1/searching/content";
@@ -432,12 +433,15 @@ export async function searchStaticTables(
   const { items, total } = extractListData(json);
   return {
     total,
-    items: items.map((item) => ({
-      table_id: String(item.table_id ?? item.id ?? ""),
-      title: String(item.title ?? "").trim(),
-      ...(item.subj ? { subj: String(item.subj) } : {}),
-      ...(item.updt_date ? { updt_date: String(item.updt_date) } : {}),
-    })),
+    items: items.map((item) => {
+      const subj = cleanBpsText(item.subj);
+      return {
+        table_id: String(item.table_id ?? item.id ?? ""),
+        title: cleanBpsText(item.title),
+        ...(subj ? { subj } : {}),
+        ...(item.updt_date ? { updt_date: String(item.updt_date) } : {}),
+      };
+    }),
   };
 }
 
@@ -481,7 +485,9 @@ export async function getStaticTableDetail(
     parsed.headers.map((header) => rec[header] ?? null)
   );
 
-  const tableTitle = String(detail.title ?? `Tabel ${tableId}`).trim();
+  const tableTitle = cleanBpsText(detail.title) || `Tabel ${tableId}`;
+  const tableSubject = cleanBpsText(detail.subj);
+  const tableNotes = cleanBpsText(detail.note);
   const cleanDomain = normalizeWebApiDomain(domain);
   const resolvedTableId = String(detail.table_id ?? tableId);
   const specificUrl =
@@ -497,11 +503,11 @@ export async function getStaticTableDetail(
     title: tableTitle,
     domain: cleanDomain,
     source: "webapi",
-    ...(detail.subj ? { subject: String(detail.subj) } : {}),
+    ...(tableSubject ? { subject: tableSubject } : {}),
     ...(detail.updt_date ? { updatedAt: String(detail.updt_date) } : {}),
     headers: parsed.headers,
     rows: matrixRows,
-    ...(detail.note ? { notes: String(detail.note) } : {}),
+    ...(tableNotes ? { notes: tableNotes } : {}),
     ...(detail.excel ? { excelUrl: String(detail.excel) } : {}),
     ...(specificUrl ? { officialUrl: specificUrl } : {}),
     apiEndpoint: `https://webapi.bps.go.id/v1/api/view/domain/${cleanDomain}/model/statictable/lang/ind/id/${tableId}/`,
@@ -829,12 +835,16 @@ async function fetchDynamicVarPage(
   return {
     total,
     items: items
-      .map((item) => ({
-        var_id: Number(item.var_id ?? 0),
-        title: String(item.title ?? "").trim(),
-        ...(item.unit ? { unit: String(item.unit) } : {}),
-        ...(item.sub_name ? { sub_name: String(item.sub_name) } : {}),
-      }))
+      .map((item) => {
+        const unit = cleanBpsText(item.unit);
+        const subName = cleanBpsText(item.sub_name);
+        return {
+          var_id: Number(item.var_id ?? 0),
+          title: cleanBpsText(item.title),
+          ...(unit ? { unit } : {}),
+          ...(subName ? { sub_name: subName } : {}),
+        };
+      })
       .filter((item) => item.var_id > 0 && item.title.length > 0),
   };
 }
@@ -945,7 +955,7 @@ function mapDimensionList(
 
     const val: string | number =
       typeof rawVal === "number" ? rawVal : String(rawVal).trim();
-    const label = String(rawLabel ?? val).trim();
+    const label = cleanBpsText(rawLabel) || String(val);
     mapped.push({ val, label });
   }
   return mapped;
@@ -1113,16 +1123,26 @@ export async function getDynamicData(
   const cleanDomain = normalizeWebApiDomain(domain);
 
   const varInfo = raw.var?.[0];
+  const cleanUnit = cleanBpsText(varInfo?.unit);
+  const cleanSubject = cleanBpsText(varInfo?.subj);
+  const sanitizeDimList = (
+    list?: Array<{ val: string | number; label: string }>
+  ): Array<{ val: string | number; label: string }> =>
+    (list ?? []).map((item) => ({
+      val: item.val,
+      label: cleanBpsText(item.label) || String(item.val),
+    }));
+
   const dynamicData: BpsDynamicData = {
     varId: varInfo?.val ?? varId,
-    title: String(varInfo?.label ?? `Variabel ${varId}`).trim(),
+    title: cleanBpsText(varInfo?.label) || `Variabel ${varId}`,
     domain: cleanDomain,
-    ...(varInfo?.unit ? { unit: String(varInfo.unit) } : {}),
-    ...(varInfo?.subj ? { subject: String(varInfo.subj) } : {}),
-    vervar: raw.vervar ?? [],
-    turvar: raw.turvar ?? [],
-    tahun: raw.tahun ?? [],
-    turtahun: raw.turtahun ?? [],
+    ...(cleanUnit ? { unit: cleanUnit } : {}),
+    ...(cleanSubject ? { subject: cleanSubject } : {}),
+    vervar: sanitizeDimList(raw.vervar),
+    turvar: sanitizeDimList(raw.turvar),
+    tahun: sanitizeDimList(raw.tahun),
+    turtahun: sanitizeDimList(raw.turtahun),
     datacontent: raw.datacontent,
   };
 
@@ -1316,7 +1336,8 @@ function mapPublicationItem(
   domain: string
 ): BpsPublication {
   const pubId = String(item.pub_id ?? item.id ?? "");
-  const title = String(item.title ?? "").trim();
+  const title = cleanBpsText(item.title);
+  const abstract = cleanBpsText(item.abstract);
   const rlDate = item.rl_date ? String(item.rl_date) : undefined;
   const schDate = item.sch_date ? String(item.sch_date) : undefined;
   const pdfUrl = item.pdf ? String(item.pdf) : undefined;
@@ -1333,7 +1354,7 @@ function mapPublicationItem(
     pub_id: pubId,
     title,
     domain,
-    ...(item.abstract ? { abstract: String(item.abstract) } : {}),
+    ...(abstract ? { abstract } : {}),
     ...(item.kat_no ? { kat_no: String(item.kat_no) } : {}),
     ...(item.pub_no ? { pub_no: String(item.pub_no) } : {}),
     ...(item.issn ? { issn: String(item.issn) } : {}),
@@ -1397,7 +1418,8 @@ function mapPressReleaseItem(
   domain: string
 ): BpsPressRelease {
   const brsId = String(item.brs_id ?? item.id ?? "");
-  const title = String(item.title ?? "").trim();
+  const title = cleanBpsText(item.title);
+  const abstract = cleanBpsText(item.abstract);
   const rlDate = item.rl_date ? String(item.rl_date) : undefined;
   const pdfUrl = item.pdf ? String(item.pdf) : undefined;
   const slideUrl = item.slide ? String(item.slide) : undefined;
@@ -1414,7 +1436,7 @@ function mapPressReleaseItem(
     brs_id: brsId,
     title,
     domain,
-    ...(item.abstract ? { abstract: String(item.abstract) } : {}),
+    ...(abstract ? { abstract } : {}),
     ...(rlDate ? { rl_date: rlDate } : {}),
     ...(item.size ? { size: String(item.size) } : {}),
     ...(pdfUrl ? { pdf: pdfUrl } : {}),
@@ -1497,7 +1519,11 @@ export async function getStrategicIndicators(
       value = parseCellValue(rawVal);
     }
 
-    const title = String(item.title ?? item.name ?? item.indicator ?? "").trim();
+    const title = cleanBpsText(item.title ?? item.name ?? item.indicator);
+    const name = cleanBpsText(item.name);
+    const unit = cleanBpsText(item.unit);
+    const category = cleanBpsText(item.category ?? item.csa ?? item.subj);
+    const dataSource = cleanBpsText(item.data_source);
     const periodRaw = item.periode ?? item.period ?? item.tahun;
     const varRaw = item.var ?? item.var_id;
     const varId =
@@ -1514,17 +1540,15 @@ export async function getStrategicIndicators(
     return {
       id: String(item.indicator_id ?? item.id ?? varId ?? idx + 1),
       title,
-      ...(item.name ? { name: String(item.name) } : {}),
+      ...(name ? { name } : {}),
       value,
-      ...(item.unit ? { unit: String(item.unit) } : {}),
-      ...(periodRaw ? { period: String(periodRaw) } : {}),
+      ...(unit ? { unit } : {}),
+      ...(periodRaw ? { period: cleanBpsText(periodRaw) } : {}),
       domain: cleanDomain,
-      ...(item.category ?? item.csa ?? item.subj
-        ? { category: String(item.category ?? item.csa ?? item.subj) }
-        : {}),
+      ...(category ? { category } : {}),
       ...(varId !== undefined ? { varId } : {}),
       ...(hashId ? { hashId } : {}),
-      ...(item.data_source ? { dataSource: String(item.data_source) } : {}),
+      ...(dataSource ? { dataSource } : {}),
       ...(specificUrl ? { officialUrl: specificUrl } : {}),
       apiEndpoint,
     };
@@ -1629,13 +1653,10 @@ export async function searchBpsContent(
   return items.map((item) => {
     const id = item.id !== undefined ? String(item.id) : undefined;
     const rawBody = typeof item.body === "string" ? item.body : "";
-    const cleanSnippet = rawBody
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 320);
+    const cleanSnippet = cleanBpsText(rawBody).slice(0, 320);
 
-    const title = String(item.title ?? "").trim() || `Hasil ${model}`;
+    const title = cleanBpsText(item.title) || `Hasil ${model}`;
+    const category = cleanBpsText(item.subject) || model;
     const itemDomain = String(
       item.domain ?? (isSpecificDomain ? trimmedDomain : "all")
     ).padStart(item.domain ? 4 : 0, "0");
@@ -1664,7 +1685,7 @@ export async function searchBpsContent(
     return {
       ...(id ? { id } : {}),
       title,
-      category: String(item.subject ?? model),
+      category,
       ...(cleanSnippet ? { snippet: cleanSnippet } : {}),
       domain: itemDomain,
       ...(matchedDomainObj ? { domainName: matchedDomainObj.domain_name } : {}),
@@ -1713,15 +1734,19 @@ export async function listCsaTables(
   const json = await fetchWebApiJson<BpsListEnvelope<Record<string, unknown>>>(url.toString());
   const { items } = extractListData(json);
 
-  return items.map((item) => ({
-    id: String(item.id ?? ""),
-    title: String(item.title ?? "").trim(),
-    ...(item.id_subject !== undefined ? { id_subject: Number(item.id_subject) } : {}),
-    ...(item.subject ? { subject: String(item.subject) } : {}),
-    ...(item.id_subcat !== undefined ? { id_subcat: Number(item.id_subcat) } : {}),
-    ...(item.subcat ? { subcat: String(item.subcat) } : {}),
-    tablesource: String(item.tablesource ?? "1"),
-  }));
+  return items.map((item) => {
+    const subject = cleanBpsText(item.subject);
+    const subcat = cleanBpsText(item.subcat);
+    return {
+      id: String(item.id ?? ""),
+      title: cleanBpsText(item.title),
+      ...(item.id_subject !== undefined ? { id_subject: Number(item.id_subject) } : {}),
+      ...(subject ? { subject } : {}),
+      ...(item.id_subcat !== undefined ? { id_subcat: Number(item.id_subcat) } : {}),
+      ...(subcat ? { subcat } : {}),
+      tablesource: String(item.tablesource ?? "1"),
+    };
+  });
 }
 
 /**
@@ -1749,7 +1774,9 @@ export async function getCsaTableDetail(
   const detail = extractViewData(json);
   if (!detail) return null;
 
-  const title = String(detail.title ?? `Tabel Statistik ${id}`).trim();
+  const title = cleanBpsText(detail.title) || `Tabel Statistik ${id}`;
+  const detailSubject = cleanBpsText(detail.subj);
+  const detailUnit = cleanBpsText(detail.unit);
   const tableSourceNum = String(detail.tablesource ?? "3");
   const tablesource: "1" | "2" | "3" =
     tableSourceNum === "1" || tableSourceNum === "2" ? tableSourceNum : "3";
@@ -1772,9 +1799,9 @@ export async function getCsaTableDetail(
         title,
         domain: cleanDomain,
         source: tableSourceNum === "3" ? "yearbook" : "webapi",
-        ...(detail.subj ? { subject: String(detail.subj) } : {}),
+        ...(detailSubject ? { subject: detailSubject } : {}),
         ...(detail.updt_date ? { updatedAt: String(detail.updt_date) } : {}),
-        ...(detail.unit ? { unit: String(detail.unit) } : {}),
+        ...(detailUnit ? { unit: detailUnit } : {}),
         headers: parsed.headers,
         rows: parsed.rows.map((r) => parsed.headers.map((h) => r[h] ?? null)),
         ...(detail.excel ? { excelUrl: String(detail.excel) } : {}),

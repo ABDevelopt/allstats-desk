@@ -239,6 +239,7 @@ describe("BPS Agent Orchestrator & Tools", () => {
     vi.clearAllMocks();
     resetGeminiKeyCooldowns();
     delete process.env.GEMINI_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
     delete process.env.GEMINI_API_KEY_2;
     delete process.env.GEMINI_API_KEY_3;
     delete process.env.GEMINI_API_KEYS;
@@ -444,6 +445,19 @@ describe("BPS Agent Orchestrator & Tools", () => {
     expect(msg).not.toContain("SecretBpsToken999");
     expect(msg).not.toContain("AIzaSecretGeminiKey12345");
     expect(msg).toContain("[REDACTED]");
+  });
+
+  it("includes network cause code in sanitizeErrorMessage without leaking secrets", () => {
+    process.env.GEMINI_API_KEY = "AIzaSecretCauseKey99999";
+    const cause = Object.assign(
+      new Error("connect ETIMEDOUT 142.250.4.95:443?key=AIzaSecretCauseKey99999"),
+      { code: "ETIMEDOUT" },
+    );
+    const err = new TypeError("fetch failed", { cause });
+    const msg = sanitizeErrorMessage(err);
+    expect(msg).toContain("fetch failed");
+    expect(msg).toContain("ETIMEDOUT");
+    expect(msg).not.toContain("AIzaSecretCauseKey99999");
   });
 
   it("dispatches tools and accumulates tables, charts, resources, and citations", async () => {
@@ -1110,6 +1124,7 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
     vi.clearAllMocks();
     resetGeminiKeyCooldowns();
     delete process.env.GEMINI_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
     delete process.env.GEMINI_API_KEY_2;
     delete process.env.GEMINI_API_KEY_3;
     delete process.env.GEMINI_API_KEYS;

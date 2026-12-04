@@ -11,6 +11,7 @@ import {
   pickSpecificBpsUrl,
 } from "./url";
 import { normalizeBpsCoverUrl } from "./webapi";
+import { cleanBpsText } from "./text";
 
 const BPS_SITE_BASE = "https://www.bps.go.id";
 const BPS_SEARCH_BASE = "https://searchengine.web.bps.go.id/search";
@@ -443,7 +444,8 @@ export async function scrapeStatisticsTables(
   if (items.length > 0) {
     return items.map((item) => {
       const id = String(item.id ?? "");
-      const title = String(item.title ?? "").trim();
+      const title = cleanBpsText(item.title);
+      const subjectText = cleanBpsText(item.subject);
       const tsRaw = String(item.tablesource ?? "1");
       const tablesource: "1" | "2" | "3" =
         tsRaw === "2" || tsRaw === "3" ? tsRaw : "1";
@@ -458,7 +460,7 @@ export async function scrapeStatisticsTables(
         title,
         ...(item.oldest_period !== undefined ? { oldest_period: Number(item.oldest_period) } : {}),
         ...(item.latest_period !== undefined ? { latest_period: Number(item.latest_period) } : {}),
-        ...(item.subject ? { subject: String(item.subject) } : {}),
+        ...(subjectText ? { subject: subjectText } : {}),
         ...(item.last_update ? { last_update: String(item.last_update) } : {}),
         ...(contentUrl ? { url: contentUrl } : {}),
       };
@@ -503,7 +505,8 @@ export async function scrapePublications(keyword: string): Promise<BpsPublicatio
   if (items.length > 0) {
     return items.map((item) => {
       const pubId = String(item.pub_id ?? item.id ?? "");
-      const title = String(item.title ?? "").trim();
+      const title = cleanBpsText(item.title);
+      const abstract = cleanBpsText(item.abstract);
       const rlDate = item.rl_date ? String(item.rl_date) : undefined;
       const schDate = item.sch_date ? String(item.sch_date) : undefined;
       const pdfUrl = item.pdf ? String(item.pdf) : undefined;
@@ -524,7 +527,7 @@ export async function scrapePublications(keyword: string): Promise<BpsPublicatio
         pub_id: pubId,
         title,
         domain: "0000",
-        ...(item.abstract ? { abstract: String(item.abstract) } : {}),
+        ...(abstract ? { abstract } : {}),
         ...(item.kat_no ? { kat_no: String(item.kat_no) } : {}),
         ...(item.issn ? { issn: String(item.issn) } : {}),
         ...(rlDate ? { rl_date: rlDate } : {}),
@@ -576,7 +579,8 @@ export async function scrapePressReleases(keyword: string): Promise<BpsPressRele
   if (items.length > 0) {
     return items.map((item) => {
       const brsId = String(item.brs_id ?? item.id ?? "");
-      const title = String(item.title ?? "").trim();
+      const title = cleanBpsText(item.title);
+      const abstract = cleanBpsText(item.abstract);
       const rlDate = item.rl_date ? String(item.rl_date) : undefined;
       const pdfUrl = item.pdf ? String(item.pdf) : undefined;
       const slideUrl = item.slide ? String(item.slide) : undefined;
@@ -599,7 +603,7 @@ export async function scrapePressReleases(keyword: string): Promise<BpsPressRele
         brs_id: brsId,
         title,
         domain: "0000",
-        ...(item.abstract ? { abstract: String(item.abstract) } : {}),
+        ...(abstract ? { abstract } : {}),
         ...(rlDate ? { rl_date: rlDate } : {}),
         ...(item.size ? { size: String(item.size) } : {}),
         ...(pdfUrl ? { pdf: pdfUrl } : {}),

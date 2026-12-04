@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { cleanBpsText } from "../text";
+
+describe("cleanBpsText", () => {
+  it("strips BPS footnote superscripts from table titles while preserving unit powers", () => {
+    expect(
+      cleanBpsText("Tingkat Pengangguran Terbuka<sup>1</sup> Menurut Provinsi (Persen)"),
+    ).toBe("Tingkat Pengangguran Terbuka Menurut Provinsi (Persen)");
+
+    expect(
+      cleanBpsText("Kepadatan Penduduk per km<sup>2</sup> dan Volume m<sup>3</sup><sup>*)</sup>"),
+    ).toBe("Kepadatan Penduduk per km² dan Volume m³");
+  });
+
+  it("cleans raw and entity-escaped HTML bullet lists in BRS abstracts", () => {
+    const escapedBrs =
+      "&lt;ul&gt;\r\n\t&lt;li&gt;Pada Februari 2026 terjadi inflasi sebesar 0,5%.&lt;/li&gt;\r\n\t&lt;li&gt;Inflasi y-on-y sebesar 2,4%.&lt;/li&gt;\r\n&lt;/ul&gt;";
+    expect(cleanBpsText(escapedBrs)).toBe(
+      "• Pada Februari 2026 terjadi inflasi sebesar 0,5%. • Inflasi y-on-y sebesar 2,4%.",
+    );
+
+    const rawBrs = "<p>Perkembangan Indeks Harga Konsumen&nbsp;&amp; Inflasi</p><ul><li>Item 1</li><li>Item 2</li></ul>";
+    expect(cleanBpsText(rawBrs)).toBe(
+      "Perkembangan Indeks Harga Konsumen & Inflasi • Item 1 • Item 2",
+    );
+  });
+
+  it("handles double-encoded entities, script tags, and empty inputs safely", () => {
+    expect(cleanBpsText(null)).toBe("");
+    expect(cleanBpsText(undefined)).toBe("");
+    expect(cleanBpsText("   ")).toBe("");
+    expect(
+      cleanBpsText("&amp;lt;sup&amp;gt;1&amp;lt;/sup&amp;gt; Inflasi <script>alert(1)</script>2026"),
+    ).toBe("Inflasi 2026");
+  });
+});

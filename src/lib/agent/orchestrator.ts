@@ -1,4 +1,15 @@
+import dns from "node:dns";
+import net from "node:net";
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
+
+// Ensure IPv4-first resolution and disable Node happy-eyeballs autoSelectFamily
+// so outbound HTTPS calls to Gemini API do not fail on shared hosts with unrouted IPv6.
+if (typeof dns.setDefaultResultOrder === "function") {
+  dns.setDefaultResultOrder("ipv4first");
+}
+if (typeof net.setDefaultAutoSelectFamily === "function") {
+  net.setDefaultAutoSelectFamily(false);
+}
 import { ALL_DOMAIN, resolveDomainFromQuery } from "@/lib/bps/domain-resolver";
 import { extractTableFromPublicationPdf } from "@/lib/bps/pdf-extractor";
 import {
@@ -227,6 +238,7 @@ export function getGeminiApiKeys(): string[] {
   const candidates: string[] = [];
   const rawSources = [
     process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
     process.env.GEMINI_API_KEY_2,
     process.env.GEMINI_API_KEY_3,
     process.env.GEMINI_API_KEYS,
@@ -257,13 +269,63 @@ function isQuotaOrAuthError(err: unknown): boolean {
   );
 }
 
+function isTransientNetworkError(err: unknown): boolean {
+  const combined = extractErrorWithCause(err).toLowerCase();
+  return (
+    combined.includes("fetch failed") ||
+    combined.includes("econnreset") ||
+    combined.includes("etimedout") ||
+    combined.includes("eai_again") ||
+    combined.includes("und_err_connect_timeout") ||
+    combined.includes("socket hang up")
+  );
+}
+
+function extractErrorWithCause(err: unknown): string {
+  if (!(err instanceof Error)) {
+    return String(err ?? "Unknown error");
+  }
+  const base = err.message || "Unknown error";
+  const cause = (err as Error & { cause?: unknown }).cause;
+  if (!cause) return base;
+
+  const causeObj =
+    typeof cause === "object" && cause !== null
+      ? (cause as { code?: unknown; message?: unknown; cause?: unknown })
+      : null;
+  const nestedCause =
+    causeObj?.cause && typeof causeObj.cause === "object"
+      ? (causeObj.cause as { code?: unknown; message?: unknown })
+      : null;
+
+  const code =
+    (typeof causeObj?.code === "string" && causeObj.code.trim()) ||
+    (typeof nestedCause?.code === "string" && nestedCause.code.trim()) ||
+    "";
+  const causeMsg =
+    (typeof causeObj?.message === "string" && causeObj.message.trim()) ||
+    (typeof nestedCause?.message === "string" && nestedCause.message.trim()) ||
+    (typeof cause === "string" ? cause.trim() : "");
+
+  const detail =
+    code && causeMsg && !causeMsg.includes(code)
+      ? `${code}: ${causeMsg}`
+      : causeMsg || code;
+
+  if (!detail || base.includes(detail)) {
+    return base;
+  }
+  return `${base} (${detail})`;
+}
+
 /** Scrubs API keys and sensitive path fragments before returning warnings/logs. */
 export function sanitizeErrorMessage(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err ?? "Unknown error");
+  const raw = extractErrorWithCause(err);
   let clean = raw;
   const secrets = [
     ...getGeminiApiKeys(),
     process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
     process.env.GEMINI_API_KEY_2,
     process.env.GEMINI_API_KEY_3,
     process.env.GEMINI_API_KEYS,
@@ -2204,7 +2266,7 @@ async function runGeminiOrchestrator(
   history?: ChatMessage[],
 ): Promise<AgentResponsePayload> {
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 25_000 } });
   const acc = createAgentAccumulator();
   const { skill, cleanQuery } = parseSlashCommand(message);
   const effectiveQuery = cleanQuery || message;
@@ -2466,14 +2528,23 @@ export async function runBpsDataAgent(
 
     let lastError: unknown = null;
     for (const geminiKey of orderedKeys) {
-      try {
-        const result = await runGeminiOrchestrator(geminiKey, trimmed, history);
-        exhaustedGeminiKeys.delete(geminiKey);
-        return result;
-      } catch (err) {
-        lastError = err;
-        if (isQuotaOrAuthError(err)) {
-          exhaustedGeminiKeys.set(geminiKey, Date.now() + GEMINI_QUOTA_COOLDOWN_MS);
+      const maxAttempts = 2;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const result = await runGeminiOrchestrator(geminiKey, trimmed, history);
+          exhaustedGeminiKeys.delete(geminiKey);
+          return result;
+        } catch (err) {
+          lastError = err;
+          if (isQuotaOrAuthError(err)) {
+            exhaustedGeminiKeys.set(geminiKey, Date.now() + GEMINI_QUOTA_COOLDOWN_MS);
+            break;
+          }
+          if (attempt < maxAttempts && isTransientNetworkError(err)) {
+            await new Promise((resolve) => setTimeout(resolve, 350));
+            continue;
+          }
+          break;
         }
       }
     }

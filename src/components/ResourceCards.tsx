@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { formatRegionLabel } from "@/lib/bps/region-label";
+import { cleanBpsText } from "@/lib/bps/text";
 import type { BpsResourceItem } from "@/lib/bps/types";
 
 interface ResourceCardsProps {
@@ -510,6 +511,8 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
         {filtered.map((item, idx) => {
           const meta = KIND_META[item.kind] ?? KIND_META.search;
           const Icon = meta.icon;
+          const displayTitle = cleanBpsText(item.title) || item.title;
+          const displayAbstract = item.abstract ? cleanBpsText(item.abstract) : "";
 
           return (
             <article
@@ -519,26 +522,26 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
               <div>
                 <ResourceCover
                   coverUrl={item.coverUrl}
-                  title={item.title}
+                  title={displayTitle}
                   kind={item.kind}
                   onPreviewClick={
                     item.kind === "infographic" && getSafeCoverUrl(item.coverUrl)
                       ? () =>
                           setActiveInfographic({
-                            title: item.title,
+                            title: displayTitle,
                             imageUrl: getSafeCoverUrl(item.coverUrl)!,
                             officialUrl: item.officialUrl,
                           })
                       : item.pdfUrl
                         ? () =>
                             setActivePdf({
-                              title: item.title,
+                              title: displayTitle,
                               pdfUrl: item.pdfUrl!,
                             })
                         : getSafeCoverUrl(item.coverUrl)
                           ? () =>
                               setActiveInfographic({
-                                title: item.title,
+                                title: displayTitle,
                                 imageUrl: getSafeCoverUrl(item.coverUrl)!,
                                 officialUrl: item.officialUrl,
                               })
@@ -548,7 +551,7 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
 
                 <div className="min-w-0">
                   <h3 className="text-sm font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[#003c80] dark:group-hover:text-sky-300">
-                    {item.title}
+                    {displayTitle}
                   </h3>
 
                   <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[13.5px] text-[var(--text-secondary)]">
@@ -589,9 +592,9 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                     </div>
                   )}
 
-                {item.abstract && (
+                {displayAbstract && (
                   <p className="mt-3.5 line-clamp-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {item.abstract}
+                    {displayAbstract}
                   </p>
                 )}
               </div>

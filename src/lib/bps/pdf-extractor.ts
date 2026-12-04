@@ -577,6 +577,7 @@ export async function extractTableFromPublicationPdf(options: {
       [
         geminiApiKey,
         process.env.GEMINI_API_KEY,
+        process.env.GOOGLE_API_KEY,
         process.env.GEMINI_API_KEY_2,
         process.env.GEMINI_API_KEY_3,
         ...(process.env.GEMINI_API_KEYS?.split(/[\r\n,;]+/) ?? []),
@@ -612,7 +613,7 @@ Jika halaman yang diberikan tidak memuat data yang ditanyakan, isi "tables": [] 
 
     for (const key of candidateKeys) {
       try {
-        const ai = new GoogleGenAI({ apiKey: key });
+        const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 25_000 } });
         const resp = await ai.models.generateContent({
           model,
           contents: [
