@@ -19,6 +19,7 @@ import {
   normalizeBpsCoverUrl,
   normalizeWebApiDomain,
   parseBpsHtmlTable,
+  parseBpsHtmlTables,
   scoreDynamicVarRelevance,
   searchBpsContent,
   searchRankedDynamicVars,
@@ -208,6 +209,130 @@ describe("webapi", () => {
     expect(parsed.rows).toEqual([
       { Bulan: "April", "2021 - Bulanan": 0.09, "2021 - Kumulatif": 0.84, "2021 - YoY": 1.49 },
       { Bulan: "Mei", "2021 - Bulanan": 0.27, "2021 - Kumulatif": 1.03, "2021 - YoY": 1.61 },
+    ]);
+    expect(parsed.notes).toBe("Catatan: * Angka sementara");
+  });
+
+  it("parseBpsHtmlTable deduplicates bilingual ID/EN headers and supports dual-stub No | Wilayah with section dividers", () => {
+    const html = `
+      <table>
+        <tbody>
+          <tr><td colspan="4">Penduduk Menurut Provinsi dan Jenis Kelamin</td></tr>
+          <tr>
+            <td rowspan="2">No</td>
+            <td>Provinsi</td>
+            <td colspan="2">Jenis Kelamin / Sex</td>
+          </tr>
+          <tr>
+            <td>Province</td>
+            <td>Laki-Laki / Male</td>
+            <td>Perempuan / Female</td>
+          </tr>
+          <tr><td colspan="4">A. Pulau Sumatera</td></tr>
+          <tr><td>1</td><td>Aceh</td><td>2.650.000</td><td>2.640.000</td></tr>
+          <tr><td>2</td><td>Sumatera Utara</td><td>7.500.000</td><td>7.480.000</td></tr>
+          <tr><td colspan="4">Sumber: BPS RI</td></tr>
+        </tbody>
+      </table>
+    `;
+
+    const parsed = parseBpsHtmlTable(html);
+    expect(parsed.headers).toEqual([
+      "No",
+      "Provinsi",
+      "Jenis Kelamin - Laki-Laki",
+      "Jenis Kelamin - Perempuan",
+    ]);
+    expect(parsed.rows).toEqual([
+      {
+        No: null,
+        Provinsi: "A. Pulau Sumatera",
+        "Jenis Kelamin - Laki-Laki": null,
+        "Jenis Kelamin - Perempuan": null,
+      },
+      {
+        No: 1,
+        Provinsi: "Aceh",
+        "Jenis Kelamin - Laki-Laki": 2650000,
+        "Jenis Kelamin - Perempuan": 2640000,
+      },
+      {
+        No: 2,
+        Provinsi: "Sumatera Utara",
+        "Jenis Kelamin - Laki-Laki": 7500000,
+        "Jenis Kelamin - Perempuan": 7480000,
+      },
+    ]);
+    expect(parsed.notes).toBe("Sumber: BPS RI");
+  });
+
+  it("parseBpsHtmlTables & parseBpsHtmlTable merge stacked multi-period tables side-by-side and stitch repeated page headers", () => {
+    const stackedHtml = `
+      <table>
+        <tbody>
+          <tr><td colspan="3">Inflasi Kota Surabaya Tahun 2021</td></tr>
+          <tr><td rowspan="2">Bulan</td><td colspan="2">2021</td></tr>
+          <tr><td>Bulanan</td><td>YoY</td></tr>
+          <tr><td>Januari</td><td>0,37</td><td>1,18</td></tr>
+          <tr><td>Februari</td><td>0,29</td><td>1,15</td></tr>
+          <tr><td colspan="3"></td></tr>
+          <tr><td colspan="3">Inflasi Kota Surabaya Tahun 2022</td></tr>
+          <tr><td rowspan="2">Bulan</td><td colspan="2">2022</td></tr>
+          <tr><td>Bulanan</td><td>YoY</td></tr>
+          <tr><td>Januari</td><td>0,56</td><td>2,18</td></tr>
+          <tr><td>Februari</td><td>0,12</td><td>2,06</td></tr>
+        </tbody>
+      </table>
+    `;
+
+    const blocks = parseBpsHtmlTables(stackedHtml);
+    expect(blocks).toHaveLength(2);
+
+    const merged = parseBpsHtmlTable(stackedHtml);
+    expect(merged.headers).toEqual([
+      "Bulan",
+      "2021 - Bulanan",
+      "2021 - YoY",
+      "2022 - Bulanan",
+      "2022 - YoY",
+    ]);
+    expect(merged.rows).toEqual([
+      {
+        Bulan: "Januari",
+        "2021 - Bulanan": 0.37,
+        "2021 - YoY": 1.18,
+        "2022 - Bulanan": 0.56,
+        "2022 - YoY": 2.18,
+      },
+      {
+        Bulan: "Februari",
+        "2021 - Bulanan": 0.29,
+        "2021 - YoY": 1.15,
+        "2022 - Bulanan": 0.12,
+        "2022 - YoY": 2.06,
+      },
+    ]);
+
+    const continuedHtml = `
+      <table>
+        <tbody>
+          <tr><td>Provinsi</td><td>2024</td><td>2025</td></tr>
+          <tr><td>Aceh</td><td>5,12</td><td>4,98</td></tr>
+          <tr><td>Sumatera Utara</td><td>4,80</td><td>4,65</td></tr>
+          <tr><td></td><td></td><td></td></tr>
+          <tr><td>Provinsi</td><td>2024</td><td>2025</td></tr>
+          <tr><td>DKI Jakarta</td><td>4,10</td><td>3,95</td></tr>
+          <tr><td>Jawa Timur</td><td>3,90</td><td>3,80</td></tr>
+        </tbody>
+      </table>
+    `;
+    const stitched = parseBpsHtmlTable(continuedHtml);
+    expect(stitched.headers).toEqual(["Provinsi", "2024", "2025"]);
+    expect(stitched.rows).toEqual([
+      { Provinsi: "Aceh", "2024": 5.12, "2025": 4.98 },
+      { Provinsi: "Sumatera Utara", "2024": 4.8, "2025": 4.65 },
+      { Provinsi: "DKI Jakarta", "2024": 4.1, "2025": 3.95 },
+      { Provinsi: "Jawa Timur", "2024": 3.9, "2025": 3.8 },
     ]);
   });
 

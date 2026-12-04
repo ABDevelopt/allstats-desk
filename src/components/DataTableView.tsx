@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { formatRegionLabel } from "@/lib/bps/region-label";
+import { cleanBpsText } from "@/lib/bps/text";
 import type { BpsTableResult } from "@/lib/bps/types";
 
 interface DataTableViewProps {
@@ -107,7 +108,65 @@ function makeUniqueHeaderKeys(headers: string[]): string[] {
 type PeriodCountOption = "3" | "5" | "all";
 
 function stripHtmlTags(text: string): string {
-  return text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return cleanBpsText(text);
+}
+
+export function isSerialStubColumn(header: string): boolean {
+  return /^(?:no\.?|nomor|kode|code|kd\.?)$/i.test(cleanBpsText(header));
+}
+
+export function isSummaryTotalRow(
+  row: (string | number | null)[],
+  labelColIndices: number[],
+): boolean {
+  const candidates = labelColIndices.length > 0 ? labelColIndices : [0];
+  for (const idx of candidates) {
+    const label = cleanBpsText(row[idx] ?? "").toLowerCase();
+    if (!label) continue;
+    if (
+      /^(?:jumlah|total|jumlah\s*\/\s*total|total\s*\/\s*jumlah|jumlah\s+keseluruhan|total\s+keseluruhan|grand\s+total|rata[- ]?rata|average|indonesia|seluruh\s+indonesia|nasional)\b/i.test(
+        label,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isSectionDividerRow(
+  row: (string | number | null)[],
+  numericColumns: boolean[],
+  labelColIndices: number[],
+): boolean {
+  const hasAnyNumericCol = numericColumns.some(Boolean);
+  if (!hasAnyNumericCol) return false;
+
+  const hasLabel = (labelColIndices.length > 0 ? labelColIndices : [0]).some(
+    (idx) => cleanBpsText(row[idx] ?? "").length > 0,
+  );
+  if (!hasLabel) return false;
+
+  for (let c = 0; c < numericColumns.length; c++) {
+    if (!numericColumns[c]) continue;
+    const val = row[c];
+    if (val !== null && val !== undefined && String(val).trim() !== "") {
+      return false;
+    }
+  }
+  return true;
+}
+
+function splitHeaderHierarchy(header: string): { group?: string; leaf: string } {
+  const clean = stripHtmlTags(header);
+  const sepIdx = clean.lastIndexOf(" - ");
+  if (sepIdx > 0 && sepIdx < clean.length - 3) {
+    return {
+      group: clean.slice(0, sepIdx).trim(),
+      leaf: clean.slice(sepIdx + 3).trim(),
+    };
+  }
+  return { leaf: clean };
 }
 
 function isTrivialDimensionLabel(label: string, trivialWords: string[]): boolean {
@@ -238,11 +297,12 @@ export function DataTableView({ tables }: DataTableViewProps) {
   const activeTable = tables[selectedIndex] ?? tables[0];
   const dynamicMeta = activeTable?.dynamicMeta;
 
-  const { viewHeaders, viewRows, exportTitle } = useMemo(() => {
+  const { viewHeaders, viewRows, totalBaseRows, exportTitle } = useMemo(() => {
     if (!activeTable) {
       return {
         viewHeaders: [] as string[],
         viewRows: [] as (string | number | null)[][],
+        totalBaseRows: 0,
         exportTitle: "data-bps",
       };
     }
@@ -350,10 +410,17 @@ export function DataTableView({ tables }: DataTableViewProps) {
       });
     }
 
+    const basePrimaryLabelColIdx =
+      baseHeaders.length >= 2 && isSerialStubColumn(baseHeaders[0]) ? 1 : 0;
+    const baseFilterColIndices =
+      basePrimaryLabelColIdx === 1 ? [0, 1] : [0];
+
     const filterQuery = rowFilter.trim().toLowerCase();
     const filteredRows = filterQuery
       ? baseRows.filter((row) =>
-          stripHtmlTags(String(row[0] ?? "")).toLowerCase().includes(filterQuery),
+          baseFilterColIndices.some((idx) =>
+            stripHtmlTags(String(row[idx] ?? "")).toLowerCase().includes(filterQuery),
+          ),
         )
       : baseRows;
 
@@ -361,6 +428,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
       return {
         viewHeaders: baseHeaders,
         viewRows: filteredRows,
+        totalBaseRows: baseRows.length,
         exportTitle: resolvedTitle,
       };
     }
@@ -369,16 +437,20 @@ export function DataTableView({ tables }: DataTableViewProps) {
       return {
         viewHeaders: ["Periode / Kategori"],
         viewRows: [] as (string | number | null)[][],
+        totalBaseRows: baseRows.length,
         exportTitle: resolvedTitle,
       };
     }
 
     const transposedHeaders = [
       "Periode / Kategori",
-      ...filteredRows.map((row) => stripHtmlTags(String(row[0] ?? "-")) || "-"),
+      ...filteredRows.map(
+        (row) => stripHtmlTags(String(row[basePrimaryLabelColIdx] ?? "-")) || "-",
+      ),
     ];
-    const transposedRows = baseHeaders.slice(1).map((colHeader, colOffset) => {
-      const origColIdx = colOffset + 1;
+    const dataHeaderStart = basePrimaryLabelColIdx + 1;
+    const transposedRows = baseHeaders.slice(dataHeaderStart).map((colHeader, colOffset) => {
+      const origColIdx = colOffset + dataHeaderStart;
       return [
         stripHtmlTags(colHeader),
         ...filteredRows.map((row) => row[origColIdx] ?? null),
@@ -388,13 +460,20 @@ export function DataTableView({ tables }: DataTableViewProps) {
     return {
       viewHeaders: transposedHeaders,
       viewRows: transposedRows,
+      totalBaseRows: baseRows.length,
       exportTitle: resolvedTitle,
     };
   }, [activeTable, dynamicMeta, selectedTurvar, periodCount, rowFilter, isTransposed]);
 
+  const serialColumns = useMemo(
+    () => viewHeaders.map((h) => isSerialStubColumn(h)),
+    [viewHeaders],
+  );
+
   const numericColumns = useMemo(() => {
     if (!activeTable) return [] as boolean[];
     return viewHeaders.map((_, colIdx) => {
+      if (serialColumns[colIdx]) return false;
       let nonEmpty = 0;
       let numericCount = 0;
       for (const row of viewRows) {
@@ -407,7 +486,24 @@ export function DataTableView({ tables }: DataTableViewProps) {
       }
       return nonEmpty > 0 && numericCount / nonEmpty >= 0.6;
     });
-  }, [activeTable, viewHeaders, viewRows]);
+  }, [activeTable, viewHeaders, viewRows, serialColumns]);
+
+  const labelColIndices = useMemo(() => {
+    const indices: number[] = [];
+    for (let i = 0; i < viewHeaders.length; i++) {
+      if (!numericColumns[i]) {
+        indices.push(i);
+      } else {
+        break;
+      }
+    }
+    return indices.length > 0 ? indices : [0];
+  }, [viewHeaders, numericColumns]);
+
+  const primaryLabelColIdx = useMemo(() => {
+    if (viewHeaders.length >= 2 && serialColumns[0]) return 1;
+    return 0;
+  }, [viewHeaders, serialColumns]);
 
   const sortedRows = useMemo(() => {
     if (!activeTable) return [];
@@ -420,7 +516,22 @@ export function DataTableView({ tables }: DataTableViewProps) {
     const dir = sortState.direction === "asc" ? 1 : -1;
     const isNumCol = numericColumns[colIdx] ?? false;
 
-    return [...viewRows].sort((rowA, rowB) => {
+    const regularRows: (string | number | null)[][] = [];
+    const pinnedSummaryRows: (string | number | null)[][] = [];
+
+    for (const row of viewRows) {
+      if (isSectionDividerRow(row, numericColumns, labelColIndices)) {
+        // Hide pure empty section headings during flat cross-section numeric sorting
+        continue;
+      }
+      if (isSummaryTotalRow(row, labelColIndices)) {
+        pinnedSummaryRows.push(row);
+      } else {
+        regularRows.push(row);
+      }
+    }
+
+    regularRows.sort((rowA, rowB) => {
       const a = rowA[colIdx];
       const b = rowB[colIdx];
 
@@ -445,7 +556,9 @@ export function DataTableView({ tables }: DataTableViewProps) {
         }) * dir
       );
     });
-  }, [activeTable, viewRows, sortState, numericColumns]);
+
+    return [...regularRows, ...pinnedSummaryRows];
+  }, [activeTable, viewRows, sortState, numericColumns, labelColIndices]);
 
   const handleToggleSort = (colIdx: number) => {
     setSortState((prev) => {
@@ -780,11 +893,11 @@ export function DataTableView({ tables }: DataTableViewProps) {
             )}
           </div>
 
-          {dynamicMeta && (
+          {(dynamicMeta || totalBaseRows > 5) && (
             <div
               className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border-subtle)] pt-3.5"
               role="region"
-              aria-label="Kontrol interaktif tabel dinamis"
+              aria-label="Kontrol interaktif tabel statistik"
             >
               <div className="relative flex min-h-[44px] min-w-[200px] flex-1 items-center sm:max-w-[260px]">
                 <Search
@@ -811,7 +924,13 @@ export function DataTableView({ tables }: DataTableViewProps) {
                 )}
               </div>
 
-              {dynamicMeta.turvar.length > 1 && (
+              {rowFilter.trim() && (
+                <span className="text-xs font-medium tabular-nums text-[var(--text-secondary)]">
+                  Menampilkan {sortedRows.length} dari {totalBaseRows} baris
+                </span>
+              )}
+
+              {dynamicMeta && dynamicMeta.turvar.length > 1 && (
                 <select
                   value={selectedTurvar}
                   onChange={(e) => {
@@ -830,7 +949,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
                 </select>
               )}
 
-              {dynamicMeta.tahun.length > 1 && (
+              {dynamicMeta && dynamicMeta.tahun.length > 1 && (
                 <div
                   role="group"
                   aria-label="Jumlah periode"
@@ -866,22 +985,24 @@ export function DataTableView({ tables }: DataTableViewProps) {
                 </div>
               )}
 
-              <button
-                type="button"
-                aria-pressed={isTransposed}
-                onClick={() => {
-                  setIsTransposed((prev) => !prev);
-                  setSortState({ columnIndex: -1, direction: null });
-                }}
-                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
-                  isTransposed
-                    ? "bg-[#003c80] text-white shadow-sm dark:bg-[#00669e]"
-                    : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
-                }`}
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Putar Tabel</span>
-              </button>
+              {dynamicMeta && (
+                <button
+                  type="button"
+                  aria-pressed={isTransposed}
+                  onClick={() => {
+                    setIsTransposed((prev) => !prev);
+                    setSortState({ columnIndex: -1, direction: null });
+                  }}
+                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+                    isTransposed
+                      ? "bg-[#003c80] text-white shadow-sm dark:bg-[#00669e]"
+                      : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
+                  }`}
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Putar Tabel</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -893,12 +1014,14 @@ export function DataTableView({ tables }: DataTableViewProps) {
         )}
 
         {/* Scrollable Official BPS Green Data Table */}
-        <div className="mt-6 max-h-[480px] overflow-auto rounded-[12px]">
+        <div className="mt-6 max-h-[520px] overflow-auto rounded-[12px] border border-[var(--border-subtle)]">
           <table id="data-table" className="w-full border-collapse text-left text-xs">
-            <thead className="bg-[#135208] text-white">
+            <thead className="sticky top-0 z-20 bg-[#135208] text-white">
               <tr>
                 {viewHeaders.map((header, colIdx) => {
                   const isNumeric = numericColumns[colIdx];
+                  const isSerial = serialColumns[colIdx];
+                  const isStickyStub = colIdx === primaryLabelColIdx && viewHeaders.length >= 4 && !serialColumns[0];
                   const isSorted = sortState.columnIndex === colIdx;
                   const SortIcon =
                     isSorted && sortState.direction === "asc"
@@ -907,23 +1030,38 @@ export function DataTableView({ tables }: DataTableViewProps) {
                         ? ArrowDown
                         : ArrowUpDown;
 
-                  const cleanHeader = stripHtmlTags(header);
+                  const { group, leaf } = splitHeaderHierarchy(header);
                   return (
                     <th
-                      key={`${cleanHeader}-${colIdx}`}
+                      key={`${stripHtmlTags(header)}-${colIdx}`}
                       scope="col"
-                      className={`min-w-[110px] max-w-[200px] whitespace-normal bg-[#135208] px-4 py-3 align-bottom font-semibold leading-snug ${
-                        isNumeric ? "text-right" : "text-left"
-                      }`}
+                      className={`whitespace-normal bg-[#135208] px-4 py-3 align-bottom font-semibold leading-snug ${
+                        isSerial
+                          ? "w-14 min-w-[56px] text-center"
+                          : isNumeric
+                            ? "min-w-[110px] max-w-[200px] text-right"
+                            : "min-w-[150px] max-w-[240px] text-left"
+                      } ${isStickyStub ? "sticky left-0 z-30 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.25)]" : ""}`}
                     >
                       <button
                         type="button"
                         onClick={() => handleToggleSort(colIdx)}
-                        className={`inline-flex min-h-[44px] w-full max-w-[190px] cursor-pointer items-center gap-1.5 rounded px-1 py-1 transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#eb891b] ${
-                          isNumeric ? "flex-row-reverse justify-start text-right" : "text-left"
+                        className={`inline-flex min-h-[44px] w-full cursor-pointer items-center gap-1.5 rounded px-1 py-1 transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#eb891b] ${
+                          isSerial
+                            ? "justify-center text-center"
+                            : isNumeric
+                              ? "flex-row-reverse justify-start text-right"
+                              : "text-left"
                         }`}
                       >
-                        <span className="break-words">{cleanHeader}</span>
+                        <span className="flex flex-col break-words">
+                          {group && (
+                            <span className="text-[11px] font-medium leading-tight text-white/75">
+                              {group}
+                            </span>
+                          )}
+                          <span>{leaf}</span>
+                        </span>
                         <SortIcon
                           className={`h-3.5 w-3.5 shrink-0 ${
                             isSorted ? "text-[#eb891b]" : "opacity-75"
@@ -949,32 +1087,79 @@ export function DataTableView({ tables }: DataTableViewProps) {
                   </td>
                 </tr>
               ) : (
-                sortedRows.map((row, rowIdx) => (
-                  <tr
-                    key={rowIdx}
-                    className="group transition-colors odd:bg-[var(--bg-surface)] even:bg-[var(--bg-elevated)] hover:bg-[#e2e8f0] dark:hover:bg-[#24324a]"
-                  >
-                    {viewHeaders.map((_, colIdx) => {
-                      const cell = row[colIdx];
-                      const isNumeric = numericColumns[colIdx];
-                      const displayVal =
-                        cell === null || cell === undefined || cell === "" ? "-" : String(cell);
-
-                      return (
+                sortedRows.map((row, rowIdx) => {
+                  const isSection = isSectionDividerRow(row, numericColumns, labelColIndices);
+                  if (isSection) {
+                    const sectionLabel =
+                      labelColIndices
+                        .map((idx) => stripHtmlTags(String(row[idx] ?? "")))
+                        .filter(Boolean)
+                        .join(" ") || "-";
+                    return (
+                      <tr
+                        key={rowIdx}
+                        className="border-y border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
+                      >
                         <td
-                          key={colIdx}
-                          className={`px-4 py-3.5 align-top text-[var(--text-primary)] ${
-                            isNumeric
-                              ? "whitespace-nowrap text-right tabular-nums"
-                              : "min-w-[140px] font-medium"
-                          }`}
+                          colSpan={Math.max(viewHeaders.length, 1)}
+                          className="px-4 py-2.5 text-xs font-bold tracking-wide text-[#003c80] dark:text-sky-300"
                         >
-                          {displayVal}
+                          {sectionLabel}
                         </td>
-                      );
-                    })}
-                  </tr>
-                ))
+                      </tr>
+                    );
+                  }
+
+                  const isSummary = isSummaryTotalRow(row, labelColIndices);
+                  const rowBgClass = isSummary
+                    ? "border-t-2 border-[var(--border-subtle)] bg-[var(--bg-elevated)] font-bold"
+                    : "odd:bg-[var(--bg-surface)] even:bg-[var(--bg-elevated)]";
+                  const stickyCellBg = isSummary
+                    ? "bg-[var(--bg-elevated)]"
+                    : rowIdx % 2 === 0
+                      ? "bg-[var(--bg-surface)]"
+                      : "bg-[var(--bg-elevated)]";
+
+                  return (
+                    <tr
+                      key={rowIdx}
+                      className={`group transition-colors hover:bg-[#e2e8f0] dark:hover:bg-[#24324a] ${rowBgClass}`}
+                    >
+                      {viewHeaders.map((_, colIdx) => {
+                        const cell = row[colIdx];
+                        const isNumeric = numericColumns[colIdx];
+                        const isSerial = serialColumns[colIdx];
+                        const isStickyStub =
+                          colIdx === primaryLabelColIdx && viewHeaders.length >= 4 && !serialColumns[0];
+                        const displayVal =
+                          cell === null || cell === undefined || cell === ""
+                            ? "-"
+                            : typeof cell === "number"
+                              ? String(cell)
+                              : stripHtmlTags(String(cell)) || "-";
+
+                        return (
+                          <td
+                            key={colIdx}
+                            className={`px-4 py-3.5 align-top text-[var(--text-primary)] ${
+                              isSerial
+                                ? "w-14 whitespace-nowrap text-center tabular-nums text-[var(--text-secondary)]"
+                                : isNumeric
+                                  ? `whitespace-nowrap text-right tabular-nums ${isSummary ? "font-bold" : ""}`
+                                  : `min-w-[150px] ${isSummary ? "font-bold" : "font-medium"}`
+                            } ${
+                              isStickyStub
+                                ? `sticky left-0 z-10 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] group-hover:bg-[#e2e8f0] dark:group-hover:bg-[#24324a] ${stickyCellBg}`
+                                : ""
+                            }`}
+                          >
+                            {displayVal}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -983,7 +1168,7 @@ export function DataTableView({ tables }: DataTableViewProps) {
         {activeTable.notes && (
           <div className="mt-5 rounded-[12px] bg-[var(--bg-elevated)] p-4 text-xs leading-relaxed text-[var(--text-secondary)] sm:p-5">
             <h4 className="font-bold text-[var(--text-primary)]">Keterangan Data :</h4>
-            <p className="mt-1.5">{activeTable.notes}</p>
+            <p className="mt-1.5">{stripHtmlTags(activeTable.notes)}</p>
           </div>
         )}
       </div>

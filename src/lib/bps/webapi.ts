@@ -415,63 +415,131 @@ function isFooterNoteRow(row: string[], meta?: GridRowMeta): boolean {
   return distinct.size === 1 || Boolean(meta?.isSingleValueAcrossRow) || nonEmpty.length === 1;
 }
 
-/**
- * Parses an HTML `<table>` string (including Excel-exported BPS static tables with
- * full-width title banners, multi-level `<td>` `rowspan`/`colspan` headers,
- * column-numbering rows `(1) (2)`, and footer source/note rows) into clean flat
- * `headers` and typed `rows` objects.
- */
-export function parseBpsHtmlTable(html: string): {
+const BILINGUAL_HEADER_PAIRS: Record<string, string[]> = {
+  provinsi: ["province", "provinces"],
+  "kabupaten/kota": ["regency/municipality", "regency/city", "regency / municipality", "regency / city"],
+  kabupaten: ["regency", "regencies"],
+  kota: ["municipality", "city", "cities"],
+  kecamatan: ["district", "districts", "subdistrict", "sub-district"],
+  "desa/kelurahan": ["village", "villages"],
+  bulan: ["month", "months"],
+  tahun: ["year", "years"],
+  triwulan: ["quarter", "quarters"],
+  semester: ["semester"],
+  jumlah: ["total", "sum", "number", "amount"],
+  total: ["jumlah"],
+  wilayah: ["region", "area", "territory"],
+  "lapangan usaha": ["industry", "industrial origin", "business field"],
+  "kelompok umur": ["age group", "age groups"],
+  "jenis kelamin": ["sex", "gender"],
+  "laki-laki": ["male", "men"],
+  perempuan: ["female", "women"],
+  perkotaan: ["urban"],
+  perdesaan: ["rural"],
+  "perkotaan+perdesaan": ["urban+rural", "urban + rural"],
+  persentase: ["percentage", "percent"],
+  "rata-rata": ["average", "mean"],
+  nilai: ["value", "values"],
+  uraian: ["description", "descriptions"],
+  komoditas: ["commodity", "commodities"],
+  sektor: ["sector", "sectors"],
+  no: ["no.", "number"],
+  "no.": ["no", "number"],
+  satuan: ["unit", "units"],
+  inflasi: ["inflation"],
+  indeks: ["index"],
+  pertumbuhan: ["growth"],
+  bulanan: ["month-to-month", "m-to-m", "mtm", "monthly"],
+  kumulatif: ["year-to-date", "y-to-d", "ytd", "cumulative"],
+  tahunan: ["year-on-year", "y-on-y", "yoy", "annual"],
+};
+
+function normalizeBilingualKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/\s*\/\s*/g, "/")
+    .trim();
+}
+
+function isEnglishCounterpart(idText: string, enCandidate: string): boolean {
+  const idKey = normalizeBilingualKey(idText);
+  const enKey = normalizeBilingualKey(enCandidate);
+  if (!idKey || !enKey) return false;
+  if (idKey === enKey) return true;
+  const known = BILINGUAL_HEADER_PAIRS[idKey];
+  return Boolean(known && known.includes(enKey));
+}
+
+function simplifyInlineBilingualCell(text: string): string {
+  const trimmed = text.trim();
+  const slashIdx = trimmed.indexOf("/");
+  if (slashIdx > 0 && slashIdx < trimmed.length - 1) {
+    const left = trimmed.slice(0, slashIdx).trim();
+    const right = trimmed.slice(slashIdx + 1).trim();
+    if (left && right && isEnglishCounterpart(left, right)) {
+      return left;
+    }
+  }
+  return trimmed;
+}
+
+function dedupeBilingualHeaderParts(rawParts: string[]): string[] {
+  const cleaned: string[] = [];
+  for (const part of rawParts) {
+    const simplified = simplifyInlineBilingualCell(part);
+    if (!simplified) continue;
+    const isDuplicateOrTranslation = cleaned.some(
+      (existing) =>
+        existing.toLowerCase() === simplified.toLowerCase() ||
+        isEnglishCounterpart(existing, simplified)
+    );
+    if (!isDuplicateOrTranslation) {
+      cleaned.push(simplified);
+    }
+  }
+  return cleaned;
+}
+
+function isSerialColumnHeader(headerText: string): boolean {
+  return /^(?:no\.?|nomor|kode|code|kd\.?)$/i.test(headerText.trim());
+}
+
+export interface ParsedBpsHtmlTable {
+  title?: string;
   headers: string[];
   rows: Record<string, string | number | null>[];
-} {
-  if (!html || !html.trim()) {
+  notes?: string;
+}
+
+function parseGridBlock(
+  allGrid: string[][],
+  allMetas: GridRowMeta[],
+  explicitHeaderCount?: number
+): ParsedBpsHtmlTable {
+  if (allGrid.length === 0) {
     return { headers: [], rows: [] };
   }
-
-  const normalizedHtml = decodeHtmlEntitiesIfEscaped(html);
-  const $ = cheerio.load(normalizedHtml);
-  const $table = $("table").first();
-  if ($table.length === 0) {
-    return { headers: [], rows: [] };
-  }
-
-  const $theadRows = $table.find("> thead > tr");
-  const $tbodyRows = $table.find("> tbody > tr");
 
   let headerGrid: string[][];
   let bodyGrid: string[][];
   let bodyMetas: GridRowMeta[];
+  let bannerTitle: string | undefined;
 
-  if ($theadRows.length > 0) {
-    const expandedHead = expandTableRowsToGridWithMeta($, $theadRows);
-    const expandedBody = expandTableRowsToGridWithMeta($, $tbodyRows);
-    headerGrid = expandedHead.grid;
-    const headMetas = expandedHead.metas;
-
-    // Drop leading blank or full-width title banner rows inside <thead> if real headers follow
+  if (explicitHeaderCount !== undefined && explicitHeaderCount > 0) {
     let headStart = 0;
     while (
-      headStart < headerGrid.length - 1 &&
-      (headMetas[headStart].isEmpty || headMetas[headStart].isSingleValueAcrossRow)
+      headStart < explicitHeaderCount - 1 &&
+      (allMetas[headStart].isEmpty || allMetas[headStart].isSingleValueAcrossRow)
     ) {
+      const candidateTitle = allGrid[headStart].find((c) => c.trim())?.trim();
+      if (candidateTitle && !bannerTitle) bannerTitle = candidateTitle;
       headStart++;
     }
-    headerGrid = headerGrid.slice(headStart);
-    bodyGrid = expandedBody.grid;
-    bodyMetas = expandedBody.metas;
+    headerGrid = allGrid.slice(headStart, explicitHeaderCount);
+    bodyGrid = allGrid.slice(explicitHeaderCount);
+    bodyMetas = allMetas.slice(explicitHeaderCount);
   } else {
-    const $allRows = $table.find("> tbody > tr, > tr");
-    if ($allRows.length === 0) {
-      return { headers: [], rows: [] };
-    }
-
-    const { grid: allGrid, metas: allMetas } = expandTableRowsToGridWithMeta($, $allRows);
-    if (allGrid.length === 0) {
-      return { headers: [], rows: [] };
-    }
-
-    // Check whether the table has at least one row with >= 2 distinct non-empty cells
     const hasMultiValueRow = allMetas.some(
       (m) => !m.isEmpty && !m.isSingleValueAcrossRow
     );
@@ -483,6 +551,8 @@ export function parseBpsHtmlTable(html: string): {
       (allMetas[headerStart].isEmpty ||
         (hasMultiValueRow && allMetas[headerStart].isSingleValueAcrossRow))
     ) {
+      const candidateTitle = allGrid[headerStart].find((c) => c.trim())?.trim();
+      if (candidateTitle && !bannerTitle) bannerTitle = candidateTitle;
       headerStart++;
     }
 
@@ -514,6 +584,11 @@ export function parseBpsHtmlTable(html: string): {
         .slice(headerStart + 1)
         .some((row) => hasMeasurementValuesInDataCols(row));
 
+      const hasDualStub =
+        allGrid[headerStart].length >= 3 &&
+        isSerialColumnHeader(allGrid[headerStart][0] ?? "");
+      const dataStartCol = hasDualStub ? 2 : 1;
+
       const maxHeaderRows = Math.min(allGrid.length - 1, headerStart + 6);
       for (let r = headerStart + 1; r < maxHeaderRows; r++) {
         const row = allGrid[r];
@@ -529,7 +604,7 @@ export function parseBpsHtmlTable(html: string): {
           continue;
         }
 
-        if (meta.isEmpty || isColumnIndexRow(row)) {
+        if (meta.isEmpty || meta.isSingleValueAcrossRow || isColumnIndexRow(row)) {
           break;
         }
 
@@ -537,12 +612,19 @@ export function parseBpsHtmlTable(html: string): {
           break;
         }
 
-        const prevFirstCol = (allGrid[headerEnd][0] ?? "").trim().toLowerCase();
-        const currFirstCol = (row[0] ?? "").trim().toLowerCase();
-        const firstColContinuesHeader =
-          currFirstCol === "" || (prevFirstCol !== "" && currFirstCol === prevFirstCol);
+        const prevStub = (allGrid[headerEnd][dataStartCol - 1] ?? "").trim().toLowerCase();
+        const currStub = (row[dataStartCol - 1] ?? "").trim().toLowerCase();
+        const prevCol0 = (allGrid[headerEnd][0] ?? "").trim().toLowerCase();
+        const currCol0 = (row[0] ?? "").trim().toLowerCase();
+        const stubContinuesHeader =
+          currStub === "" ||
+          (prevStub !== "" &&
+            (currStub === prevStub || isEnglishCounterpart(prevStub, currStub))) ||
+          currCol0 === "" ||
+          (prevCol0 !== "" &&
+            (currCol0 === prevCol0 || isEnglishCounterpart(prevCol0, currCol0)));
 
-        const dataCols = row.slice(1).map((c) => c.trim()).filter(Boolean);
+        const dataCols = row.slice(dataStartCol).map((c) => c.trim()).filter(Boolean);
         const hasMissingMarker = dataCols.some((c) => isMissingDataMarker(c));
         const hasAnyNonYearNumber = dataCols.some((c) => {
           const parsed = parseCellValue(c);
@@ -555,7 +637,7 @@ export function parseBpsHtmlTable(html: string): {
 
         if (
           isMergedSubheader ||
-          (firstColContinuesHeader && allDataColsAreHeaderLike) ||
+          (stubContinuesHeader && allDataColsAreHeaderLike) ||
           (tableHasNumericDataRows && allDataColsAreHeaderLike)
         ) {
           headerEnd = r;
@@ -585,13 +667,18 @@ export function parseBpsHtmlTable(html: string): {
   bodyGrid = bodyGrid.slice(bodyStart);
   bodyMetas = bodyMetas.slice(bodyStart);
 
-  // Drop trailing blank rows and footer source/note rows
+  // Drop trailing blank rows and footer source/note rows while preserving extracted note text
+  const extractedNotes: string[] = [];
   while (
     bodyGrid.length > 0 &&
     isFooterNoteRow(bodyGrid[bodyGrid.length - 1], bodyMetas[bodyGrid.length - 1])
   ) {
-    bodyGrid.pop();
+    const popped = bodyGrid.pop()!;
     bodyMetas.pop();
+    const noteText = popped.find((c) => c.trim())?.trim();
+    if (noteText) {
+      extractedNotes.unshift(noteText);
+    }
   }
 
   const colCount = Math.max(
@@ -603,22 +690,17 @@ export function parseBpsHtmlTable(html: string): {
     return { headers: [], rows: [] };
   }
 
-  // Build clean multi-level column headers and filter completely empty phantom columns
+  // Build clean multi-level column headers (bilingual-deduped) and filter phantom empty columns
   const keptColIndices: number[] = [];
   const rawHeaders: string[] = [];
 
   for (let c = 0; c < colCount; c++) {
-    const parts: string[] = [];
-    const seenLower = new Set<string>();
+    const colParts: string[] = [];
     for (let r = 0; r < headerGrid.length; r++) {
       const val = (headerGrid[r]?.[c] ?? "").trim();
-      if (!val) continue;
-      const lower = val.toLowerCase();
-      if (!seenLower.has(lower)) {
-        seenLower.add(lower);
-        parts.push(val);
-      }
+      if (val) colParts.push(val);
     }
+    const parts = dedupeBilingualHeaderParts(colParts);
 
     const hasBodyDataInCol = bodyGrid.some(
       (row) => (row[c] ?? "").trim().length > 0
@@ -643,8 +725,30 @@ export function parseBpsHtmlTable(html: string): {
     return count === 1 ? h : `${h} (${count})`;
   });
 
+  // Determine the primary text/label column index (col 1 when col 0 is No/Kode)
+  const primaryLabelIdx =
+    headers.length >= 2 && isSerialColumnHeader(headers[0]) ? 1 : 0;
+
   const rows: Record<string, string | number | null>[] = [];
-  for (const rowCells of bodyGrid) {
+  for (let r = 0; r < bodyGrid.length; r++) {
+    const rowCells = bodyGrid[r];
+    const rowMeta = bodyMetas[r];
+    if (rowMeta?.isEmpty || isColumnIndexRow(rowCells)) continue;
+
+    // Normalize full-width section divider rows (e.g. <td colspan="N">Perkotaan</td>)
+    // so the section label sits only in the primary label column instead of repeating into numeric columns.
+    if (rowMeta?.isSingleValueAcrossRow && headers.length >= 2) {
+      const labelText = rowCells.find((c) => c.trim())?.trim() ?? "";
+      if (labelText && parseCellValue(labelText) === labelText) {
+        const record: Record<string, string | number | null> = {};
+        for (let idx = 0; idx < headers.length; idx++) {
+          record[headers[idx]] = idx === primaryLabelIdx ? labelText : null;
+        }
+        rows.push(record);
+        continue;
+      }
+    }
+
     const record: Record<string, string | number | null> = {};
     let hasNonNull = false;
     for (let idx = 0; idx < keptColIndices.length; idx++) {
@@ -658,7 +762,330 @@ export function parseBpsHtmlTable(html: string): {
     }
   }
 
-  return { headers, rows };
+  return {
+    ...(bannerTitle ? { title: bannerTitle } : {}),
+    headers,
+    rows,
+    ...(extractedNotes.length > 0 ? { notes: extractedNotes.join(" | ") } : {}),
+  };
+}
+
+/**
+ * Splits a single HTML grid into stacked sub-table segments when an Excel-exported
+ * BPS static sheet contains multiple stacked tables (e.g. 2021 followed by 2022, or
+ * multi-page continued tables repeating the header mid-sheet).
+ */
+function splitStackedGridBlocks(
+  allGrid: string[][],
+  allMetas: GridRowMeta[]
+): Array<{ grid: string[][]; metas: GridRowMeta[] }> {
+  if (allGrid.length < 6) {
+    return [{ grid: allGrid, metas: allMetas }];
+  }
+
+  const hasMultiValueRow = allMetas.some(
+    (m) => !m.isEmpty && !m.isSingleValueAcrossRow
+  );
+  if (!hasMultiValueRow) {
+    return [{ grid: allGrid, metas: allMetas }];
+  }
+
+  // Locate the first table's primary header column-0 text (e.g. "Bulan", "Provinsi", "No")
+  let firstHeaderIdx = 0;
+  while (
+    firstHeaderIdx < allGrid.length - 1 &&
+    (allMetas[firstHeaderIdx].isEmpty || allMetas[firstHeaderIdx].isSingleValueAcrossRow)
+  ) {
+    firstHeaderIdx++;
+  }
+  const firstStubHeader = (allGrid[firstHeaderIdx]?.[0] ?? "").trim().toLowerCase();
+  if (!firstStubHeader) {
+    return [{ grid: allGrid, metas: allMetas }];
+  }
+
+  const splitPoints: number[] = [0];
+  let seenDataRowsInCurrentBlock = 0;
+
+  for (let r = firstHeaderIdx + 1; r < allGrid.length - 1; r++) {
+    const row = allGrid[r];
+    const meta = allMetas[r];
+
+    if (hasMeasurementValuesInDataCols(row)) {
+      seenDataRowsInCurrentBlock++;
+      continue;
+    }
+
+    if (seenDataRowsInCurrentBlock < 2) {
+      continue;
+    }
+
+    // Trigger A: Full-width non-footer banner followed soon by a repeated stub header & numeric data
+    if (meta.isSingleValueAcrossRow && !isFooterNoteRow(row, meta)) {
+      let probe = r + 1;
+      while (
+        probe < allGrid.length - 1 &&
+        probe <= r + 3 &&
+        (allMetas[probe].isEmpty || allMetas[probe].isSingleValueAcrossRow)
+      ) {
+        probe++;
+      }
+      const nextStub = (allGrid[probe]?.[0] ?? "").trim().toLowerCase();
+      const hasDataAfter = allGrid
+        .slice(probe + 1, Math.min(allGrid.length, probe + 7))
+        .some((later) => hasMeasurementValuesInDataCols(later));
+      if (nextStub === firstStubHeader && hasDataAfter) {
+        splitPoints.push(r);
+        seenDataRowsInCurrentBlock = 0;
+        r = probe;
+        continue;
+      }
+    }
+
+    // Trigger B: Repeated stub header row mid-table (e.g. "Bulan | 2022 | ..." or multi-page header)
+    const currStub = (row[0] ?? "").trim().toLowerCase();
+    const prevWasBlank = r > 0 && allMetas[r - 1].isEmpty;
+    const dataColsHaveHeaderText = row.slice(1).some((c) => c.trim().length > 0);
+    if (
+      currStub === firstStubHeader &&
+      !meta.isSingleValueAcrossRow &&
+      dataColsHaveHeaderText &&
+      (prevWasBlank || meta.hasColspan || (meta.hasTh && !meta.hasTd))
+    ) {
+      const hasDataAfter = allGrid
+        .slice(r + 1, Math.min(allGrid.length, r + 7))
+        .some((later) => hasMeasurementValuesInDataCols(later));
+      if (hasDataAfter) {
+        splitPoints.push(r);
+        seenDataRowsInCurrentBlock = 0;
+      }
+    }
+  }
+
+  if (splitPoints.length === 1) {
+    return [{ grid: allGrid, metas: allMetas }];
+  }
+
+  const blocks: Array<{ grid: string[][]; metas: GridRowMeta[] }> = [];
+  for (let i = 0; i < splitPoints.length; i++) {
+    const start = splitPoints[i];
+    const end = i + 1 < splitPoints.length ? splitPoints[i + 1] : allGrid.length;
+    const subGrid = allGrid.slice(start, end);
+    const subMetas = allMetas.slice(start, end);
+    if (subGrid.some((row) => hasMeasurementValuesInDataCols(row))) {
+      // Re-base maxRowspanEnd relative to the sub-block start index
+      const rebasedMetas = subMetas.map((m, idx) => ({
+        ...m,
+        maxRowspanEnd: Math.max(idx, m.maxRowspanEnd - start),
+      }));
+      blocks.push({ grid: subGrid, metas: rebasedMetas });
+    }
+  }
+
+  return blocks.length > 0 ? blocks : [{ grid: allGrid, metas: allMetas }];
+}
+
+function mergeStackedTables(tables: ParsedBpsHtmlTable[]): ParsedBpsHtmlTable {
+  if (tables.length === 0) return { headers: [], rows: [] };
+  if (tables.length === 1) return tables[0];
+
+  const primary = tables[0];
+  const combinedNotes = Array.from(
+    new Set(tables.map((t) => t.notes).filter((n): n is string => Boolean(n)))
+  ).join(" | ");
+
+  // Case 1: Identical column headers across all blocks (e.g. continued multi-page table)
+  const sameHeaders = tables.every(
+    (t) =>
+      t.headers.length === primary.headers.length &&
+      t.headers.every((h, i) => h.toLowerCase() === primary.headers[i].toLowerCase())
+  );
+  if (sameHeaders) {
+    const mergedRows: Record<string, string | number | null>[] = [];
+    for (const tbl of tables) {
+      for (const row of tbl.rows) {
+        const normalized: Record<string, string | number | null> = {};
+        primary.headers.forEach((h, i) => {
+          normalized[h] = row[tbl.headers[i]] ?? null;
+        });
+        mergedRows.push(normalized);
+      }
+    }
+    return {
+      ...(primary.title ? { title: primary.title } : {}),
+      headers: primary.headers,
+      rows: mergedRows,
+      ...(combinedNotes ? { notes: combinedNotes } : {}),
+    };
+  }
+
+  // Case 2: Shared stub column (e.g. "Bulan") with overlapping row keys across period blocks -> merge side-by-side
+  const stubHeader = primary.headers[0];
+  const allShareStub =
+    Boolean(stubHeader) &&
+    tables.every(
+      (t) =>
+        t.headers.length >= 2 &&
+        t.headers[0].toLowerCase() === stubHeader.toLowerCase()
+    );
+
+  if (allShareStub) {
+    const primaryKeys = new Set(
+      primary.rows
+        .map((r) => String(r[stubHeader] ?? "").trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const hasOverlap = tables.slice(1).some((t) =>
+      t.rows.some((r) =>
+        primaryKeys.has(String(r[t.headers[0]] ?? "").trim().toLowerCase())
+      )
+    );
+
+    if (hasOverlap) {
+      const mergedHeaders: string[] = [stubHeader];
+      const usedHeaders = new Set<string>([stubHeader.toLowerCase()]);
+      const keyOrder: string[] = [];
+      const rowMap = new Map<string, Record<string, string | number | null>>();
+
+      const ensureRow = (keyDisplay: string): Record<string, string | number | null> => {
+        const keyNorm = keyDisplay.trim().toLowerCase();
+        let existing = rowMap.get(keyNorm);
+        if (!existing) {
+          existing = { [stubHeader]: keyDisplay };
+          rowMap.set(keyNorm, existing);
+          keyOrder.push(keyNorm);
+        }
+        return existing;
+      };
+
+      for (let tIdx = 0; tIdx < tables.length; tIdx++) {
+        const tbl = tables[tIdx];
+        const tblStub = tbl.headers[0];
+        const blockPrefix = tbl.title?.match(/\b(?:19|20)\d{2}\b/)?.[0] || `Bagian ${tIdx + 1}`;
+        const colMapping: Array<{ orig: string; target: string }> = [];
+
+        for (const h of tbl.headers.slice(1)) {
+          let target = h;
+          if (usedHeaders.has(target.toLowerCase())) {
+            target = `${blockPrefix} - ${h}`;
+          }
+          let suffix = 2;
+          while (usedHeaders.has(target.toLowerCase())) {
+            target = `${h} (${suffix++})`;
+          }
+          usedHeaders.add(target.toLowerCase());
+          mergedHeaders.push(target);
+          colMapping.push({ orig: h, target });
+        }
+
+        for (const row of tbl.rows) {
+          const stubVal = String(row[tblStub] ?? "").trim();
+          if (!stubVal) continue;
+          const targetRow = ensureRow(stubVal);
+          for (const { orig, target } of colMapping) {
+            targetRow[target] = row[orig] ?? null;
+          }
+        }
+      }
+
+      const mergedRows = keyOrder.map((k) => {
+        const base = rowMap.get(k)!;
+        const full: Record<string, string | number | null> = {};
+        for (const h of mergedHeaders) {
+          full[h] = base[h] ?? null;
+        }
+        return full;
+      });
+
+      return {
+        ...(primary.title ? { title: primary.title } : {}),
+        headers: mergedHeaders,
+        rows: mergedRows,
+        ...(combinedNotes ? { notes: combinedNotes } : {}),
+      };
+    }
+  }
+
+  return primary;
+}
+
+/**
+ * Parses all sub-tables found inside a BPS HTML `<table>` string (including
+ * stacked multi-period Excel sheets).
+ */
+export function parseBpsHtmlTables(html: string): ParsedBpsHtmlTable[] {
+  if (!html || !html.trim()) {
+    return [];
+  }
+
+  const normalizedHtml = decodeHtmlEntitiesIfEscaped(html);
+  const $ = cheerio.load(normalizedHtml);
+  const $table = $("table").first();
+  if ($table.length === 0) {
+    return [];
+  }
+
+  const $theadRows = $table.find("> thead > tr");
+  const $tbodyRows = $table.find("> tbody > tr");
+
+  if ($theadRows.length > 0) {
+    const expandedHead = expandTableRowsToGridWithMeta($, $theadRows);
+    const expandedBody = expandTableRowsToGridWithMeta($, $tbodyRows);
+    const headCount = expandedHead.grid.length;
+    const maxCols = Math.max(
+      expandedHead.grid[0]?.length ?? 0,
+      expandedBody.grid[0]?.length ?? 0
+    );
+    const padRow = (row: string[]) =>
+      row.length < maxCols ? [...row, ...Array(maxCols - row.length).fill("")] : row;
+    const combinedGrid = [
+      ...expandedHead.grid.map(padRow),
+      ...expandedBody.grid.map(padRow),
+    ];
+    const combinedMetas = [
+      ...expandedHead.metas,
+      ...expandedBody.metas.map((m) => ({
+        ...m,
+        maxRowspanEnd: m.maxRowspanEnd + headCount,
+      })),
+    ];
+    const parsed = parseGridBlock(combinedGrid, combinedMetas, headCount);
+    return parsed.headers.length > 0 ? [parsed] : [];
+  }
+
+  const $allRows = $table.find("> tbody > tr, > tr");
+  if ($allRows.length === 0) {
+    return [];
+  }
+
+  const { grid: allGrid, metas: allMetas } = expandTableRowsToGridWithMeta($, $allRows);
+  const segments = splitStackedGridBlocks(allGrid, allMetas);
+  return segments
+    .map((seg) => parseGridBlock(seg.grid, seg.metas))
+    .filter((tbl) => tbl.headers.length > 0);
+}
+
+/**
+ * Parses an HTML `<table>` string (including Excel-exported BPS static tables with
+ * full-width title banners, multi-level `<td>` `rowspan`/`colspan` headers,
+ * bilingual ID/EN header rows, dual-stub `No | Wilayah` layouts, section divider
+ * rows, stacked multi-period sheets, column-numbering rows `(1) (2)`, and footer
+ * source/note rows) into clean flat `headers` and typed `rows` objects.
+ */
+export function parseBpsHtmlTable(html: string): {
+  headers: string[];
+  rows: Record<string, string | number | null>[];
+  notes?: string;
+} {
+  const tables = parseBpsHtmlTables(html);
+  if (tables.length === 0) {
+    return { headers: [], rows: [] };
+  }
+  const merged = mergeStackedTables(tables);
+  return {
+    headers: merged.headers,
+    rows: merged.rows,
+    ...(merged.notes ? { notes: merged.notes } : {}),
+  };
 }
 
 /** Searches BPS static tables via `/list/model/statictable/`. */
@@ -752,7 +1179,7 @@ export async function getStaticTableDetail(
 
   const tableTitle = cleanBpsText(detail.title) || `Tabel ${tableId}`;
   const tableSubject = cleanBpsText(detail.subj);
-  const tableNotes = cleanBpsText(detail.note);
+  const tableNotes = cleanBpsText(detail.note) || parsed.notes || "";
   const cleanDomain = normalizeWebApiDomain(domain);
   const resolvedTableId = String(detail.table_id ?? tableId);
   const specificUrl =
@@ -2059,6 +2486,7 @@ export async function getCsaTableDetail(
   if (tableHtml.trim()) {
     const parsed = parseBpsHtmlTable(tableHtml);
     if (parsed.headers.length > 0 && parsed.rows.length > 0) {
+      const csaNotes = cleanBpsText(detail.note) || parsed.notes || "";
       return {
         id: resolvedId,
         title,
@@ -2069,6 +2497,7 @@ export async function getCsaTableDetail(
         ...(detailUnit ? { unit: detailUnit } : {}),
         headers: parsed.headers,
         rows: parsed.rows.map((r) => parsed.headers.map((h) => r[h] ?? null)),
+        ...(csaNotes ? { notes: csaNotes } : {}),
         ...(detail.excel ? { excelUrl: String(detail.excel) } : {}),
         ...(specificCsaUrl ? { officialUrl: specificCsaUrl } : {}),
         apiEndpoint,
