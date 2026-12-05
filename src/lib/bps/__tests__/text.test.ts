@@ -33,4 +33,12 @@ describe("cleanBpsText", () => {
       cleanBpsText("&amp;lt;sup&amp;gt;1&amp;lt;/sup&amp;gt; Inflasi <script>alert(1)</script>2026"),
     ).toBe("Inflasi 2026");
   });
+
+  it("normalizes common BPS Latin-1/UTF-8 mojibake artifacts inside dynamic variable notes", () => {
+    const rawNote =
+      "<p><br /></p><p>Sumber: BPS, Susenas.</p><p>Catatan:\u00c2\u00a0- Total rumah tangga\u00c2\u00a0di perkotaan - Nilai tahun 2017\u00e2\u20ac\u20122019 tidak tersedia</p>";
+    expect(cleanBpsText(rawNote)).toBe(
+      "Sumber: BPS, Susenas. Catatan: - Total rumah tangga di perkotaan - Nilai tahun 2017-2019 tidak tersedia",
+    );
+  });
 });

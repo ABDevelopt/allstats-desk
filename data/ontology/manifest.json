@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "builtAt": "2026-12-05T02:29:42Z",
+  "kbliEdition": "KBLI 2025 (22 Kategori A-V, 1.559 kode 5-digit)",
+  "kbjiEdition": "KBJI 2026 (10 Golongan Pokok 0-9, 2.379 kode 6-digit)",
+  "runtimeSqliteMb": 6.81,
+  "runtimeSqliteSha256": "cf9f3a944f9f5fbb0a6386a78f01f0a36c796343ccd51e6556732400fa51853e",
+  "sectoralSqliteMb": 41.79,
+  "counts": {
+    "csa": 40,
+    "hs_code": 490,
+    "ms_sds_live_sds": 1182,
+    "ms_sds_live_konsep": 648,
+    "ms_sds_live_klasifikasi_nodes": 1803,
+    "sdsn_local_added": 862,
+    "sirusa_konsep_added": 1805,
+    "kbli2025_nodes": 1668,
+    "kbji2026_nodes": 2836,
+    "mskeg_dasar_canonical": 571,
+    "msind_dasar_canonical": 1509,
+    "msvar_dasar_canonical": 944,
+    "tier3_sectoral_msind": 20287,
+    "tier3_sectoral_msvar": 55455
+  },
+  "dedupStats": {
+    "sdsn_local": {
+      "files": 23,
+      "raw": 2300,
+      "unique_ids": 2300
+    },
+    "mskeg": {
+      "files": 329,
+      "raw": 32846,
+      "unique_ids": 32846,
+      "dups_removed": 0
+    },
+    "msind": {
+      "files": 250,
+      "raw": 24446,
+      "unique_ids": 24191,
+      "dups_removed": 255
+    },
+    "msvar": {
+      "files": 1044,
+      "raw": 104335,
+      "unique_ids": 102165,
+      "dups_removed": 2170
+    },
+    "orphans": {
+      "msind_orphan_fk": 236,
+      "msvar_orphan_fk": 767
+    }
+  }
+}

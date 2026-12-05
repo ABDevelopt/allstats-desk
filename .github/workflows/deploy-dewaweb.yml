@@ -6,6 +6,9 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-dewaweb
   cancel-in-progress: false
@@ -18,16 +21,22 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Setup Node.js 24 (matches Dewaweb nodevenv)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Validate BPS Ontology integrity
+        run: npm run ontology:validate
 
       - name: Run TypeScript typecheck
         run: npm run typecheck
@@ -43,13 +52,18 @@ jobs:
 
       - name: Package production artifact
         run: |
+          EXTRA_PATHS=""
+          if [ -d data/ontology ]; then
+            EXTRA_PATHS="data/ontology"
+          fi
           tar --exclude='.next/cache' -czf deploy-bundle.tar.gz \
             .next \
             public \
             server.js \
             next.config.ts \
             package.json \
-            package-lock.json
+            package-lock.json \
+            $EXTRA_PATHS
           ls -lh deploy-bundle.tar.gz
 
       - name: Upload and activate release on Dewaweb
@@ -59,12 +73,13 @@ jobs:
           DEWAWEB_SSH_USER: ${{ secrets.DEWAWEB_SSH_USER }}
           DEWAWEB_APP_DIR: ${{ secrets.DEWAWEB_APP_DIR }}
           DEWAWEB_SSH_KEY: ${{ secrets.DEWAWEB_SSH_KEY }}
+          DEWAWEB_SSH_KNOWN_HOSTS: ${{ secrets.DEWAWEB_SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
 
-          for var in DEWAWEB_SSH_HOST DEWAWEB_SSH_PORT DEWAWEB_SSH_USER DEWAWEB_APP_DIR DEWAWEB_SSH_KEY; do
+          for var in DEWAWEB_SSH_HOST DEWAWEB_SSH_PORT DEWAWEB_SSH_USER DEWAWEB_APP_DIR DEWAWEB_SSH_KEY DEWAWEB_SSH_KNOWN_HOSTS; do
             if [ -z "${!var:-}" ]; then
-              echo "::error::Missing required GitHub Secret: $var"
+              echo "::error::Missing required GitHub Secret: $var (configure pinned SSH host key in DEWAWEB_SSH_KNOWN_HOSTS to prevent SSH MITM)"
               exit 1
             fi
           done
@@ -73,13 +88,14 @@ jobs:
           chmod 700 ~/.ssh
           printf '%s\n' "$DEWAWEB_SSH_KEY" > ~/.ssh/id_dewaweb
           chmod 600 ~/.ssh/id_dewaweb
-          ssh-keyscan -p "$DEWAWEB_SSH_PORT" -H "$DEWAWEB_SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          printf '%s\n' "$DEWAWEB_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
 
-          SSH_OPTS="-i ~/.ssh/id_dewaweb -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+          SSH_OPTS="-i ~/.ssh/id_dewaweb -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
           REMOTE="${DEWAWEB_SSH_USER}@${DEWAWEB_SSH_HOST}"
 
-          # Ensure target directory exists and upload compressed bundle
-          ssh $SSH_OPTS -p "$DEWAWEB_SSH_PORT" "$REMOTE" "mkdir -p '$DEWAWEB_APP_DIR'"
+          # Ensure target directory exists using safe positional argument quoting
+          ssh $SSH_OPTS -p "$DEWAWEB_SSH_PORT" "$REMOTE" 'bash -s' -- "$DEWAWEB_APP_DIR" <<< 'mkdir -p -- "$1"'
           scp $SSH_OPTS -P "$DEWAWEB_SSH_PORT" deploy-bundle.tar.gz "${REMOTE}:${DEWAWEB_APP_DIR}/.deploy-bundle.tar.gz"
 
           # Extract safely, preserve .env & node_modules symlink, install prod deps only if lockfile changed, restart Passenger
@@ -112,6 +128,17 @@ jobs:
           fi
           mv .deploy-stage/public public
           rm -rf public.old
+
+          # Swap data/ontology atomically when included in bundle
+          if [ -d .deploy-stage/data/ontology ]; then
+            mkdir -p data
+            rm -rf data/ontology.old
+            if [ -d data/ontology ]; then
+              mv data/ontology data/ontology.old
+            fi
+            mv .deploy-stage/data/ontology data/ontology
+            rm -rf data/ontology.old
+          fi
 
           # Update runtime entrypoints and manifests (keeps .env / .env.local untouched)
           cp -f .deploy-stage/server.js server.js

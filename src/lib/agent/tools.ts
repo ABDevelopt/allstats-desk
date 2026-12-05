@@ -1,6 +1,12 @@
 import { Type, type FunctionDeclaration } from "@google/genai";
+import { isSafeBpsHttpsUrl } from "@/lib/security/client-url";
 import { resolveDomainFromQuery } from "@/lib/bps/domain-resolver";
 import { getBpsConceptById, resolveBpsOntology } from "@/lib/bps/ontology";
+import {
+  lookupBpsKnowledge,
+  parseClassificationQuery,
+  resolveBpsClassification,
+} from "@/lib/bps/ontology/sqlite-store";
 import { extractTableFromPublicationPdf } from "@/lib/bps/pdf-extractor";
 import {
   globalSearchBps,
@@ -23,7 +29,6 @@ import {
   dynamicDataToTableAndChart,
   getCsaTableDetail,
   getDynamicData,
-  getPublicationDetail,
   getStaticTableDetail,
   getStrategicIndicators,
   indicatorsToTable,
@@ -31,6 +36,7 @@ import {
   listPressReleases,
   listPublications,
   normalizeBpsCoverUrl,
+  resolvePublicationMetadata,
   searchBpsContent,
   searchRankedDynamicVars,
   searchStaticTables,
@@ -73,10 +79,63 @@ function pushUniqueChart(acc: AgentAccumulator, chart: BpsChartSeries): void {
   }
 }
 
+export function mergeResourceMetadata(
+  existing: BpsResourceItem,
+  incoming: BpsResourceItem,
+): BpsResourceItem {
+  const upgradedKind =
+    existing.kind === "search" && incoming.kind !== "search"
+      ? incoming.kind
+      : existing.kind;
+  return {
+    ...existing,
+    kind: upgradedKind,
+    title:
+      incoming.title && incoming.title.length > existing.title.length
+        ? incoming.title
+        : existing.title,
+    domain:
+      existing.domain && existing.domain !== "all"
+        ? existing.domain
+        : (incoming.domain ?? existing.domain),
+    domainName:
+      existing.domainName && existing.domainName !== "Semua Domain BPS"
+        ? existing.domainName
+        : (incoming.domainName ?? existing.domainName),
+    abstract: existing.abstract || incoming.abstract,
+    date: existing.date || incoming.date,
+    pdfUrl: existing.pdfUrl || incoming.pdfUrl,
+    slideUrl: existing.slideUrl || incoming.slideUrl,
+    coverUrl: existing.coverUrl || incoming.coverUrl,
+    officialUrl: existing.officialUrl || incoming.officialUrl,
+    apiEndpoint: existing.apiEndpoint || incoming.apiEndpoint,
+    size: existing.size || incoming.size,
+    issn: existing.issn || incoming.issn,
+    katNo: existing.katNo || incoming.katNo,
+    value: existing.value ?? incoming.value,
+    unit: existing.unit || incoming.unit,
+  };
+}
+
 function pushUniqueResource(acc: AgentAccumulator, item: BpsResourceItem): void {
-  if (!acc.resources.some((r) => r.kind === item.kind && r.id === item.id)) {
-    acc.resources.push(item);
+  const existingIdx = acc.resources.findIndex(
+    (r) =>
+      (r.kind === item.kind && r.id === item.id) ||
+      (Boolean(item.officialUrl) &&
+        Boolean(r.officialUrl) &&
+        r.officialUrl === item.officialUrl) ||
+      (Boolean(item.id) &&
+        r.id === item.id &&
+        (r.kind === "publication" || item.kind === "publication")),
+  );
+  if (existingIdx >= 0) {
+    acc.resources[existingIdx] = mergeResourceMetadata(
+      acc.resources[existingIdx],
+      item,
+    );
+    return;
   }
+  acc.resources.push(item);
 }
 
 function pushUniqueSource(
@@ -197,13 +256,34 @@ export function searchHitToResource(
 ): BpsResourceItem {
   const officialUrl = pickSpecificBpsUrl(hit.url);
   const coverUrl = normalizeBpsCoverUrl(hit.coverUrl, hit.domain);
+  const lowerCategory = hit.category?.toLowerCase() ?? "";
+  const lowerUrl = hit.url.toLowerCase();
   const isInfographic =
     preferredKind === "infographic" ||
-    hit.category?.toLowerCase().includes("infografis") ||
-    hit.url.toLowerCase().includes("/infographic");
+    lowerCategory.includes("infografis") ||
+    lowerUrl.includes("/infographic");
+  const isPublication =
+    !isInfographic &&
+    (preferredKind === "publication" ||
+      lowerCategory.includes("publikasi") ||
+      lowerCategory.includes("publication") ||
+      /\/(?:id|en)\/publication\//i.test(hit.url));
+  const isPressRelease =
+    !isInfographic &&
+    !isPublication &&
+    (preferredKind === "pressrelease" ||
+      lowerCategory === "brs" ||
+      lowerCategory.includes("berita resmi") ||
+      /\/(?:id|en)\/pressrelease\//i.test(hit.url));
   return {
     id: hit.id || `search-${index}-${hit.url.slice(-24)}`,
-    kind: isInfographic ? "infographic" : (preferredKind ?? "search"),
+    kind: isInfographic
+      ? "infographic"
+      : isPublication
+        ? "publication"
+        : isPressRelease
+          ? "pressrelease"
+          : (preferredKind ?? "search"),
     title: hit.title,
     domain: hit.domain ?? "all",
     domainName: hit.domainName,
@@ -219,14 +299,19 @@ export const BPS_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "resolve_bps_concept",
     description:
-      "Resolve everyday Indonesian statistical terms or difficult BPS technical acronyms/concepts (e.g. 'daya beli petani', 'kesenjangan kaya miskin', 'P1 dan P2', 'ADHB vs ADHK', 'TPT vs TPAK', 'NTP', 'TPK', 'RLMT', 'IPM', 'ICOR') into official BPS terminology, catalog search keywords, plain-language definitions, disambiguation notes, and related indicators.",
+      "Resolve everyday Indonesian statistical terms, BPS acronyms/concepts (e.g. 'daya beli petani', 'P1 dan P2', 'ADHB vs ADHK', 'TPT vs TPAK', 'NTP', 'TPK', 'IPM', 'Sensus Ekonomi'), official SDSN/SIRUSA definitions, and hierarchical BPS statistical classifications (KBLI 2025 22-category A-V / 5-digit codes, KBJI 2026 6-digit XXXX.XX codes, HS codes) into official BPS terminology, catalog search keywords, plain-language definitions, disambiguation notes, and related indicators.",
     parameters: {
       type: Type.OBJECT,
       properties: {
         query: {
           type: Type.STRING,
           description:
-            "User statistical term, layman phrase, or BPS acronym to resolve.",
+            "User statistical term, layman phrase, BPS acronym, SDSN concept, or KBLI 2025 / KBJI 2026 / HS classification code or description to resolve.",
+        },
+        scheme: {
+          type: Type.STRING,
+          description:
+            "Optional classification scheme filter: 'kbli2025', 'kbji2026', 'hs', 'sdsn', 'sirusa', 'csa', or 'mskeg'.",
         },
       },
       required: ["query"],
@@ -538,13 +623,97 @@ export const BPS_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   },
 ];
 
-function asString(val: unknown, fallback = ""): string {
-  return typeof val === "string" ? val.trim() : typeof val === "number" ? String(val) : fallback;
+const KNOWN_TOOL_NAMES = new Set(
+  BPS_TOOL_DECLARATIONS.map((d) => d.name).filter((n): n is string => Boolean(n)),
+);
+
+const ALLOWED_CONCEPT_SCHEMES = new Set([
+  "kbli2025",
+  "kbli2020",
+  "kbji2026",
+  "hs",
+  "sdsn",
+  "sdsn_klasifikasi",
+  "sirusa",
+  "csa",
+  "mskeg",
+  "kbki",
+]);
+
+const SAFE_ID_PATTERN = /^[a-zA-Z0-9._:+-]{1,64}$/;
+const SAFE_DIMENSION_FILTER_PATTERN = /^[a-zA-Z0-9;._-]{1,128}$/;
+const SAFE_DATE_PARAM_PATTERN = /^(?:19|20)\d{2}(?:-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))?$/;
+const CONTROL_CHAR_STRIP = /[\u0000-\u001f\u007f]+/g;
+
+function normalizeToolArgs(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {};
+  }
+  return raw as Record<string, unknown>;
 }
 
-function asPositiveInt(val: unknown, fallback = 1): number {
+function asString(val: unknown, fallback = "", maxLength = 300): string {
+  const raw =
+    typeof val === "string"
+      ? val
+      : typeof val === "number" && Number.isFinite(val)
+        ? String(val)
+        : fallback;
+  return raw.replace(CONTROL_CHAR_STRIP, " ").trim().slice(0, maxLength);
+}
+
+function asPositiveInt(val: unknown, fallback = 1, max = 50): number {
   const n = typeof val === "number" ? val : Number(val);
-  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(max, Math.floor(n));
+}
+
+function asOptionalClampedInt(
+  val: unknown,
+  min: number,
+  max: number,
+): number | undefined {
+  if (val === undefined || val === null || val === "") return undefined;
+  const n = typeof val === "number" ? val : Number(val);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+
+function asOptionalBoundedInt(
+  val: unknown,
+  min: number,
+  max: number,
+): number | undefined {
+  if (val === undefined || val === null || val === "") return undefined;
+  const n = typeof val === "number" ? val : Number(val);
+  if (!Number.isFinite(n)) return undefined;
+  const truncated = Math.trunc(n);
+  if (truncated < min || truncated > max) return undefined;
+  return truncated;
+}
+
+function asSafeId(val: unknown): string {
+  const candidate = asString(val, "", 64);
+  if (!candidate || candidate === "." || candidate === ".." || candidate.includes("..")) {
+    return "";
+  }
+  return SAFE_ID_PATTERN.test(candidate) ? candidate : "";
+}
+
+function asSafeDimensionFilter(val: unknown): string | undefined {
+  const candidate = asString(val, "", 128);
+  if (!candidate || candidate.includes("..")) return undefined;
+  return SAFE_DIMENSION_FILTER_PATTERN.test(candidate) ? candidate : undefined;
+}
+
+function asSafeDateParam(val: unknown): string | undefined {
+  const candidate = asString(val, "", 16);
+  return SAFE_DATE_PARAM_PATTERN.test(candidate) ? candidate : undefined;
+}
+
+function asSafeConceptScheme(val: unknown): string | undefined {
+  const candidate = asString(val, "", 32).toLowerCase();
+  return ALLOWED_CONCEPT_SCHEMES.has(candidate) ? candidate : undefined;
 }
 
 function resolveEffectiveDomain(
@@ -602,20 +771,42 @@ function summarizeTableForModel(table: BpsTableResult): Record<string, unknown> 
  */
 export async function executeAgentTool(
   name: string,
-  args: Record<string, unknown>,
+  rawArgs: Record<string, unknown>,
   accumulator: AgentAccumulator = createAgentAccumulator(),
 ): Promise<Record<string, unknown>> {
+  const args = normalizeToolArgs(rawArgs);
+  if (!KNOWN_TOOL_NAMES.has(name)) {
+    return { error: `Unknown tool: ${asString(name, "unknown", 64)}` };
+  }
   if (!accumulator.toolsCalled.includes(name)) {
     accumulator.toolsCalled.push(name);
   }
 
   switch (name) {
     case "resolve_bps_concept": {
-      const query = asString(args.query);
+      const query = asString(args.query, "", 240);
+      const scheme = asSafeConceptScheme(args.scheme);
       if (!query) {
         return { activated: false, matches: [], error: "Parameter 'query' is required." };
       }
       const resolved = resolveBpsOntology(query, { maxMatches: 4 });
+      const parsedClass = parseClassificationQuery(query, scheme);
+      const shouldCheckClassification =
+        Boolean(parsedClass.scheme) ||
+        Boolean(parsedClass.code) ||
+        (scheme !== undefined && ["kbli2025", "kbli2020", "kbji2026", "hs", "sdsn_klasifikasi"].includes(scheme.toLowerCase()));
+
+      const classification = shouldCheckClassification
+        ? resolveBpsClassification(query, { scheme, limit: 6, includeHierarchy: true })
+        : null;
+
+      const knowledge = lookupBpsKnowledge(query, {
+        limit: 5,
+        tiers: [1],
+        schemes: scheme && !shouldCheckClassification ? [scheme] : undefined,
+        includeTier0: false,
+      });
+
       return {
         activated: resolved.activated,
         expandedKeywords: resolved.expandedKeywords,
@@ -643,6 +834,30 @@ export async function executeAgentTool(
           acronyms: r.acronyms,
           plainDefinition: r.plainDefinition,
         })),
+        standardMetadata: knowledge.records.slice(0, 4).map((r) => ({
+          id: r.id,
+          scheme: r.scheme,
+          code: r.code ?? null,
+          prefLabel: r.prefLabel,
+          definition: r.definition,
+          unit: r.unit ?? null,
+          measure: r.measure ?? null,
+          formula: r.formula ?? null,
+          subjectCsa: r.subjectCsa ?? null,
+          sourceSurvey: r.sourceSurvey ?? null,
+        })),
+        ...(classification && classification.matches.length > 0
+          ? {
+              classification: {
+                scheme: classification.detectedScheme,
+                code: classification.detectedCode,
+                exactMatch: classification.exactMatch,
+                parent: classification.parent,
+                children: classification.children.slice(0, 5),
+                matches: classification.matches.slice(0, 5),
+              },
+            }
+          : {}),
       };
     }
 
@@ -704,9 +919,9 @@ export async function executeAgentTool(
       const model: BpsSearchContentModel = allowedModels.has(rawModel as BpsSearchContentModel)
         ? (rawModel as BpsSearchContentModel)
         : "publication";
-      const page = asPositiveInt(args.page, 1);
-      const from = asString(args.from) || undefined;
-      const to = asString(args.to) || undefined;
+      const page = asPositiveInt(args.page, 1, 50);
+      const from = asSafeDateParam(args.from);
+      const to = asSafeDateParam(args.to);
 
       if (!keyword) {
         return { results: [], error: "Parameter 'keyword' is required." };
@@ -731,28 +946,38 @@ export async function executeAgentTool(
         let pushedPubResource = false;
         if (model === "publication" && hit.id && idx < 3) {
           const hitDomain = /^\d{4}$/.test(hit.domain ?? "") ? hit.domain! : domain;
-          const pubDetail = await getPublicationDetail(hitDomain, hit.id).catch(() => null);
+          const pubDetail = await resolvePublicationMetadata(hitDomain, {
+            pubId: hit.id,
+            title: hit.title,
+          }).catch(() => null);
           if (pubDetail) {
             const mergedPub = {
               ...pubDetail,
               cover: pubDetail.cover ?? hit.coverUrl,
+              officialUrl: pubDetail.officialUrl ?? pickSpecificBpsUrl(hit.url),
             };
             coverUrl = mergedPub.cover ?? coverUrl;
-            if (mergedPub.pdf) {
-              pdfUrl = mergedPub.pdf;
-              pubDetailUrl = pickSpecificBpsUrl(mergedPub.officialUrl);
-              pushUniqueResource(
-                accumulator,
-                publicationToResource(mergedPub, accumulator.resolvedDomain),
-              );
-              pushedPubResource = true;
-            }
+            pdfUrl = mergedPub.pdf;
+            pubDetailUrl = pickSpecificBpsUrl(mergedPub.officialUrl);
+            pushUniqueResource(
+              accumulator,
+              publicationToResource(mergedPub, accumulator.resolvedDomain),
+            );
+            pushedPubResource = true;
           }
         }
         if (!pushedPubResource) {
+          const fallbackKind: BpsResourceItem["kind"] | undefined =
+            model === "infographic"
+              ? "infographic"
+              : model === "publication"
+                ? "publication"
+                : model === "pressrelease"
+                  ? "pressrelease"
+                  : undefined;
           pushUniqueResource(
             accumulator,
-            searchHitToResource(hit, idx, model === "infographic" ? "infographic" : undefined),
+            searchHitToResource(hit, idx, fallbackKind),
           );
         }
         const preferredUrl =
@@ -796,8 +1021,13 @@ export async function executeAgentTool(
 
     case "get_yearbook_tables": {
       const domain = resolveEffectiveDomain(args.domain, accumulator);
-      const tableId = asString(args.tableId);
-      const year = args.year !== undefined ? asPositiveInt(args.year, 0) || undefined : undefined;
+      const rawTableId = asString(args.tableId, "", 64);
+      const tableId = asSafeId(args.tableId);
+      const year = asOptionalBoundedInt(args.year, 1900, 2100);
+
+      if (rawTableId && !tableId) {
+        return { found: false, domain, error: "Parameter 'tableId' tidak valid." };
+      }
 
       if (tableId) {
         const table = await getCsaTableDetail(domain, tableId, year);
@@ -832,8 +1062,8 @@ export async function executeAgentTool(
         };
       }
 
-      const subject = args.subject !== undefined ? asPositiveInt(args.subject, 0) || undefined : undefined;
-      const page = asPositiveInt(args.page, 1);
+      const subject = asOptionalBoundedInt(args.subject, 1, 999_999);
+      const page = asPositiveInt(args.page, 1, 50);
       const items = await listCsaTables(domain, subject, page, 20);
       return {
         domain,
@@ -843,20 +1073,20 @@ export async function executeAgentTool(
     }
 
     case "read_publication_pdf": {
-      const pdfUrl = asString(args.pdfUrl);
-      const pubTitle = asString(args.pubTitle, "Publikasi BPS");
-      const query = asString(args.query);
+      const pdfUrl = asString(args.pdfUrl, "", 1024);
+      const pubTitle = asString(args.pubTitle, "Publikasi BPS", 300);
+      const query = asString(args.query, "", 240);
       const domain = resolveEffectiveDomain(args.domain, accumulator);
-      const rawMaxPages =
-        args.maxPages !== undefined && args.maxPages !== null && args.maxPages !== ""
-          ? Number(args.maxPages)
-          : 6;
-      const maxPages = Number.isFinite(rawMaxPages)
-        ? Math.min(10, Math.max(1, Math.trunc(rawMaxPages)))
-        : 6;
+      const maxPages = asOptionalClampedInt(args.maxPages, 1, 10) ?? 6;
 
       if (!pdfUrl || !query) {
         return { found: false, error: "Parameters 'pdfUrl' and 'query' are required." };
+      }
+      if (!isSafeBpsHttpsUrl(pdfUrl)) {
+        return {
+          found: false,
+          error: "URL PDF harus berasal dari domain resmi HTTPS *.bps.go.id.",
+        };
       }
 
       try {
@@ -943,9 +1173,9 @@ export async function executeAgentTool(
 
     case "get_static_table_detail": {
       const domain = resolveEffectiveDomain(args.domain, accumulator);
-      const tableId = asString(args.tableId);
+      const tableId = asSafeId(args.tableId);
       if (!tableId) {
-        return { found: false, error: "Parameter 'tableId' is required." };
+        return { found: false, error: "Parameter 'tableId' tidak valid atau kosong." };
       }
 
       const table = await getStaticTableDetail(domain, tableId);
@@ -1004,22 +1234,15 @@ export async function executeAgentTool(
 
     case "get_dynamic_data": {
       const domain = resolveEffectiveDomain(args.domain, accumulator);
-      const varId = asString(args.varId);
-      const th = asString(args.th) || undefined;
-      const vervar = asString(args.vervar) || undefined;
-      const turvar = asString(args.turvar) || undefined;
-      const turtahun = asString(args.turtahun) || undefined;
-      const rawYearCount =
-        args.yearCount !== undefined && args.yearCount !== null && args.yearCount !== ""
-          ? Number(args.yearCount)
-          : undefined;
-      const yearCount =
-        rawYearCount !== undefined && Number.isFinite(rawYearCount)
-          ? Math.min(10, Math.max(1, Math.trunc(rawYearCount)))
-          : undefined;
+      const varId = asSafeId(args.varId);
+      const th = asSafeDimensionFilter(args.th);
+      const vervar = asSafeDimensionFilter(args.vervar);
+      const turvar = asSafeDimensionFilter(args.turvar);
+      const turtahun = asSafeDimensionFilter(args.turtahun);
+      const yearCount = asOptionalClampedInt(args.yearCount, 1, 10);
 
       if (!varId) {
-        return { found: false, error: "Parameter 'varId' is required." };
+        return { found: false, error: "Parameter 'varId' tidak valid atau kosong." };
       }
 
       const options: GetDynamicDataOptions = {

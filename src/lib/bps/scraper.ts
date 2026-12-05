@@ -12,6 +12,19 @@ import {
 } from "./url";
 import { normalizeBpsCoverUrl } from "./webapi";
 import { cleanBpsText } from "./text";
+import {
+  getOntologyFallbackQuery,
+  resolveBpsOntology,
+  scoreTextAgainstOntology,
+} from "./ontology";
+import {
+  cleanSearchResultTitle,
+  extractQueryYearFilter,
+  fetchWithDedupAndRetry,
+  rankSearchResults,
+  scoreSearchResultStage1,
+} from "./search-utils";
+import { rerankCandidatesWithTransformer } from "./semantic-reranker";
 
 const BPS_SITE_BASE = "https://www.bps.go.id";
 const BPS_SEARCH_BASE = "https://searchengine.web.bps.go.id/search";
@@ -99,7 +112,7 @@ export function parseSearchHtml(html: string): BpsSearchResult[] {
 
   $("div.card-result").each((_, el) => {
     const $card = $(el);
-    const title =
+    const rawTitle =
       $card.find("h5.fw-medium").first().text().trim() ||
       $card.find("h5, h4").first().text().trim() ||
       $card.find("a").first().text().trim();
@@ -110,7 +123,7 @@ export function parseSearchHtml(html: string): BpsSearchResult[] {
       "";
     const url = normalizeAbsoluteBpsUrl(rawUrl);
 
-    if (!title && !url) return;
+    if (!rawTitle && !url) return;
 
     const snippet =
       $card.find("p.col-12").first().text().replace(/\s+/g, " ").trim() ||
@@ -120,10 +133,12 @@ export function parseSearchHtml(html: string): BpsSearchResult[] {
     const badgeText = $card.find(".badge").first().text().trim();
     const category = badgeText || inferCategoryFromUrl(url);
 
-    const dateText =
+    const rawDateText =
       $card.find("time").first().text().trim() ||
       $card.find("small, .text-muted, .text-secondary").first().text().trim() ||
       undefined;
+
+    const { title, date: dateText } = cleanSearchResultTitle(rawTitle, rawDateText);
 
     const id = extractIdFromUrl(url);
     const inferredDomain = inferDomainFromUrl(url);
@@ -154,11 +169,19 @@ export function parseSearchHtml(html: string): BpsSearchResult[] {
   return results;
 }
 
+const MAX_RSC_REF_DEPTH = 32;
+const FORBIDDEN_RSC_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 function resolveRscRefs(
   value: unknown,
   chunks: Map<string, unknown>,
-  visited = new Set<string>()
+  visited = new Set<string>(),
+  depth = 0
 ): unknown {
+  if (depth > MAX_RSC_REF_DEPTH) {
+    return undefined;
+  }
+
   if (typeof value === "string") {
     if (value === "$undefined") return undefined;
     if (value === "$NaN" || value === "$Infinity" || value === "$-Infinity") return null;
@@ -169,7 +192,7 @@ function resolveRscRefs(
       if (chunks.has(refId) && !visited.has(refId)) {
         const nextVisited = new Set(visited);
         nextVisited.add(refId);
-        return resolveRscRefs(chunks.get(refId), chunks, nextVisited);
+        return resolveRscRefs(chunks.get(refId), chunks, nextVisited, depth + 1);
       }
     }
     return value;
@@ -177,7 +200,7 @@ function resolveRscRefs(
 
   if (Array.isArray(value)) {
     return value.map((item) => {
-      const resolved = resolveRscRefs(item, chunks, visited);
+      const resolved = resolveRscRefs(item, chunks, visited, depth + 1);
       return resolved === undefined ? null : resolved;
     });
   }
@@ -185,9 +208,17 @@ function resolveRscRefs(
   if (value !== null && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      const resolved = resolveRscRefs(v, chunks, visited);
+      if (FORBIDDEN_RSC_KEYS.has(k)) {
+        continue;
+      }
+      const resolved = resolveRscRefs(v, chunks, visited, depth + 1);
       if (resolved !== undefined) {
-        out[k] = resolved;
+        Object.defineProperty(out, k, {
+          value: resolved,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
     }
     return out;
@@ -335,9 +366,97 @@ async function postRscAction<T = unknown>(
   }
 }
 
+async function fetchGlobalSearchPage(
+  q: string,
+  content: "all" | "table" | "publication" | "pressrelease" | "news" | "infographic",
+  page: number,
+  mfd: string,
+  titleOnly: boolean,
+  sort: "relevansi" | "terbaru" = "relevansi"
+): Promise<BpsSearchResult[]> {
+  const url = new URL(BPS_SEARCH_BASE);
+  url.searchParams.set("mfd", mfd);
+  url.searchParams.set("q", q.trim());
+  url.searchParams.set("content", content);
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("title", titleOnly ? "1" : "0");
+  url.searchParams.set("from", "all");
+  url.searchParams.set("to", "all");
+  url.searchParams.set("sort", sort);
+
+  const reqUrl = url.toString();
+  try {
+    const res = await fetchWithDedupAndRetry(`se:${reqUrl}`, async () => {
+      const response = await fetch(reqUrl, {
+        headers: {
+          accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
+          "user-agent": DEFAULT_USER_AGENT,
+        },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) {
+        return { status: response.status, data: [] as BpsSearchResult[] };
+      }
+      const html = await response.text();
+      const parsed = parseSearchHtml(html);
+      const scoped =
+        mfd === "all"
+          ? parsed
+          : parsed.map((item) => ({
+              ...item,
+              domain: mfd,
+            }));
+      return { status: response.status, data: scoped };
+    });
+    return res.data;
+  } catch {
+    return [];
+  }
+}
+
+function mergeUniqueSearchResults(
+  base: BpsSearchResult[],
+  extra: BpsSearchResult[]
+): BpsSearchResult[] {
+  if (extra.length === 0) return base;
+  const seen = new Set(base.map((item) => (item.url || item.title).toLowerCase()));
+  return [
+    ...base,
+    ...extra.filter((item) => {
+      const key = (item.url || item.title).toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }),
+  ];
+}
+
+function areAllDatedResultsStale(
+  items: BpsSearchResult[],
+  explicitYears: number[]
+): boolean {
+  if (items.length === 0) return false;
+  if (explicitYears.some((y) => y < 2020)) return false;
+  let datedCount = 0;
+  let newestYear = 0;
+  for (const item of items) {
+    const m = `${item.date ?? ""} ${item.title}`.match(/\b(19\d{2}|20\d{2})\b/g);
+    if (!m) continue;
+    datedCount++;
+    for (const y of m) {
+      const n = Number(y);
+      if (n > newestYear) newestYear = n;
+    }
+  }
+  return datedCount > 0 && newestYear > 0 && newestYear < 2020;
+}
+
 /**
  * Queries `searchengine.web.bps.go.id` (AllStats Search / Deep Search) for BPS content
  * across tables, publications, press releases, news, and infographics, scoped by `mfd` domain.
+ * Applies year hygiene, ontology-guided fallback rewriting, recency fallback (`sort=terbaru`),
+ * Stage-1 Hybrid Ranking, and Stage-2 Transformer Cross-Encoder Reranking.
  */
 export async function globalSearchBps(
   q: string,
@@ -348,38 +467,84 @@ export async function globalSearchBps(
 ): Promise<BpsSearchResult[]> {
   const rawDomain = domain.trim().toLowerCase();
   const mfd = /^\d{4}$/.test(rawDomain) ? rawDomain : "all";
-  const url = new URL(BPS_SEARCH_BASE);
-  url.searchParams.set("mfd", mfd);
-  url.searchParams.set("q", q.trim());
-  url.searchParams.set("content", content);
-  url.searchParams.set("page", String(page));
-  url.searchParams.set("title", titleOnly ? "1" : "0");
-  url.searchParams.set("from", "all");
-  url.searchParams.set("to", "all");
-  url.searchParams.set("sort", "relevansi");
+  const yearFilter = extractQueryYearFilter(q);
+  const effectiveQ = yearFilter.cleanedQuery || q.trim();
 
-  try {
-    const response = await fetch(url.toString(), {
-      headers: {
-        accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "accept-language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
-        "user-agent": DEFAULT_USER_AGENT,
-      },
-      signal: AbortSignal.timeout(15_000),
+  const primary = await fetchGlobalSearchPage(
+    effectiveQ,
+    content,
+    page,
+    mfd,
+    titleOnly,
+    "relevansi"
+  );
+
+  const ontology = resolveBpsOntology(q);
+  let merged = primary;
+
+  // 1. Ontology fallback for layman/technical phrases when primary missed strong hits
+  if (page === 1 && ontology.activated) {
+    const fallbackQ = getOntologyFallbackQuery(effectiveQ, ontology, {
+      preserveExtraTokens: mfd === "all",
+      forceAlternate: primary.length === 0,
     });
-    if (!response.ok) return [];
-    const html = await response.text();
-    const parsed = parseSearchHtml(html);
-    if (mfd === "all") {
-      return parsed;
+    if (fallbackQ) {
+      const hasStrongHit = primary.some(
+        (item) =>
+          scoreTextAgainstOntology(
+            `${item.title} ${item.snippet ?? ""} ${item.category ?? ""}`,
+            ontology
+          ) >= 0.72
+      );
+      if (!hasStrongHit) {
+        const extra = await fetchGlobalSearchPage(
+          fallbackQ,
+          content,
+          page,
+          mfd,
+          titleOnly,
+          "relevansi"
+        );
+        merged = mergeUniqueSearchResults(merged, extra);
+      }
     }
-    return parsed.map((item) => ({
-      ...item,
-      domain: mfd,
-    }));
-  } catch {
-    return [];
   }
+
+  // 2. Recency rescue: if `sort=relevansi` returned only stale pre-2020 docs, supplement with `sort=terbaru`
+  if (page === 1 && areAllDatedResultsStale(merged, yearFilter.explicitYears)) {
+    const newestHits = await fetchGlobalSearchPage(
+      effectiveQ,
+      content,
+      page,
+      mfd,
+      titleOnly,
+      "terbaru"
+    );
+    merged = mergeUniqueSearchResults(merged, newestHits);
+  }
+
+  if (merged.length <= 1) return merged;
+
+  const rankOpts = {
+    query: q,
+    requestedDomain: mfd,
+    ontology,
+    explicitYears: yearFilter.explicitYears,
+  };
+  const stage1 = rankSearchResults(merged, rankOpts);
+  return rerankCandidatesWithTransformer(stage1, {
+    query: q,
+    ontology,
+    getStage1: (item) => {
+      const b = scoreSearchResultStage1(item, rankOpts);
+      return {
+        text: `${item.title}. ${item.snippet ?? item.category ?? ""}`,
+        heuristicScore: b.heuristicScore,
+        recencyScore: b.recencyScore,
+        domainTierScore: b.domainTierScore,
+      };
+    },
+  });
 }
 
 function extractRscDataList(parsed: unknown): Record<string, unknown>[] {

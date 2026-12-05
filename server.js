@@ -35,6 +35,49 @@ app
       }
     });
 
+    // Hardening against Slowloris and socket exhaustion
+    server.headersTimeout = 10_000;
+    server.requestTimeout = 45_000;
+    server.keepAliveTimeout = 5_000;
+    server.maxHeadersCount = 64;
+
+    let shuttingDown = false;
+    const shutdown = (signal) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      console.log(`> Received ${signal}, shutting down Allstats Desk gracefully...`);
+
+      const forceExitTimer = setTimeout(() => {
+        console.error("> Graceful shutdown timed out, forcing exit.");
+        process.exit(1);
+      }, 10_000);
+      if (typeof forceExitTimer.unref === "function") {
+        forceExitTimer.unref();
+      }
+
+      server.close(async (closeErr) => {
+        if (closeErr) {
+          console.error("Error while closing HTTP server:", closeErr);
+        }
+        try {
+          if (typeof app.close === "function") {
+            await app.close();
+          }
+        } catch (appCloseErr) {
+          console.error("Error while closing Next.js app:", appCloseErr);
+        }
+        clearTimeout(forceExitTimer);
+        process.exit(closeErr ? 1 : 0);
+      });
+
+      if (typeof server.closeIdleConnections === "function") {
+        server.closeIdleConnections();
+      }
+    };
+
+    process.once("SIGTERM", () => shutdown("SIGTERM"));
+    process.once("SIGINT", () => shutdown("SIGINT"));
+
     server.listen(port, hostname, () => {
       console.log(`> Allstats Desk ready on http://${hostname}:${port}`);
     });

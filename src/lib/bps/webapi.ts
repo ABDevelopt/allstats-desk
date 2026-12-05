@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { isSafeBpsHttpsUrl } from "@/lib/security/client-url";
 import { FALLBACK_DOMAINS } from "./domain-resolver";
 import type {
   BpsChartSeries,
@@ -15,10 +16,21 @@ import { buildBpsArticleUrl, buildBpsTableUrl, pickSpecificBpsUrl } from "./url"
 import { formatRegionLabel } from "./region-label";
 import { cleanBpsText } from "./text";
 import {
+  getOntologyFallbackQuery,
   getOntologySynonymExpansions,
+  rerankByOntology,
   resolveBpsOntology,
   scoreTextAgainstOntology,
+  type OntologyResolutionResult,
 } from "./ontology";
+import {
+  extractQueryYearFilter,
+  fetchWithDedupAndRetry,
+  normalizeBpsDateParam,
+  rankSearchResults,
+  scoreSearchResultStage1,
+} from "./search-utils";
+import { rerankCandidatesWithTransformer } from "./semantic-reranker";
 
 const BPS_WEBAPI_BASE = "https://webapi.bps.go.id/v1/api";
 const BPS_SEARCHING_CONTENT_BASE = "https://webapi.bps.go.id/v1/searching/content";
@@ -51,14 +63,23 @@ export function normalizeBpsCoverUrl(
   }
 
   const resolveDomainBase = (): string => {
-    if (explicitBaseUrl && /^https?:\/\/[^/]+bps\.go\.id/i.test(explicitBaseUrl.trim())) {
-      return explicitBaseUrl.trim().replace(/\/+$/, "").replace(/^http:\/\//i, "https://");
+    const explicit = (explicitBaseUrl ?? "").trim();
+    if (explicit) {
+      const upgraded = /^http:\/\//i.test(explicit)
+        ? explicit.replace(/^http:\/\//i, "https://")
+        : explicit;
+      if (isSafeBpsHttpsUrl(upgraded)) {
+        return new URL(upgraded).origin;
+      }
     }
     const cleanDomain = (domainId ?? "").trim();
     if (/^\d{4}$/.test(cleanDomain)) {
       const matched = FALLBACK_DOMAINS.find((d) => d.domain_id === cleanDomain);
       if (matched?.domain_url) {
-        return matched.domain_url.replace(/\/+$/, "").replace(/^http:\/\//i, "https://");
+        const upgraded = matched.domain_url.replace(/\/+$/, "").replace(/^http:\/\//i, "https://");
+        if (isSafeBpsHttpsUrl(upgraded)) {
+          return new URL(upgraded).origin;
+        }
       }
     }
     return "https://webapi.bps.go.id";
@@ -72,20 +93,16 @@ export function normalizeBpsCoverUrl(
       ? "https://webapi.bps.go.id"
       : resolveDomainBase();
     candidate = candidate.startsWith("/") ? `${base}${candidate}` : `${base}/${candidate}`;
+  } else if (/^http:\/\//i.test(candidate)) {
+    candidate = candidate.replace(/^http:\/\//i, "https://");
+  }
+
+  if (!isSafeBpsHttpsUrl(candidate)) {
+    return undefined;
   }
 
   try {
     const parsed = new URL(candidate);
-    if (parsed.protocol === "http:") {
-      if (/(?:^|\.)bps\.go\.id$/i.test(parsed.hostname)) {
-        parsed.protocol = "https:";
-      } else {
-        return undefined;
-      }
-    } else if (parsed.protocol !== "https:") {
-      return undefined;
-    }
-
     if (
       COVER_PLACEHOLDER_PATTERNS.some(
         (re) => re.test(parsed.pathname) || re.test(parsed.toString())
@@ -110,46 +127,89 @@ export function normalizeWebApiDomain(domain?: string): string {
   return /^\d{4}$/.test(trimmed) ? trimmed : "0000";
 }
 
+const SEMICOLON_DELIMITED_WEBAPI_KEYS = new Set([
+  "th",
+  "vervar",
+  "turvar",
+  "turtahun",
+]);
+
+function encodeWebApiSegment(value: string, spacesAsPlus = false): string {
+  const normalized = spacesAsPlus
+    ? value
+        .split(/\s+/)
+        .map((part) => encodeURIComponent(part))
+        .join("+")
+    : encodeURIComponent(value);
+  if (normalized === ".") return "%2E";
+  if (normalized === "..") return "%2E%2E";
+  return normalized;
+}
+
+function encodeWebApiParamValue(key: string, value: string): string {
+  if (SEMICOLON_DELIMITED_WEBAPI_KEYS.has(key)) {
+    return value
+      .split(";")
+      .map((item) => encodeWebApiSegment(item.trim(), true))
+      .filter(Boolean)
+      .join(";");
+  }
+  return encodeWebApiSegment(value, true);
+}
+
+function stripApiKeyFromCacheKey(url: string): string {
+  return url.replace(/\/key\/[^/?#]+\/?/gi, "/key/[REDACTED]/");
+}
+
 /**
  * Builds a BPS Web API v1 URL using paired path-segment syntax:
  * `https://webapi.bps.go.id/v1/api/{service}/k1/v1/.../key/{token}/`
- * Spaces in parameter values are converted to `+`, and the URL always ends with `/`.
+ * Spaces in parameter values are converted to `+`, every dynamic path segment is
+ * strictly percent-encoded to prevent path traversal/injection, and the URL always ends with `/`.
  */
 export function buildWebApiUrl(
   service: string,
   params: Record<string, string | number>,
   apiKey: string
 ): string {
-  const cleanService = service.replace(/^\/+|\/+$/g, "");
+  const cleanService = encodeWebApiSegment(service.replace(/^\/+|\/+$/g, ""));
   const segments: string[] = [BPS_WEBAPI_BASE, cleanService];
 
   for (const [k, rawVal] of Object.entries(params)) {
     if (rawVal === undefined || rawVal === null) continue;
+    const cleanKey = k.trim();
+    if (!cleanKey) continue;
     let strVal = String(rawVal).trim();
     if (!strVal) continue;
-    if (k === "domain") {
+    if (cleanKey === "domain") {
       strVal = normalizeWebApiDomain(strVal);
     }
-    const encodedVal = strVal.replace(/\s+/g, "+");
-    segments.push(k, encodedVal);
+    const encodedVal = encodeWebApiParamValue(cleanKey, strVal);
+    segments.push(encodeWebApiSegment(cleanKey), encodedVal);
   }
 
-  segments.push("key", apiKey.trim(), "");
+  segments.push("key", encodeWebApiSegment(apiKey.trim()), "");
   return segments.join("/");
 }
 
 async function fetchWebApiJson<T = Record<string, unknown>>(url: string): Promise<T | null> {
   try {
-    const response = await fetch(url, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "BpsDataAgent/1.0",
-      },
-      signal: AbortSignal.timeout(15_000),
+    const cacheKey = `webapi:${stripApiKeyFromCacheKey(url)}`;
+    const res = await fetchWithDedupAndRetry(cacheKey, async () => {
+      const response = await fetch(url, {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "BpsDataAgent/1.0",
+        },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) {
+        return { status: response.status, data: null as T | null };
+      }
+      const data = (await response.json()) as T;
+      return { status: response.status, data };
     });
-    if (!response.ok) return null;
-    const data = (await response.json()) as T;
-    return data;
+    return res.data;
   } catch {
     return null;
   }
@@ -1093,25 +1153,25 @@ export function parseBpsHtmlTable(html: string): {
   };
 }
 
-/** Searches BPS static tables via `/list/model/statictable/`. */
-export async function searchStaticTables(
+async function fetchStaticTablePage(
   domain: string,
   keyword: string,
-  page = 1,
-  apiKey?: string
+  page: number,
+  key: string,
+  year?: string
 ): Promise<{
   items: Array<{ table_id: string; title: string; subj?: string; updt_date?: string }>;
   total: number;
 }> {
-  const key = getApiKey(apiKey);
-  if (!key) return { items: [], total: 0 };
-
   const params: Record<string, string | number> = {
     model: "statictable",
     domain,
     page,
     lang: "ind",
   };
+  if (year && /^\d{4}$/.test(year)) {
+    params.year = year;
+  }
   if (keyword.trim()) {
     params.keyword = keyword.trim();
   }
@@ -1139,6 +1199,95 @@ export async function searchStaticTables(
         ...(item.updt_date ? { updt_date: String(item.updt_date) } : {}),
       };
     }),
+  };
+}
+
+/**
+ * Searches BPS static tables via `/list/model/statictable/` with year extraction,
+ * ontology-guided fallback expansion, and semantic reranking.
+ */
+export async function searchStaticTables(
+  domain: string,
+  keyword: string,
+  page = 1,
+  apiKey?: string
+): Promise<{
+  items: Array<{ table_id: string; title: string; subj?: string; updt_date?: string }>;
+  total: number;
+}> {
+  const key = getApiKey(apiKey);
+  if (!key) return { items: [], total: 0 };
+
+  const yearFilter = extractQueryYearFilter(keyword);
+  const effectiveKw = yearFilter.year ? yearFilter.cleanedQuery : keyword;
+
+  let primary = await fetchStaticTablePage(domain, effectiveKw, page, key, yearFilter.year);
+  if (yearFilter.year && primary.items.length === 0) {
+    primary = await fetchStaticTablePage(domain, effectiveKw, page, key);
+  }
+
+  const sortStaticNewestFirst = (
+    list: Array<{ table_id: string; title: string; subj?: string; updt_date?: string }>
+  ) => {
+    const getYear = (item: { title: string; updt_date?: string }) => {
+      const cleaned = `${item.updt_date ?? ""} ${item.title}`
+        .replace(/\b(?:19|20)\d{2}\s*=\s*100\b/gi, " ")
+        .replace(/\bseri\s*(?:19|20)\d{2}\b/gi, " ");
+      const m = cleaned.match(/\b(19\d{2}|20\d{2})\b/g);
+      return m ? Math.max(...m.map(Number)) : 0;
+    };
+    return [...list].sort((a, b) => getYear(b) - getYear(a));
+  };
+
+  const ontology = resolveBpsOntology(keyword);
+  if (!ontology.activated) {
+    return {
+      total: primary.total,
+      items: sortStaticNewestFirst(primary.items),
+    };
+  }
+
+  let mergedItems = primary.items;
+  let total = primary.total;
+  let didExpand = false;
+  const fallbackKw = getOntologyFallbackQuery(effectiveKw, ontology, {
+    forceAlternate: primary.items.length === 0,
+  });
+
+  if (page === 1 && fallbackKw) {
+    const hasStrongHit = primary.items.some(
+      (item) =>
+        scoreTextAgainstOntology(`${item.title} ${item.subj ?? ""}`, ontology) >= 0.72
+    );
+    if (!hasStrongHit) {
+      const extra = await fetchStaticTablePage(domain, fallbackKw, page, key, yearFilter.year);
+      if (extra.items.length > 0) {
+        didExpand = true;
+        const seen = new Set(primary.items.map((item) => item.table_id));
+        mergedItems = [
+          ...primary.items,
+          ...extra.items.filter((item) => {
+            if (seen.has(item.table_id)) return false;
+            seen.add(item.table_id);
+            return true;
+          }),
+        ];
+        total = Math.max(total, extra.total, mergedItems.length);
+      }
+    }
+  }
+
+  const newestFirst = sortStaticNewestFirst(mergedItems);
+  return {
+    total,
+    items:
+      didExpand || fallbackKw
+        ? rerankByOntology(
+            newestFirst,
+            (item) => `${item.title} ${item.subj ?? ""}`,
+            ontology
+          )
+        : newestFirst,
   };
 }
 
@@ -1345,7 +1494,10 @@ const SORTED_SYNONYM_KEYS = Object.keys(BPS_TOPIC_SYNONYMS).sort(
   (a, b) => b.length - a.length
 );
 
-function expandDynamicTopicSynonyms(query: string): string[] {
+function expandDynamicTopicSynonyms(
+  query: string,
+  preResolvedOntology?: OntologyResolutionResult,
+): string[] {
   const norm = normalizeMatchText(query);
   if (!norm) return [];
 
@@ -1357,7 +1509,7 @@ function expandDynamicTopicSynonyms(query: string): string[] {
     }
   };
 
-  for (const syn of getOntologySynonymExpansions(query)) {
+  for (const syn of getOntologySynonymExpansions(query, preResolvedOntology)) {
     pushUnique(syn);
   }
 
@@ -1421,7 +1573,8 @@ function buildDynamicVarKeywordCandidates(keyword: string): string[] {
  */
 export function scoreDynamicVarRelevance(
   item: Pick<DynamicVarItem, "title" | "sub_name" | "unit">,
-  query: string
+  query: string,
+  preResolvedOntology?: OntologyResolutionResult,
 ): number {
   const queryNorm = normalizeMatchText(query);
   if (!queryNorm) return 0;
@@ -1435,8 +1588,8 @@ export function scoreDynamicVarRelevance(
     .filter((t) => t.length >= 2 && !VAR_QUERY_NOISE_WORDS.has(t));
   const domainTokens = rawTokens.filter((t) => !GENERIC_MODIFIER_TOKENS.has(t));
   const modifierTokens = rawTokens.filter((t) => GENERIC_MODIFIER_TOKENS.has(t));
-  const synonyms = expandDynamicTopicSynonyms(queryNorm);
-  const ontologyRes = resolveBpsOntology(query);
+  const ontologyRes = preResolvedOntology ?? resolveBpsOntology(query);
+  const synonyms = expandDynamicTopicSynonyms(queryNorm, ontologyRes);
 
   let score = 0;
 
@@ -1530,7 +1683,8 @@ async function fetchDynamicVarPage(
   domain: string,
   keyword: string,
   page: number,
-  apiKey: string
+  apiKey: string,
+  subject?: number | string
 ): Promise<{ items: DynamicVarItem[]; total: number }> {
   const params: Record<string, string | number> = {
     model: "var",
@@ -1540,6 +1694,9 @@ async function fetchDynamicVarPage(
   };
   if (keyword) {
     params.keyword = keyword;
+  }
+  if (subject !== undefined && subject !== null && String(subject).trim() !== "") {
+    params.subject = subject;
   }
 
   const url = buildWebApiUrl("list", params, apiKey);
@@ -1615,16 +1772,29 @@ export async function searchRankedDynamicVars(
     if (nonEmptyHits >= 2) break;
   }
 
+  const ontology = resolveBpsOntology(keyword);
   const ranked: RankedDynamicVarItem[] = Array.from(merged.values())
     .map((item) => ({
       ...item,
-      score: scoreDynamicVarRelevance(item, keyword),
+      score: scoreDynamicVarRelevance(item, keyword, ontology),
     }))
     .sort((a, b) => b.score - a.score);
 
+  const maxStage1 = Math.max(100, ...ranked.map((r) => Math.max(0, r.score)));
+  const reranked = await rerankCandidatesWithTransformer(ranked, {
+    query: keyword,
+    ontology,
+    getStage1: (item) => ({
+      text: `${item.title}${item.sub_name ? ` (${item.sub_name})` : ""}`,
+      heuristicScore: Math.max(0, Math.min(1, item.score / maxStage1)),
+      recencyScore: 0.7,
+      domainTierScore: 0.5,
+    }),
+  });
+
   return {
-    items: ranked,
-    total: Math.max(maxTotal, ranked.length),
+    items: reranked,
+    total: Math.max(maxTotal, reranked.length),
   };
 }
 
@@ -1732,7 +1902,18 @@ export async function getDynamicDimensions(
 interface RawDynamicDataResponse {
   status?: string;
   "data-availability"?: string;
-  var?: Array<{ val?: string | number; label?: string; unit?: string; subj?: string; note?: string }>;
+  labelvervar?: string;
+  last_update?: string;
+  var?: Array<{
+    val?: string | number;
+    label?: string;
+    unit?: string;
+    subj?: string;
+    note?: string;
+    notes?: string;
+    graph_name?: string;
+    last_update?: string;
+  }>;
   vervar?: Array<{ val: string | number; label: string }>;
   turvar?: Array<{ val: string | number; label: string }>;
   tahun?: Array<{ val: string | number; label: string }>;
@@ -1846,6 +2027,10 @@ export async function getDynamicData(
   const varInfo = raw.var?.[0];
   const cleanUnit = cleanBpsText(varInfo?.unit);
   const cleanSubject = cleanBpsText(varInfo?.subj);
+  const cleanLabelVervar = cleanBpsText(raw.labelvervar);
+  const cleanNotes = cleanBpsText(varInfo?.note ?? varInfo?.notes);
+  const cleanGraphName = cleanBpsText(varInfo?.graph_name).toLowerCase();
+  const cleanUpdatedAt = cleanBpsText(raw.last_update ?? varInfo?.last_update);
   const sanitizeDimList = (
     list?: Array<{ val: string | number; label: string }>
   ): Array<{ val: string | number; label: string }> =>
@@ -1860,6 +2045,10 @@ export async function getDynamicData(
     domain: cleanDomain,
     ...(cleanUnit ? { unit: cleanUnit } : {}),
     ...(cleanSubject ? { subject: cleanSubject } : {}),
+    ...(cleanLabelVervar ? { labelvervar: cleanLabelVervar } : {}),
+    ...(cleanNotes ? { notes: cleanNotes } : {}),
+    ...(cleanGraphName ? { graphName: cleanGraphName } : {}),
+    ...(cleanUpdatedAt ? { updatedAt: cleanUpdatedAt } : {}),
     vervar: sanitizeDimList(raw.vervar),
     turvar: sanitizeDimList(raw.turvar),
     tahun: sanitizeDimList(raw.tahun),
@@ -1911,15 +2100,21 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
   for (const tv of turvarList) {
     for (const th of tahunList) {
       for (const tth of turtahunList) {
+        const thLabel = String(th.label ?? "").trim();
+        const tthLabel = String(tth.label ?? "").trim();
         const periodParts: string[] = [];
-        if (includeTurtahun && tth.label) periodParts.push(String(tth.label).trim());
-        if (th.label) periodParts.push(String(th.label).trim());
+        if (includeTurtahun && tthLabel) periodParts.push(tthLabel);
+        if (thLabel) periodParts.push(thLabel);
         const periodLabel = periodParts.join(" ") || String(th.val);
 
-        const headerParts: string[] = [];
-        if (includeTurvar && tv.label) headerParts.push(String(tv.label).trim());
-        headerParts.push(periodLabel);
-        const header = headerParts.join(" - ");
+        let header: string;
+        if (includeTurvar && tv.label) {
+          header = `${String(tv.label).trim()} - ${periodLabel}`;
+        } else if (includeTurtahun && tahunList.length > 1 && thLabel && tthLabel) {
+          header = `${thLabel} - ${tthLabel}`;
+        } else {
+          header = periodLabel;
+        }
 
         columns.push({
           header,
@@ -1933,7 +2128,12 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
     }
   }
 
-  const headers = ["Wilayah / Kategori", ...columns.map((c) => c.header)];
+  const cleanLabelVervar = cleanBpsText(data.labelvervar);
+  const cleanNotes = cleanBpsText(data.notes);
+  const cleanUpdatedAt = cleanBpsText(data.updatedAt);
+  const stubHeader = cleanLabelVervar || "Wilayah / Kategori";
+
+  const headers = [stubHeader, ...columns.map((c) => c.header)];
   const rows: (string | number | null)[][] = vervarList.map((vv) => {
     const row: (string | number | null)[] = [vv.label];
     for (const col of columns) {
@@ -1953,6 +2153,7 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
 
   const dynamicMeta: BpsDynamicTableMeta = {
     varId: data.varId,
+    ...(cleanLabelVervar ? { labelvervar: cleanLabelVervar } : {}),
     vervar: data.vervar ?? [],
     turvar: data.turvar ?? [],
     tahun: data.tahun ?? [],
@@ -1967,9 +2168,11 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
     ...(data.domainName ? { domainName: data.domainName } : {}),
     source: "dynamic",
     ...(data.subject ? { subject: data.subject } : {}),
+    ...(cleanUpdatedAt ? { updatedAt: cleanUpdatedAt } : {}),
     ...(data.unit ? { unit: data.unit } : {}),
     headers,
     rows,
+    ...(cleanNotes ? { notes: cleanNotes } : {}),
     ...(specificDynamicUrl ? { officialUrl: specificDynamicUrl } : {}),
     apiEndpoint: `https://webapi.bps.go.id/v1/api/list/model/data/domain/${data.domain}/var/${varIdStr}/`,
     dynamicMeta,
@@ -2015,7 +2218,7 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
         xAxisKey: "period",
         seriesKeys,
         data: chartPoints,
-        chartType: "line",
+        chartType: data.graphName === "area" ? "area" : "line",
       };
     }
   } else if (vervarList.length >= 1 && columns.length >= 1) {
@@ -2088,7 +2291,33 @@ function mapPublicationItem(
   };
 }
 
-/** Lists BPS publications via `/list/model/publication/`. */
+async function fetchPublicationsPage(
+  domain: string,
+  keyword: string,
+  page: number,
+  key: string,
+  year?: string
+): Promise<BpsPublication[]> {
+  const params: Record<string, string | number> = {
+    model: "publication",
+    domain,
+    page,
+    lang: "ind",
+  };
+  if (year && /^\d{4}$/.test(year)) {
+    params.year = year;
+  }
+  if (keyword.trim()) {
+    params.keyword = keyword.trim();
+  }
+
+  const url = buildWebApiUrl("list", params, key);
+  const json = await fetchWebApiJson<BpsListEnvelope<Record<string, unknown>>>(url);
+  const { items } = extractListData(json);
+  return items.map((item) => mapPublicationItem(item, domain));
+}
+
+/** Lists BPS publications via `/list/model/publication/` with year & ontology fallback. */
 export async function listPublications(
   domain: string,
   keyword: string,
@@ -2098,20 +2327,51 @@ export async function listPublications(
   const key = getApiKey(apiKey);
   if (!key) return [];
 
-  const params: Record<string, string | number> = {
-    model: "publication",
-    domain,
-    page,
-    lang: "ind",
-  };
-  if (keyword.trim()) {
-    params.keyword = keyword.trim();
+  const yearFilter = extractQueryYearFilter(keyword);
+  const effectiveKw = yearFilter.year ? yearFilter.cleanedQuery : keyword;
+
+  let primary = await fetchPublicationsPage(domain, effectiveKw, page, key, yearFilter.year);
+  if (yearFilter.year && primary.length === 0) {
+    primary = await fetchPublicationsPage(domain, effectiveKw, page, key);
   }
 
-  const url = buildWebApiUrl("list", params, key);
-  const json = await fetchWebApiJson<BpsListEnvelope<Record<string, unknown>>>(url);
-  const { items } = extractListData(json);
-  return items.map((item) => mapPublicationItem(item, domain));
+  const ontology = resolveBpsOntology(keyword);
+  if (!ontology.activated) return primary;
+
+  let merged = primary;
+  let didExpand = false;
+  const fallbackKw = getOntologyFallbackQuery(effectiveKw, ontology, {
+    forceAlternate: primary.length === 0,
+  });
+  if (page === 1 && fallbackKw) {
+    const hasStrongHit = primary.some(
+      (item) =>
+        scoreTextAgainstOntology(`${item.title} ${item.abstract ?? ""}`, ontology) >= 0.72
+    );
+    if (!hasStrongHit) {
+      const extra = await fetchPublicationsPage(domain, fallbackKw, page, key, yearFilter.year);
+      if (extra.length > 0) {
+        didExpand = true;
+        const seen = new Set(primary.map((p) => p.pub_id));
+        merged = [
+          ...primary,
+          ...extra.filter((p) => {
+            if (seen.has(p.pub_id)) return false;
+            seen.add(p.pub_id);
+            return true;
+          }),
+        ];
+      }
+    }
+  }
+
+  if (!didExpand && !fallbackKw) return merged;
+
+  return rerankByOntology(
+    merged,
+    (item) => `${item.title} ${item.abstract ?? ""}`,
+    ontology
+  );
 }
 
 /** Retrieves publication detail & PDF URL via `/view/domain/{domain}/model/publication/`. */
@@ -2132,6 +2392,83 @@ export async function getPublicationDetail(
   const detail = extractViewData(json);
   if (!detail) return null;
   return mapPublicationItem({ ...detail, pub_id: detail.pub_id ?? pubId }, domain);
+}
+
+function normalizePubTitleForLookup(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function mergeBpsPublicationFields(
+  primary: BpsPublication | null,
+  fallback: BpsPublication | null
+): BpsPublication | null {
+  if (!primary) return fallback;
+  if (!fallback) return primary;
+  return {
+    ...fallback,
+    ...primary,
+    pub_id: primary.pub_id || fallback.pub_id,
+    title: primary.title || fallback.title,
+    domain: primary.domain || fallback.domain,
+    domainName: primary.domainName || fallback.domainName,
+    abstract: primary.abstract || fallback.abstract,
+    kat_no: primary.kat_no || fallback.kat_no,
+    pub_no: primary.pub_no || fallback.pub_no,
+    issn: primary.issn || fallback.issn,
+    rl_date: primary.rl_date || fallback.rl_date,
+    sch_date: primary.sch_date || fallback.sch_date,
+    size: primary.size || fallback.size,
+    pdf: primary.pdf || fallback.pdf,
+    cover: primary.cover || fallback.cover,
+    officialUrl: primary.officialUrl || fallback.officialUrl,
+  };
+}
+
+/**
+ * Resolves full publication metadata (cover, PDF, catalog number, ISSN, size)
+ * using `/view/model/publication/` and falling back to `/list/model/publication/`
+ * when `/view/` returns HTTP 503 or lacks cover/PDF metadata.
+ */
+export async function resolvePublicationMetadata(
+  domain: string,
+  options: {
+    pubId?: string;
+    title?: string;
+    apiKey?: string;
+  }
+): Promise<BpsPublication | null> {
+  const key = getApiKey(options.apiKey);
+  if (!key) return null;
+
+  const normalizedDomain = normalizeWebApiDomain(domain);
+  const cleanPubId = (options.pubId ?? "").trim();
+  const cleanTitle = (options.title ?? "").trim();
+
+  let detail: BpsPublication | null = null;
+  if (cleanPubId) {
+    detail = await getPublicationDetail(normalizedDomain, cleanPubId, key).catch(() => null);
+    if (detail?.cover && detail?.pdf) {
+      return detail;
+    }
+  }
+
+  const searchTitle = cleanTitle || detail?.title || "";
+  if (!searchTitle) {
+    return detail;
+  }
+
+  const pubs = await listPublications(normalizedDomain, searchTitle, 1, key).catch(() => []);
+  const normTarget = normalizePubTitleForLookup(searchTitle);
+  const matched =
+    (cleanPubId ? pubs.find((p) => p.pub_id === cleanPubId) : undefined) ??
+    pubs.find((p) => normalizePubTitleForLookup(p.title) === normTarget) ??
+    (pubs.length === 1 ? pubs[0] : undefined);
+
+  return mergeBpsPublicationFields(detail, matched ?? null);
 }
 
 function mapPressReleaseItem(
@@ -2167,7 +2504,33 @@ function mapPressReleaseItem(
   };
 }
 
-/** Lists Berita Resmi Statistik (BRS) via `/list/model/pressrelease/`. */
+async function fetchPressReleasesPage(
+  domain: string,
+  keyword: string,
+  page: number,
+  key: string,
+  year?: string
+): Promise<BpsPressRelease[]> {
+  const params: Record<string, string | number> = {
+    model: "pressrelease",
+    domain,
+    page,
+    lang: "ind",
+  };
+  if (year && /^\d{4}$/.test(year)) {
+    params.year = year;
+  }
+  if (keyword.trim()) {
+    params.keyword = keyword.trim();
+  }
+
+  const url = buildWebApiUrl("list", params, key);
+  const json = await fetchWebApiJson<BpsListEnvelope<Record<string, unknown>>>(url);
+  const { items } = extractListData(json);
+  return items.map((item) => mapPressReleaseItem(item, domain));
+}
+
+/** Lists Berita Resmi Statistik (BRS) via `/list/model/pressrelease/` with year & ontology fallback. */
 export async function listPressReleases(
   domain: string,
   keyword: string,
@@ -2177,20 +2540,51 @@ export async function listPressReleases(
   const key = getApiKey(apiKey);
   if (!key) return [];
 
-  const params: Record<string, string | number> = {
-    model: "pressrelease",
-    domain,
-    page,
-    lang: "ind",
-  };
-  if (keyword.trim()) {
-    params.keyword = keyword.trim();
+  const yearFilter = extractQueryYearFilter(keyword);
+  const effectiveKw = yearFilter.year ? yearFilter.cleanedQuery : keyword;
+
+  let primary = await fetchPressReleasesPage(domain, effectiveKw, page, key, yearFilter.year);
+  if (yearFilter.year && primary.length === 0) {
+    primary = await fetchPressReleasesPage(domain, effectiveKw, page, key);
   }
 
-  const url = buildWebApiUrl("list", params, key);
-  const json = await fetchWebApiJson<BpsListEnvelope<Record<string, unknown>>>(url);
-  const { items } = extractListData(json);
-  return items.map((item) => mapPressReleaseItem(item, domain));
+  const ontology = resolveBpsOntology(keyword);
+  if (!ontology.activated) return primary;
+
+  let merged = primary;
+  let didExpand = false;
+  const fallbackKw = getOntologyFallbackQuery(effectiveKw, ontology, {
+    forceAlternate: primary.length === 0,
+  });
+  if (page === 1 && fallbackKw) {
+    const hasStrongHit = primary.some(
+      (item) =>
+        scoreTextAgainstOntology(`${item.title} ${item.abstract ?? ""}`, ontology) >= 0.72
+    );
+    if (!hasStrongHit) {
+      const extra = await fetchPressReleasesPage(domain, fallbackKw, page, key, yearFilter.year);
+      if (extra.length > 0) {
+        didExpand = true;
+        const seen = new Set(primary.map((b) => b.brs_id));
+        merged = [
+          ...primary,
+          ...extra.filter((b) => {
+            if (seen.has(b.brs_id)) return false;
+            seen.add(b.brs_id);
+            return true;
+          }),
+        ];
+      }
+    }
+  }
+
+  if (!didExpand && !fallbackKw) return merged;
+
+  return rerankByOntology(
+    merged,
+    (item) => `${item.title} ${item.abstract ?? ""}`,
+    ontology
+  );
 }
 
 /** Retrieves BRS press release detail & PDF/slide URLs via `/view/domain/{domain}/model/pressrelease/`. */
@@ -2340,31 +2734,28 @@ export interface BpsDeepSearchOptions {
   apiKey?: string;
 }
 
-/**
- * Calls BPS Web API Deep/Content Search:
- * - Specific 4-digit domain: `/v1/searching/content/domain/{domain}/model/{model}/key/{key}/?keyword=...`
- * - All domains (`"all"`): `/v1/searching/content/model/{model}/key/{key}/?keyword=...`
- */
-export async function searchBpsContent(
+async function fetchBpsContentPage(
   domain: string,
   model: BpsSearchContentModel,
   keyword: string,
-  options: BpsDeepSearchOptions = {}
+  options: BpsDeepSearchOptions,
+  key: string
 ): Promise<BpsSearchResult[]> {
-  const key = getApiKey(options.apiKey);
-  if (!key || !keyword.trim()) return [];
-
   const trimmedDomain = domain.trim();
   const isSpecificDomain = /^\d{4}$/.test(trimmedDomain);
+  const safeModel = encodeWebApiSegment(model);
+  const safeKey = encodeWebApiSegment(key.trim());
   const endpointBase = isSpecificDomain
-    ? `${BPS_SEARCHING_CONTENT_BASE}/domain/${trimmedDomain}/model/${model}/key/${key}/`
-    : `${BPS_SEARCHING_CONTENT_BASE}/model/${model}/key/${key}/`;
+    ? `${BPS_SEARCHING_CONTENT_BASE}/domain/${trimmedDomain}/model/${safeModel}/key/${safeKey}/`
+    : `${BPS_SEARCHING_CONTENT_BASE}/model/${safeModel}/key/${safeKey}/`;
   const url = new URL(endpointBase);
   url.searchParams.set("keyword", keyword.trim());
   url.searchParams.set("page", String(options.page ?? 1));
   if (options.perpage) url.searchParams.set("perpage", String(options.perpage));
-  if (options.from) url.searchParams.set("from", options.from);
-  if (options.to) url.searchParams.set("to", options.to);
+  const safeFrom = normalizeBpsDateParam(options.from, "from");
+  const safeTo = normalizeBpsDateParam(options.to, "to");
+  if (safeFrom) url.searchParams.set("from", safeFrom);
+  if (safeTo) url.searchParams.set("to", safeTo);
   if (options.classification) url.searchParams.set("classification", options.classification);
   if (options.lang) url.searchParams.set("lang", options.lang);
 
@@ -2418,6 +2809,133 @@ export async function searchBpsContent(
   });
 }
 
+/**
+ * Calls BPS Web API Deep/Content Search with strict `YYYY-MM-DD` date extraction,
+ * regency publication fallback (`/list/model/publication`), ontology-guided expansion,
+ * Stage-1 Hybrid Ranking, and Stage-2 Transformer Cross-Encoder Reranking.
+ */
+export async function searchBpsContent(
+  domain: string,
+  model: BpsSearchContentModel,
+  keyword: string,
+  options: BpsDeepSearchOptions = {}
+): Promise<BpsSearchResult[]> {
+  const key = getApiKey(options.apiKey);
+  if (!key || !keyword.trim()) return [];
+
+  const page = options.page ?? 1;
+  const yearFilter = extractQueryYearFilter(keyword);
+  const autoAppliedDates =
+    !options.from && !options.to && Boolean(yearFilter.fromDate || yearFilter.toDate);
+  const effectiveKeyword = autoAppliedDates ? yearFilter.cleanedQuery : keyword.trim();
+  const effectiveOptions: BpsDeepSearchOptions = {
+    ...options,
+    from: normalizeBpsDateParam(options.from ?? yearFilter.fromDate, "from"),
+    to: normalizeBpsDateParam(options.to ?? yearFilter.toDate, "to"),
+  };
+
+  let primary = await fetchBpsContentPage(domain, model, effectiveKeyword, effectiveOptions, key);
+
+  // If auto-extracted strict date range returned 0 hits, retry gracefully without from/to
+  if (primary.length === 0 && autoAppliedDates) {
+    primary = await fetchBpsContentPage(
+      domain,
+      model,
+      effectiveKeyword,
+      { ...options, from: undefined, to: undefined },
+      key
+    );
+  }
+
+  const ontology = resolveBpsOntology(keyword);
+  let merged = primary;
+
+  if (page === 1 && ontology.activated) {
+    const fallbackKw = getOntologyFallbackQuery(effectiveKeyword, ontology, {
+      forceAlternate: primary.length === 0,
+    });
+    if (fallbackKw) {
+      const hasStrongHit = primary.some(
+        (item) =>
+          scoreTextAgainstOntology(
+            `${item.title} ${item.snippet ?? ""} ${item.category ?? ""}`,
+            ontology
+          ) >= 0.72
+      );
+      if (!hasStrongHit) {
+        const extra = await fetchBpsContentPage(
+          domain,
+          model,
+          fallbackKw,
+          effectiveOptions,
+          key
+        );
+        if (extra.length > 0) {
+          const seen = new Set(
+            primary.map((item) => (item.url || `${item.id ?? ""}:${item.title}`).toLowerCase())
+          );
+          merged = [
+            ...primary,
+            ...extra.filter((item) => {
+              const k = (item.url || `${item.id ?? ""}:${item.title}`).toLowerCase();
+              if (seen.has(k)) return false;
+              seen.add(k);
+              return true;
+            }),
+          ];
+        }
+      }
+    }
+  }
+
+  // Regency/City Publication Fallback: closes Deep Search indexing gap on 4-digit domains (e.g. 6409)
+  const trimmedDomain = domain.trim();
+  if (
+    merged.length === 0 &&
+    page === 1 &&
+    model === "publication" &&
+    /^\d{4}$/.test(trimmedDomain)
+  ) {
+    const fallbackPubs = await listPublications(trimmedDomain, keyword, 1, key);
+    const domainObj = FALLBACK_DOMAINS.find((d) => d.domain_id === trimmedDomain);
+    merged = fallbackPubs.slice(0, options.perpage ?? 10).map((pub) => ({
+      id: pub.pub_id,
+      title: pub.title,
+      category: "Publikasi",
+      ...(pub.abstract ? { snippet: pub.abstract.slice(0, 320) } : {}),
+      domain: trimmedDomain,
+      ...(domainObj ? { domainName: domainObj.domain_name } : {}),
+      ...(pub.rl_date ?? pub.sch_date ? { date: pub.rl_date ?? pub.sch_date } : {}),
+      url: pub.officialUrl ?? pub.pdf ?? "",
+      ...(pub.cover ? { coverUrl: pub.cover } : {}),
+      source: "webapi",
+    }));
+  }
+
+  if (merged.length <= 1) return merged;
+
+  const rankOpts = {
+    query: keyword,
+    requestedDomain: domain,
+    ontology,
+    explicitYears: yearFilter.explicitYears,
+  };
+  const stage1 = rankSearchResults(merged, rankOpts);
+  return rerankCandidatesWithTransformer(stage1, {
+    query: keyword,
+    ontology,
+    getStage1: (item) => {
+      const b = scoreSearchResultStage1(item, rankOpts);
+      return {
+        text: `${item.title}. ${item.snippet ?? item.category ?? ""}`,
+        heuristicScore: b.heuristicScore,
+        recencyScore: b.recencyScore,
+        domainTierScore: b.domainTierScore,
+      };
+    },
+  });
+}
+
 export interface BpsCsaTableSummary {
   id: string;
   title: string;
@@ -2444,7 +2962,7 @@ export async function listCsaTables(
 
   const cleanDomain = /^\d{4}$/.test(domain.trim()) ? domain.trim() : "0000";
   const url = new URL(
-    `${BPS_WEBAPI_BASE}/list/model/tablestatistic/domain/${cleanDomain}/key/${key}/`
+    `${BPS_WEBAPI_BASE}/list/model/tablestatistic/domain/${cleanDomain}/key/${encodeWebApiSegment(key.trim())}/`
   );
   url.searchParams.set("page", String(page));
   url.searchParams.set("perpage", String(perpage));
@@ -2484,8 +3002,9 @@ export async function getCsaTableDetail(
   if (!key || !id.trim()) return null;
 
   const cleanDomain = /^\d{4}$/.test(domain.trim()) ? domain.trim() : "0000";
+  const safeId = encodeWebApiSegment(id.trim());
   const url = new URL(
-    `${BPS_WEBAPI_BASE}/view/domain/${cleanDomain}/model/tablestatistic/id/${encodeURIComponent(id.trim())}/lang/ind/key/${key}/`
+    `${BPS_WEBAPI_BASE}/view/domain/${cleanDomain}/model/tablestatistic/id/${safeId}/lang/ind/key/${encodeWebApiSegment(key.trim())}/`
   );
   if (year !== undefined && Number.isFinite(year)) {
     url.searchParams.set("year", String(year));

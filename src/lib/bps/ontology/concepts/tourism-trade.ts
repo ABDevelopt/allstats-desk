@@ -15,6 +15,7 @@ export const TOURISM_TRADE_CONCEPTS: BpsConceptNode[] = [
     laymanTerms: [
       "tingkat isian hotel",
       "kamar hotel terisi",
+      "persentase kamar hotel bintang terisi",
       "persentase hunian hotel",
       "okupansi penginapan",
       "seberapa ramai hotel",
@@ -133,6 +134,7 @@ export const TOURISM_TRADE_CONCEPTS: BpsConceptNode[] = [
     ],
     catalogKeywords: ["neraca perdagangan", "ekspor", "impor"],
     catalogSubjects: ["Ekspor-Impor"],
+    broader: ["bps:ekspor_impor"],
     related: ["bps:ekspor_impor", "bps:pdb"],
     plainDefinition:
       "Selisih antara total nilai ekspor dan total nilai impor barang dalam suatu periode; bernilai positif disebut surplus perdagangan dan bernilai negatif disebut defisit perdagangan.",

@@ -695,7 +695,8 @@ describe("webapi", () => {
     );
 
     const tables = await searchBpsContent("0000", "tablestatistic", "inflasi", { apiKey: "k1" });
-    expect(tables[1].url).toBe(
+    const inflasiTable = tables.find((t) => t.id === "88");
+    expect(inflasiTable?.url).toBe(
       `https://www.bps.go.id/id/statistics-table/1/${Buffer.from("88#1", "utf8").toString("base64")}/inflasi-indonesia.html`
     );
   });
@@ -1200,5 +1201,68 @@ describe("webapi", () => {
     const dynLegacy = await getDynamicData("6409", 500, "125;126", "k1");
     expect(dynLegacy).not.toBeNull();
     expect(dataUrls[2]).toContain("/th/125;126/");
+  });
+
+  it("getDynamicData preserves labelvervar, sanitized notes, updatedAt, and groups multi-year sub-periods", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            status: "OK",
+            "data-availability": "available",
+            labelvervar: "38 Provinsi",
+            last_update: "2026-12-01",
+            var: [
+              {
+                val: 70,
+                label: "Inflasi Bulanan Menurut Provinsi",
+                unit: "Persen",
+                subj: "Inflasi",
+                note: "<p>Sumber: BPS, IHK.</p><p>Catatan:\u00c2\u00a0Periode 2022\u00e2\u20ac\u20122023</p>",
+                graph_name: "area",
+              },
+            ],
+            vervar: [{ val: 1100, label: "ACEH" }],
+            turvar: [{ val: 0, label: "Tidak ada" }],
+            tahun: [
+              { val: 122, label: "2022" },
+              { val: 123, label: "2023" },
+            ],
+            turtahun: [
+              { val: 1, label: "Januari" },
+              { val: 2, label: "Februari" },
+            ],
+            datacontent: {
+              "11007001221": 0.45,
+              "11007001222": 0.21,
+              "11007001231": 0.34,
+              "11007001232": -0.12,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+
+    const dyn = await getDynamicData("0000", 70, "122;123", "k1");
+    expect(dyn).not.toBeNull();
+    expect(dyn?.labelvervar).toBe("38 Provinsi");
+    expect(dyn?.notes).toBe("Sumber: BPS, IHK. Catatan: Periode 2022-2023");
+    expect(dyn?.updatedAt).toBe("2026-12-01");
+    expect(dyn?.graphName).toBe("area");
+    expect(dyn?.table?.headers).toEqual([
+      "38 Provinsi",
+      "2022 - Januari",
+      "2022 - Februari",
+      "2023 - Januari",
+      "2023 - Februari",
+    ]);
+    expect(dyn?.table?.notes).toBe("Sumber: BPS, IHK. Catatan: Periode 2022-2023");
+    expect(dyn?.table?.updatedAt).toBe("2026-12-01");
+    expect(dyn?.table?.dynamicMeta?.labelvervar).toBe("38 Provinsi");
+
+    const { chart } = dynamicDataToTableAndChart(dyn!);
+    expect(chart?.chartType).toBe("area");
   });
 });

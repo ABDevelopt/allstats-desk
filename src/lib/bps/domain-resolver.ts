@@ -267,6 +267,69 @@ function levelWeight(level?: BpsDomain["level"]): number {
 }
 
 /**
+ * Synchronous, zero-network domain hint resolver using built-in `FALLBACK_DOMAINS`
+ * (Indonesia 0000, all 38 provinces, and major regencies/cities including Kaltim/PPU).
+ */
+export function resolveLocalDomainFromQuery(
+  query: string
+): { domain: BpsDomain; matchedTerm?: string } {
+  const allSearchDomains = [ALL_DOMAIN, ...FALLBACK_DOMAINS];
+  const normalizedQuery = normalizeText(query);
+  if (!normalizedQuery) {
+    return { domain: ALL_DOMAIN };
+  }
+
+  const codeMatches = query.match(/\b(\d{4})\b/g) ?? [];
+  for (const code of codeMatches) {
+    const found = FALLBACK_DOMAINS.find((d) => d.domain_id === code);
+    if (found) {
+      return { domain: found, matchedTerm: code };
+    }
+  }
+
+  let bestAliasMatch: { domain: BpsDomain; term: string; score: number } | null = null;
+  for (const entry of DOMAIN_ALIASES) {
+    const domain = allSearchDomains.find((d) => d.domain_id === entry.domainId);
+    if (!domain) continue;
+    for (const term of entry.terms) {
+      if (containsWholePhrase(normalizedQuery, term)) {
+        const score = levelWeight(domain.level) * 1000 + term.length;
+        if (!bestAliasMatch || score > bestAliasMatch.score) {
+          bestAliasMatch = { domain, term, score };
+        }
+      }
+    }
+  }
+  if (bestAliasMatch) {
+    return { domain: bestAliasMatch.domain, matchedTerm: bestAliasMatch.term };
+  }
+
+  let bestFuzzyMatch: { domain: BpsDomain; term: string; score: number } | null = null;
+  for (const domain of FALLBACK_DOMAINS) {
+    const fullNormalized = normalizeText(domain.domain_name);
+    const stripped = stripRegionPrefix(domain.domain_name);
+    if (fullNormalized.length >= 3 && containsWholePhrase(normalizedQuery, fullNormalized)) {
+      const score = levelWeight(domain.level) * 1000 + fullNormalized.length + 50;
+      if (!bestFuzzyMatch || score > bestFuzzyMatch.score) {
+        bestFuzzyMatch = { domain, term: domain.domain_name, score };
+      }
+      continue;
+    }
+    if (stripped.length >= 4 && containsWholePhrase(normalizedQuery, stripped)) {
+      const score = levelWeight(domain.level) * 1000 + stripped.length;
+      if (!bestFuzzyMatch || score > bestFuzzyMatch.score) {
+        bestFuzzyMatch = { domain, term: domain.domain_name, score };
+      }
+    }
+  }
+  if (bestFuzzyMatch) {
+    return { domain: bestFuzzyMatch.domain, matchedTerm: bestFuzzyMatch.term };
+  }
+
+  return { domain: ALL_DOMAIN };
+}
+
+/**
  * Resolves a BPS domain from a natural-language user query using:
  * 1. Explicit 4-digit domain IDs (or "all" / "semua domain")
  * 2. Regional alias matching (e.g. "jabar", "kaltim", "ppu", "indonesia")

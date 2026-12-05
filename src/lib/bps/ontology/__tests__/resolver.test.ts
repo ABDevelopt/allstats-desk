@@ -6,13 +6,19 @@ import { scoreDynamicVarRelevance } from "@/lib/bps/webapi";
 import {
   BPS_ONTOLOGY_CONCEPTS,
   exportOntologyAsSkosJsonLd,
+  exportOntologyAsTurtle,
   getBpsConceptById,
+  getOntologyStats,
   resolveBpsOntology,
 } from "../index";
 
 describe("BPS Statistical Ontology Graph Integrity & Guards", () => {
-  it("contains 55 curated concepts with valid IDs and zero dangling graph relations", () => {
-    expect(BPS_ONTOLOGY_CONCEPTS.length).toBe(55);
+  it("contains curated concepts across 9+ domains with zero dangling graph relations", () => {
+    expect(BPS_ONTOLOGY_CONCEPTS.length).toBeGreaterThanOrEqual(75);
+    const stats = getOntologyStats();
+    expect(stats.totalConcepts).toBe(BPS_ONTOLOGY_CONCEPTS.length);
+    expect(Object.keys(stats.byDomain).length).toBeGreaterThanOrEqual(9);
+    expect(stats.totalRelations).toBeGreaterThan(200);
 
     const seenIds = new Set<string>();
     for (const c of BPS_ONTOLOGY_CONCEPTS) {
@@ -40,7 +46,7 @@ describe("BPS Statistical Ontology Graph Integrity & Guards", () => {
     }
   });
 
-  it("prevents false acronym collisions with Indonesian regions and casual chat abbreviations", () => {
+  it("prevents false acronym collisions with regions, universities, and casual words", () => {
     // NTB as Nusa Tenggara Barat must NOT trigger bps:ntb (Nilai Tambah Bruto)
     const ntbRegion = resolveBpsOntology("kemiskinan di NTB 2025");
     expect(ntbRegion.activated).toBe(true);
@@ -51,6 +57,26 @@ describe("BPS Statistical Ontology Graph Integrity & Guards", () => {
     const ntbConcept = resolveBpsOntology("rasio NTB nilai tambah usaha industri");
     expect(ntbConcept.activated).toBe(true);
     expect(ntbConcept.matches[0]?.concept.id).toBe("bps:ntb");
+
+    // ITB / ITK as university names must NOT trigger Indeks Tendensi Bisnis/Konsumen
+    const uniItb = resolveBpsOntology("jumlah mahasiswa kampus ITB di bandung");
+    expect(uniItb.activated).toBe(false);
+    const uniItk = resolveBpsOntology("lokasi kampus ITK balikpapan");
+    expect(uniItk.activated).toBe(false);
+
+    // ITB with business tendency context SHOULD trigger bps:indeks_tendensi_bisnis
+    const bisnisItb = resolveBpsOntology("indeks tendensi bisnis ITB triwulan II");
+    expect(bisnisItb.activated).toBe(true);
+    expect(bisnisItb.matches[0]?.concept.id).toBe("bps:indeks_tendensi_bisnis");
+
+    // Casual "aki" must NOT trigger Angka Kematian Ibu
+    const carBattery = resolveBpsOntology("harga aki motor bekas di pasaran");
+    expect(carBattery.activated).toBe(false);
+
+    // Contextual AKI SHOULD trigger bps:rasio_kematian_ibu
+    const maternalAki = resolveBpsOntology("berapa AKI kematian ibu melahirkan hasil long form");
+    expect(maternalAki.activated).toBe(true);
+    expect(maternalAki.matches[0]?.concept.id).toBe("bps:rasio_kematian_ibu");
 
     // Lowercase casual "gk" (gak) and "dr" (dari) must NOT trigger GK or DR
     const casualGk = resolveBpsOntology("kenapa gk ada data produksi buah durian");
@@ -126,10 +152,29 @@ describe("BPS Statistical Ontology Graph Integrity & Guards", () => {
     ]);
   });
 
-  it("exports valid SKOS JSON-LD graph containing all concepts", () => {
+  it("exports W3C SKOS S13-compliant JSON-LD and RDF Turtle containing all 75 concepts", () => {
     const jsonld = exportOntologyAsSkosJsonLd();
     expect(jsonld["@type"]).toBe("skos:ConceptScheme");
-    expect(Array.isArray(jsonld["@graph"])).toBe(true);
-    expect((jsonld["@graph"] as unknown[]).length).toBe(BPS_ONTOLOGY_CONCEPTS.length);
+    const graph = jsonld["@graph"] as Array<{
+      "@id": string;
+      prefLabel: string;
+      altLabel: string[];
+    }>;
+    expect(graph.length).toBe(BPS_ONTOLOGY_CONCEPTS.length);
+
+    // SKOS S13: prefLabel must not be duplicated inside altLabel
+    for (const node of graph) {
+      const lowerPref = node.prefLabel.trim().toLowerCase();
+      expect(
+        node.altLabel.some((alt) => alt.trim().toLowerCase() === lowerPref),
+        `SKOS S13 violation on ${node["@id"]}`,
+      ).toBe(false);
+    }
+
+    const turtle = exportOntologyAsTurtle();
+    expect(turtle).toContain("@prefix skos: <http://www.w3.org/2004/02/skos/core#> .");
+    expect(turtle).toContain("scheme:bps-statistics-v1 a skos:ConceptScheme ;");
+    const conceptMatches = turtle.match(/a skos:Concept ;/g) ?? [];
+    expect(conceptMatches.length).toBe(BPS_ONTOLOGY_CONCEPTS.length);
   });
 });

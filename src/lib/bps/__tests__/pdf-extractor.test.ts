@@ -154,9 +154,9 @@ describe("pdf-extractor", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+        new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]), {
           status: 200,
-          headers: { "content-length": "4" },
+          headers: { "content-length": "5" },
         })
       )
     );

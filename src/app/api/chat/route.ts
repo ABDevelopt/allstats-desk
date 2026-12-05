@@ -1,30 +1,60 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import {
   runBpsDataAgent,
   sanitizeErrorMessage,
 } from "@/lib/agent/orchestrator";
-import type { ChatMessage } from "@/lib/bps/types";
+import type { AgentResponsePayload, ChatMessage } from "@/lib/bps/types";
+import {
+  signHistoryToken,
+  verifyHistoryToken,
+  type SignedHistoryTurn,
+} from "@/lib/security/history-token";
+import { createRequestLogger } from "@/lib/security/logger";
+import {
+  chatConcurrencyLimit,
+  checkRateLimit,
+  getClientIp,
+  readJsonWithLimit,
+} from "@/lib/security/rate-limit";
 
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_ITEMS = 10;
+const MAX_CHAT_BODY_BYTES = 32 * 1024;
 
-interface ChatRequestBody {
-  message?: unknown;
-  history?: unknown;
+const chatRequestSchema = z.object({
+  message: z.string(),
+  history: z.unknown().optional(),
+  historyToken: z.unknown().optional(),
+});
+
+function toChatMessagesFromSigned(turns: SignedHistoryTurn[]): ChatMessage[] {
+  const now = new Date().toISOString();
+  return turns.slice(-MAX_HISTORY_ITEMS).map((turn, idx) => ({
+    id: `signed-${idx}`,
+    role: turn.role,
+    content: turn.content.slice(0, MAX_MESSAGE_LENGTH),
+    createdAt: now,
+  }));
 }
 
-function normalizeHistory(raw: unknown): ChatMessage[] {
+/**
+ * Normalizes untrusted client-supplied history when no valid signed `historyToken`
+ * is present. Strips all client-supplied `role: "assistant"` turns to prevent
+ * forged assistant context / prompt injection.
+ */
+function normalizeUntrustedUserHistory(raw: unknown): ChatMessage[] {
   if (!Array.isArray(raw)) return [];
   const items: ChatMessage[] = [];
   for (const entry of raw) {
     if (!entry || typeof entry !== "object") continue;
     const obj = entry as Record<string, unknown>;
-    const role = obj.role === "assistant" ? "assistant" : obj.role === "user" ? "user" : null;
+    if (obj.role !== "user" || obj.isError === true) continue;
     const content = typeof obj.content === "string" ? obj.content.trim() : "";
-    if (!role || !content || obj.isError === true) continue;
+    if (!content) continue;
     items.push({
       id: typeof obj.id === "string" ? obj.id : String(items.length),
-      role,
+      role: "user",
       content: content.slice(0, MAX_MESSAGE_LENGTH),
       createdAt:
         typeof obj.createdAt === "string"
@@ -35,25 +65,66 @@ function normalizeHistory(raw: unknown): ChatMessage[] {
   return items.slice(-MAX_HISTORY_ITEMS);
 }
 
-export async function POST(req: Request): Promise<NextResponse> {
-  let body: ChatRequestBody;
-  try {
-    body = (await req.json()) as ChatRequestBody;
-  } catch {
-    return NextResponse.json(
-      { error: "Format JSON permintaan tidak valid." },
-      { status: 400 },
-    );
+/**
+ * Strips internal backdoor `apiEndpoint` fields at the HTTP response boundary
+ * across tables, resources, sources, and featuredPublication.
+ */
+function sanitizePayloadForHttp(
+  payload: AgentResponsePayload,
+): AgentResponsePayload {
+  const tables = Array.isArray(payload.tables)
+    ? payload.tables.map(({ apiEndpoint: _omit, ...rest }) => {
+        void _omit;
+        return rest;
+      })
+    : [];
+
+  const resources = Array.isArray(payload.resources)
+    ? payload.resources.map(({ apiEndpoint: _omit, ...rest }) => {
+        void _omit;
+        return rest;
+      })
+    : [];
+
+  const sources = Array.isArray(payload.sources)
+    ? payload.sources.map(({ apiEndpoint: _omit, ...rest }) => {
+        void _omit;
+        return rest;
+      })
+    : [];
+
+  let featuredPublication = payload.featuredPublication;
+  if (featuredPublication) {
+    const { apiEndpoint: _omit, ...rest } = featuredPublication;
+    void _omit;
+    featuredPublication = rest;
   }
 
-  if (!body || typeof body.message !== "string") {
+  return {
+    ...payload,
+    tables,
+    resources,
+    sources,
+    ...(featuredPublication !== undefined ? { featuredPublication } : {}),
+  };
+}
+
+export async function POST(req: Request): Promise<NextResponse> {
+  const rateLimitRes = await checkRateLimit(req, ["chatMinute", "chatHour"]);
+  if (rateLimitRes) return rateLimitRes;
+
+  const bodyResult = await readJsonWithLimit(req, MAX_CHAT_BODY_BYTES);
+  if (!bodyResult.ok) return bodyResult.response;
+
+  const parsed = chatRequestSchema.safeParse(bodyResult.data);
+  if (!parsed.success) {
     return NextResponse.json(
       { error: "Field 'message' wajib berupa string." },
       { status: 400 },
     );
   }
 
-  const message = body.message.trim();
+  const message = parsed.data.message.trim();
   if (!message) {
     return NextResponse.json(
       { error: "Pertanyaan tidak boleh kosong." },
@@ -70,13 +141,43 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
-  const history = normalizeHistory(body.history);
+  const verifiedTurns = await verifyHistoryToken(parsed.data.historyToken);
+  const history =
+    verifiedTurns !== null
+      ? toChatMessagesFromSigned(verifiedTurns)
+      : normalizeUntrustedUserHistory(parsed.data.history);
 
   try {
-    const payload = await runBpsDataAgent(message, history);
-    return NextResponse.json(payload, { status: 200 });
+    const payload = await chatConcurrencyLimit(() =>
+      runBpsDataAgent(message, history),
+    );
+    const sanitizedPayload = sanitizePayloadForHttp(payload);
+    const nextTurns: Array<{ role: string; content: string }> = [
+      ...history.map((item) => ({ role: item.role, content: item.content })),
+      { role: "user", content: message },
+      ...(sanitizedPayload.answer?.trim()
+        ? [{ role: "assistant", content: sanitizedPayload.answer }]
+        : []),
+    ];
+    const historyToken = await signHistoryToken(nextTurns);
+
+    return NextResponse.json(
+      {
+        ...sanitizedPayload,
+        historyToken,
+      },
+      { status: 200 },
+    );
   } catch (err) {
-    console.error("[/api/chat] Orchestrator error:", sanitizeErrorMessage(err));
+    const log = createRequestLogger({
+      requestId: req.headers.get("x-request-id"),
+      route: "/api/chat",
+      ip: getClientIp(req),
+    });
+    log.error(
+      { err: sanitizeErrorMessage(err) },
+      "Chat orchestrator failed",
+    );
     return NextResponse.json(
       { error: "Terjadi kesalahan saat menelusuri data BPS." },
       { status: 500 },

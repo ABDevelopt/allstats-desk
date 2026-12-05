@@ -226,4 +226,33 @@ export const LABOR_CONCEPTS: BpsConceptNode[] = [
     unit: "Jiwa / Ribu Jiwa",
     sourceSurvey: "Sakernas",
   },
+  {
+    id: "bps:neet",
+    domain: "labor",
+    prefLabel: "Proporsi Pemuda NEET",
+    acronyms: ["NEET"],
+    altLabels: [
+      "Youth NEET",
+      "Not in Education Employment or Training",
+      "Pemuda Tidak Sekolah Bekerja atau Pelatihan",
+      "SDGs 8.6.1",
+    ],
+    laymanTerms: [
+      "anak muda tidak sekolah dan tidak kerja",
+      "pemuda menganggur tidak kuliah",
+      "gen z tidak bekerja tidak sekolah",
+      "apa itu neet bps",
+    ],
+    catalogKeywords: ["neet", "pemuda", "angkatan kerja"],
+    catalogSubjects: ["Tenaga Kerja", "Pemuda"],
+    broader: ["bps:angkatan_kerja"],
+    related: ["bps:tpt", "bps:bak", "bps:aps"],
+    confusedWith: ["bps:tpt"],
+    plainDefinition:
+      "Persentase penduduk usia muda (15-24 tahun) yang sedang tidak berada di sekolah/pendidikan, tidak bekerja, dan tidak sedang mengikuti pelatihan.",
+    disambiguation:
+      "NEET mencakup pemuda menganggur sekaligus pemuda Bukan Angkatan Kerja yang tidak bersekolah maupun mengikuti pelatihan (sehingga cakupannya lebih luas dari TPT usia muda).",
+    unit: "Persen",
+    sourceSurvey: "Sakernas (Indikator SDGs 8.6.1)",
+  },
 ];

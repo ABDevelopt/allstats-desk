@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentResponsePayload } from "@/lib/bps/types";
+import { logger } from "@/lib/security/logger";
+import { resetRateLimitersForTest } from "@/lib/security/rate-limit";
 
 const mockRunBpsDataAgent = vi.fn();
 
@@ -23,6 +25,7 @@ const SAMPLE_RESPONSE: AgentResponsePayload = {
 describe("POST /api/chat", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetRateLimitersForTest();
     mockRunBpsDataAgent.mockResolvedValue(SAMPLE_RESPONSE);
   });
 
@@ -89,7 +92,9 @@ describe("POST /api/chat", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(SAMPLE_RESPONSE);
+    const json = (await res.json()) as AgentResponsePayload & { historyToken?: string };
+    expect(json).toMatchObject(SAMPLE_RESPONSE);
+    expect(typeof json.historyToken).toBe("string");
 
     expect(mockRunBpsDataAgent).toHaveBeenCalledTimes(1);
     const [passedMsg, passedHistory] = mockRunBpsDataAgent.mock.calls[0] as [
@@ -97,17 +102,19 @@ describe("POST /api/chat", () => {
       Array<{ role: string; content: string }>,
     ];
     expect(passedMsg).toBe("Inflasi nasional terbaru");
-    // 3 invalid/error entries are skipped first, then capped to the last 10 valid messages -> pesan 14..23
+    // Without a signed historyToken, client-supplied assistant/system/invalid/error turns are stripped;
+    // the 12 valid user entries (pesan 0, 2, ..., 22) are capped to the last 10 -> pesan 4..22.
     expect(passedHistory).toHaveLength(10);
-    expect(passedHistory[0].content).toBe("pesan 14");
-    expect(passedHistory[9].content).toBe("pesan 23");
-    expect(passedHistory.every((h) => h.role === "user" || h.role === "assistant")).toBe(
-      true,
-    );
+    expect(passedHistory[0].content).toBe("pesan 4");
+    expect(passedHistory[9].content).toBe("pesan 22");
+    expect(passedHistory.every((h) => h.role === "user")).toBe(true);
   });
 
   it("returns sanitized 500 error if orchestrator throws", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const errorSpy = vi.fn();
+    const childSpy = vi
+      .spyOn(logger, "child")
+      .mockReturnValue({ error: errorSpy } as unknown as ReturnType<typeof logger.child>);
     mockRunBpsDataAgent.mockRejectedValueOnce(new Error("Upstream secret failure"));
 
     const req = new Request("http://localhost/api/chat", {
@@ -120,10 +127,10 @@ describe("POST /api/chat", () => {
     expect(res.status).toBe(500);
     const json = (await res.json()) as { error: string };
     expect(json.error).toBe("Terjadi kesalahan saat menelusuri data BPS.");
-    expect(consoleSpy).toHaveBeenCalledWith(
-      "[/api/chat] Orchestrator error:",
-      "Upstream [REDACTED] failure",
+    expect(errorSpy).toHaveBeenCalledWith(
+      { err: "Upstream [REDACTED] failure" },
+      "Chat orchestrator failed",
     );
-    consoleSpy.mockRestore();
+    childSpy.mockRestore();
   });
 });

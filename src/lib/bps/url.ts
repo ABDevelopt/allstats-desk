@@ -1,3 +1,4 @@
+import { isSafeBpsHttpsUrl } from "@/lib/security/client-url";
 import { FALLBACK_DOMAINS } from "./domain-resolver";
 
 const DEFAULT_BPS_BASE = "https://www.bps.go.id";
@@ -22,8 +23,13 @@ const GENERIC_EXACT_PATHS = new Set([
  */
 export function resolveBpsDomainBase(domainId?: string, explicitDomainUrl?: string): string {
   const candidate = (explicitDomainUrl ?? "").trim();
-  if (/^https?:\/\/[^/]+bps\.go\.id/i.test(candidate)) {
-    return candidate.replace(/\/+$/, "").replace(/^http:\/\//i, "https://");
+  if (candidate) {
+    const upgraded = /^http:\/\//i.test(candidate)
+      ? candidate.replace(/^http:\/\//i, "https://")
+      : candidate;
+    if (isSafeBpsHttpsUrl(upgraded)) {
+      return new URL(upgraded).origin;
+    }
   }
 
   const rawId = (domainId ?? "").trim();
@@ -96,9 +102,10 @@ export function parseBpsTableUrl(rawUrl: string | undefined | null): ParsedBpsTa
     const encodedHash = decodeURIComponent(match[2]);
     const padded = encodedHash + "=".repeat((4 - (encodedHash.length % 4)) % 4);
     const decoded = Buffer.from(padded, "base64").toString("utf8");
-    const hashMatch = /^([^#]+)#([123])$/.exec(decoded);
+    const hashMatch = /^([^#]+)#([123])(?:#(\d{4}))?$/.exec(decoded);
     const id = (hashMatch ? hashMatch[1] : encodedHash).trim();
     const tablesource = (hashMatch ? hashMatch[2] : pathSource) as "1" | "2" | "3";
+    const hashDomain = hashMatch?.[3];
     if (!id) return null;
 
     let domain = "0000";
@@ -112,6 +119,12 @@ export function parseBpsTableUrl(rawUrl: string | undefined | null): ParsedBpsTa
       });
       if (matchedDomain?.domain_id) {
         domain = matchedDomain.domain_id;
+      } else if (hashDomain) {
+        domain = hashDomain;
+      } else {
+        // Never silently map an unknown regional subdomain (e.g. slemankab.bps.go.id)
+        // to national "0000", because numeric var_id/table_id collides across domains!
+        return null;
       }
     }
 
@@ -190,12 +203,13 @@ export function buildBpsArticleUrl(
 }
 
 /**
- * Returns true if the URL points only to a generic BPS homepage or section index
- * rather than a specific content article, table page, or downloadable document.
+ * Returns true if the URL is invalid, non-HTTPS/non-BPS, or points only to a generic
+ * BPS homepage or section index rather than a specific content article, table page,
+ * or downloadable document.
  */
 export function isGenericBpsUrl(url?: string): boolean {
   const raw = (url ?? "").trim();
-  if (!raw) return true;
+  if (!raw || !isSafeBpsHttpsUrl(raw)) return true;
 
   try {
     const parsed = new URL(raw);
@@ -213,11 +227,12 @@ export function isGenericBpsUrl(url?: string): boolean {
 }
 
 /**
- * Returns `url` only when it points to a concrete content page or file; otherwise `undefined`.
+ * Returns `url` only when it is a safe HTTPS BPS URL pointing to a concrete content page
+ * or file; otherwise `undefined`.
  */
 export function pickSpecificBpsUrl(url?: string): string | undefined {
   const trimmed = (url ?? "").trim();
-  if (!trimmed || isGenericBpsUrl(trimmed)) {
+  if (!trimmed || !isSafeBpsHttpsUrl(trimmed) || isGenericBpsUrl(trimmed)) {
     return undefined;
   }
   return trimmed;

@@ -70,8 +70,6 @@ const PREVIEW_TABLES: BpsTableResult[] = [
       "Contoh pratinjau berdasarkan data resmi Badan Pusat Statistik.",
     officialUrl:
       "https://www.bps.go.id/id/statistics-table/2/MTkyIzI=/persentase-penduduk-miskin-maret-2026.html",
-    apiEndpoint:
-      "https://webapi.bps.go.id/v1/api/list/model/indicators/domain/0000/lang/ind/",
   },
 ];
 

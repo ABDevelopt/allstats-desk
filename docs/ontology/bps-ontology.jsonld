@@ -1,0 +1,3588 @@
+{
+  "@context": {
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "xkos": "http://rdf-vocabulary.ddialliance.org/xkos#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "prov": "http://www.w3.org/ns/prov#",
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "bps-schema": "https://indah-dev.bps.go.id/sw-res/schema#",
+    "bps": "https://bps.go.id/ontology/concept/",
+    "sdsn": "https://bps.go.id/ontology/sdsn/",
+    "mskeg": "https://bps.go.id/ontology/activity/",
+    "kbli2025": "https://bps.go.id/ontology/kbli2025/",
+    "kbji2026": "https://bps.go.id/ontology/kbji2026/",
+    "prefLabel": {
+      "@id": "skos:prefLabel",
+      "@language": "id"
+    },
+    "altLabel": {
+      "@id": "skos:altLabel",
+      "@language": "id"
+    },
+    "hiddenLabel": {
+      "@id": "skos:hiddenLabel",
+      "@language": "id"
+    },
+    "definition": {
+      "@id": "skos:definition",
+      "@language": "id"
+    },
+    "scopeNote": {
+      "@id": "skos:scopeNote",
+      "@language": "id"
+    },
+    "broader": {
+      "@id": "skos:broader",
+      "@type": "@id"
+    },
+    "narrower": {
+      "@id": "skos:narrower",
+      "@type": "@id"
+    },
+    "related": {
+      "@id": "skos:related",
+      "@type": "@id"
+    },
+    "confusedWith": {
+      "@id": "bps:confusedWith",
+      "@type": "@id"
+    },
+    "hasPart": {
+      "@id": "dcterms:hasPart",
+      "@type": "@id"
+    },
+    "exactMatch": {
+      "@id": "skos:exactMatch",
+      "@type": "@id"
+    },
+    "closeMatch": {
+      "@id": "skos:closeMatch",
+      "@type": "@id"
+    },
+    "correspondsTo": {
+      "@id": "xkos:correspondsTo",
+      "@type": "@id"
+    },
+    "source": {
+      "@id": "dcterms:source"
+    },
+    "measurementUnit": {
+      "@id": "bps-schema:measurementUnit"
+    },
+    "subjectField": {
+      "@id": "bps-schema:SubjectField"
+    },
+    "deprecated": {
+      "@id": "owl:deprecated"
+    },
+    "isReplacedBy": {
+      "@id": "dcterms:isReplacedBy",
+      "@type": "@id"
+    }
+  },
+  "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2",
+  "@type": "skos:ConceptScheme",
+  "dcterms:title": "Ontologi Statistik Badan Pusat Statistik (BPS) v2",
+  "skos:hasTopConcept": [
+    {
+      "@id": "bps:pdrb"
+    },
+    {
+      "@id": "bps:pdb"
+    },
+    {
+      "@id": "bps:icor"
+    },
+    {
+      "@id": "bps:inflasi"
+    },
+    {
+      "@id": "bps:ihk"
+    },
+    {
+      "@id": "bps:ihpb"
+    },
+    {
+      "@id": "bps:indeks_tendensi_bisnis"
+    },
+    {
+      "@id": "bps:keuangan_daerah_apbd"
+    },
+    {
+      "@id": "bps:realisasi_investasi"
+    },
+    {
+      "@id": "bps:kemiskinan"
+    },
+    {
+      "@id": "bps:gini_ratio"
+    },
+    {
+      "@id": "bps:pengeluaran_per_kapita"
+    },
+    {
+      "@id": "bps:indeks_kebahagiaan"
+    },
+    {
+      "@id": "bps:rumah_layak_huni"
+    },
+    {
+      "@id": "bps:sanitasi_air_minum_layak"
+    },
+    {
+      "@id": "bps:angkatan_kerja"
+    },
+    {
+      "@id": "bps:bak"
+    },
+    {
+      "@id": "bps:ipm"
+    },
+    {
+      "@id": "bps:apm"
+    },
+    {
+      "@id": "bps:apk"
+    },
+    {
+      "@id": "bps:aps"
+    },
+    {
+      "@id": "bps:ipg"
+    },
+    {
+      "@id": "bps:idg"
+    },
+    {
+      "@id": "bps:jumlah_penduduk"
+    },
+    {
+      "@id": "bps:tfr"
+    },
+    {
+      "@id": "bps:akb_imr"
+    },
+    {
+      "@id": "bps:rasio_kematian_ibu"
+    },
+    {
+      "@id": "bps:kelahiran_cbr"
+    },
+    {
+      "@id": "bps:kematian_cdr"
+    },
+    {
+      "@id": "bps:perkawinan_perceraian"
+    },
+    {
+      "@id": "bps:ntp"
+    },
+    {
+      "@id": "bps:ntn"
+    },
+    {
+      "@id": "bps:tanaman_pangan"
+    },
+    {
+      "@id": "bps:perkebunan_kopi"
+    },
+    {
+      "@id": "bps:tpk"
+    },
+    {
+      "@id": "bps:rlmt"
+    },
+    {
+      "@id": "bps:wisatawan"
+    },
+    {
+      "@id": "bps:ekspor_impor"
+    },
+    {
+      "@id": "bps:kbli"
+    },
+    {
+      "@id": "bps:ibs"
+    },
+    {
+      "@id": "bps:imk_umk"
+    },
+    {
+      "@id": "bps:ntb"
+    },
+    {
+      "@id": "bps:kbji"
+    },
+    {
+      "@id": "bps:kbki"
+    },
+    {
+      "@id": "bps:e_commerce"
+    },
+    {
+      "@id": "bps:stunting"
+    },
+    {
+      "@id": "bps:angka_kesakitan"
+    },
+    {
+      "@id": "bps:imunisasi_asi"
+    },
+    {
+      "@id": "bps:indeks_kualitas_lingkungan"
+    },
+    {
+      "@id": "bps:indeks_pembangunan_tik"
+    },
+    {
+      "@id": "bps:angka_kriminalitas"
+    },
+    {
+      "@id": "bps:curah_hujan"
+    },
+    {
+      "@id": "bps:pengelolaan_sampah"
+    },
+    {
+      "@id": "bps:disabilitas"
+    },
+    {
+      "@id": "bps:akses_internet"
+    },
+    {
+      "@id": "bps:sensus_penduduk"
+    },
+    {
+      "@id": "bps:sensus_pertanian"
+    },
+    {
+      "@id": "bps:sensus_ekonomi"
+    },
+    {
+      "@id": "bps:susenas"
+    },
+    {
+      "@id": "bps:sakernas"
+    },
+    {
+      "@id": "bps:regsosek"
+    },
+    {
+      "@id": "bps:podes"
+    }
+  ],
+  "@graph": [
+    {
+      "@id": "bps:pdrb",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Produk Domestik Regional Bruto",
+      "altLabel": [
+        "PDRB",
+        "Gross Regional Domestic Product",
+        "GRDP",
+        "Nilai Tambah Bruto Daerah"
+      ],
+      "hiddenLabel": [
+        "ukuran ekonomi daerah",
+        "nilai ekonomi provinsi",
+        "nilai ekonomi kabupaten",
+        "output ekonomi daerah",
+        "struktur ekonomi daerah"
+      ],
+      "definition": "Jumlah nilai tambah bruto yang dihasilkan seluruh unit usaha di suatu provinsi atau kabupaten/kota dalam periode tertentu, dihitung dari sisi lapangan usaha maupun pengeluaran.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Miliar Rupiah",
+      "scopeNote": "PDRB mengukur perekonomian tingkat daerah (provinsi atau kabupaten/kota), sedangkan PDB mengukur perekonomian tingkat nasional (Indonesia).",
+      "source": "Neraca Regional BPS",
+      "narrower": [
+        "bps:pdrb_adhb",
+        "bps:pdrb_adhk",
+        "bps:pdrb_per_kapita",
+        "bps:lpe"
+      ],
+      "related": [
+        "bps:pdb",
+        "bps:icor",
+        "bps:ntb",
+        "bps:kbli"
+      ],
+      "confusedWith": [
+        "bps:pdb"
+      ]
+    },
+    {
+      "@id": "bps:pdb",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Produk Domestik Bruto",
+      "altLabel": [
+        "PDB",
+        "GDP",
+        "Gross Domestic Product"
+      ],
+      "hiddenLabel": [
+        "ukuran ekonomi nasional",
+        "nilai ekonomi indonesia",
+        "output ekonomi nasional",
+        "ekonomi indonesia"
+      ],
+      "definition": "Total nilai tambah barang dan jasa akhir yang dihasilkan oleh seluruh unit ekonomi di wilayah Indonesia dalam periode waktu tertentu.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Triliun Rupiah",
+      "scopeNote": "PDB berlaku untuk skala nasional Indonesia; untuk provinsi atau kabupaten/kota BPS menggunakan istilah PDRB.",
+      "source": "Neraca Nasional BPS",
+      "narrower": [
+        "bps:pdrb_adhb",
+        "bps:pdrb_adhk",
+        "bps:lpe"
+      ],
+      "related": [
+        "bps:pdrb",
+        "bps:icor",
+        "bps:neraca_perdagangan"
+      ],
+      "confusedWith": [
+        "bps:pdrb"
+      ]
+    },
+    {
+      "@id": "bps:lpe",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Laju Pertumbuhan Ekonomi",
+      "altLabel": [
+        "LPE",
+        "Pertumbuhan Ekonomi",
+        "Laju Pertumbuhan PDRB",
+        "Laju Pertumbuhan PDRB Atas Dasar Harga Konstan",
+        "Laju Pertumbuhan PDB",
+        "Economic Growth",
+        "q-to-q",
+        "c-to-c"
+      ],
+      "hiddenLabel": [
+        "ekonomi tumbuh",
+        "kenaikan ekonomi",
+        "pertumbuhan daerah",
+        "pertumbuhan ekonomi menurut sektor",
+        "resesi ekonomi",
+        "ekonomi melambat",
+        "ekonomi naik"
+      ],
+      "definition": "Persentase perubahan nilai PDB atau PDRB Atas Dasar Harga Konstan (ADHK) dari satu periode ke periode berikutnya untuk melihat pertumbuhan volume produksi riil tanpa pengaruh inflasi.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Persen",
+      "scopeNote": "Pertumbuhan ekonomi selalu dihitung dari ADHK, bukan ADHB. Perbandingannya terdiri atas y-on-y (terhadap triwulan sama tahun lalu), q-to-q (terhadap triwulan sebelumnya), dan c-to-c (kumulatif sejak awal tahun).",
+      "source": "Neraca Nasional & Regional BPS",
+      "broader": [
+        "bps:pdrb",
+        "bps:pdb"
+      ],
+      "related": [
+        "bps:pdrb_adhk",
+        "bps:icor",
+        "bps:inflasi"
+      ],
+      "confusedWith": [
+        "bps:pdrb_adhb"
+      ]
+    },
+    {
+      "@id": "bps:pdrb_adhb",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "PDRB/PDB Atas Dasar Harga Berlaku",
+      "altLabel": [
+        "ADHB",
+        "Atas Dasar Harga Berlaku",
+        "Harga Berlaku",
+        "PDRB Nominal",
+        "PDB Nominal",
+        "Current Prices"
+      ],
+      "hiddenLabel": [
+        "ekonomi nominal",
+        "nilai ekonomi harga sekarang",
+        "pdrb harga berjalan",
+        "beda adhb dan adhk"
+      ],
+      "definition": "Nilai tambah barang dan jasa yang dihitung menggunakan harga pasar pada tahun berjalan; cocok untuk melihat struktur ekonomi, kontribusi sektor, dan besaran nominal perekonomian.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Miliar Rupiah",
+      "scopeNote": "ADHB memakai harga tahun berjalan (masih mengandung inflasi) untuk melihat struktur/share ekonomi, sedangkan ADHK memakai harga tahun dasar (2010) untuk menghitung laju pertumbuhan ekonomi riil.",
+      "source": "Neraca Nasional & Regional BPS",
+      "broader": [
+        "bps:pdrb",
+        "bps:pdb"
+      ],
+      "related": [
+        "bps:pdrb_adhk",
+        "bps:pdrb_per_kapita"
+      ],
+      "confusedWith": [
+        "bps:pdrb_adhk"
+      ]
+    },
+    {
+      "@id": "bps:pdrb_adhk",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "PDRB/PDB Atas Dasar Harga Konstan",
+      "altLabel": [
+        "ADHK",
+        "Atas Dasar Harga Konstan",
+        "Harga Konstan",
+        "PDRB Riil",
+        "PDB Riil",
+        "Constant Prices"
+      ],
+      "hiddenLabel": [
+        "ekonomi riil",
+        "nilai ekonomi tanpa inflasi",
+        "pdrb tahun dasar",
+        "beda adhk dan adhb"
+      ],
+      "definition": "Nilai tambah barang dan jasa yang dihitung berdasarkan harga pada satu tahun dasar tetap (misalnya tahun 2010) sehingga perubahan angkanya murni mencerminkan pertumbuhan riil tanpa bias inflasi.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Miliar Rupiah",
+      "scopeNote": "Gunakan ADHK untuk mengukur pertumbuhan ekonomi antarwaktu (riil), dan gunakan ADHB untuk melihat kontribusi atau distribusi persentase sektor pada tahun berjalan.",
+      "source": "Neraca Nasional & Regional BPS",
+      "broader": [
+        "bps:pdrb",
+        "bps:pdb"
+      ],
+      "related": [
+        "bps:pdrb_adhb",
+        "bps:lpe"
+      ],
+      "confusedWith": [
+        "bps:pdrb_adhb"
+      ]
+    },
+    {
+      "@id": "bps:pdrb_per_kapita",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "PDRB/PDB per Kapita",
+      "altLabel": [
+        "PDRB per Kapita",
+        "PDB per Kapita",
+        "Produk Domestik Regional Bruto per Kapita",
+        "GDP per Capita"
+      ],
+      "hiddenLabel": [
+        "pendapatan per kapita",
+        "rata-rata pendapatan penduduk",
+        "kemakmuran rata-rata daerah",
+        "ekonomi per penduduk"
+      ],
+      "definition": "Nilai PDRB atau PDB (umumnya ADHB) dibagi dengan jumlah penduduk pertengahan tahun, menggambarkan rata-rata nilai tambah ekonomi per penduduk di suatu wilayah.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Ribu Rupiah / Juta Rupiah",
+      "scopeNote": "PDRB per kapita bukan gaji langsung yang diterima warga (karena juga mencakup nilai tambah korporasi/tambang); untuk daya beli rumah tangga gunakan Pengeluaran per Kapita Susenas.",
+      "source": "Neraca Regional BPS & Proyeksi Penduduk",
+      "broader": [
+        "bps:pdrb",
+        "bps:pdb"
+      ],
+      "related": [
+        "bps:jumlah_penduduk",
+        "bps:pengeluaran_per_kapita"
+      ],
+      "confusedWith": [
+        "bps:pengeluaran_per_kapita"
+      ]
+    },
+    {
+      "@id": "bps:icor",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Incremental Capital Output Ratio",
+      "altLabel": [
+        "ICOR",
+        "Rasio Tambahan Modal terhadap Output",
+        "Efisiensi Investasi"
+      ],
+      "hiddenLabel": [
+        "efisiensi investasi daerah",
+        "kebutuhan modal untuk tumbuh",
+        "rasio investasi terhadap pertumbuhan",
+        "biaya investasi ekonomi"
+      ],
+      "definition": "Rasio antara tambahan investasi (Pembentukan Modal Tetap Bruto/PMTB) dengan tambahan output (PDRB/PDB). Semakin kecil nilai ICOR, semakin efisien investasi dalam mendorong pertumbuhan ekonomi.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Rasio",
+      "source": "Analisis Neraca Ekonomi BPS",
+      "related": [
+        "bps:pdrb",
+        "bps:lpe"
+      ]
+    },
+    {
+      "@id": "bps:inflasi",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Inflasi",
+      "altLabel": [
+        "YoY",
+        "MtM",
+        "YtD",
+        "Tingkat Inflasi",
+        "Inflasi y-on-y",
+        "Inflasi m-to-m",
+        "Inflasi y-to-d",
+        "Inflasi Tahunan",
+        "Inflasi Bulanan",
+        "Deflasi",
+        "Inflation"
+      ],
+      "hiddenLabel": [
+        "kenaikan harga barang",
+        "harga sembako naik",
+        "harga bahan pokok",
+        "harga pangan naik",
+        "biaya hidup naik",
+        "mahalnya barang",
+        "beda inflasi yoy dan mtm"
+      ],
+      "definition": "Persentase kenaikan harga barang dan jasa konsumsi rumah tangga secara umum dan terus-menerus dalam periode tertentu, dihitung dari perubahan Indeks Harga Konsumen (IHK).",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Persen",
+      "scopeNote": "Inflasi m-to-m membandingkan bulan ini dengan bulan lalu; y-to-d membandingkan bulan ini dengan Desember tahun lalu; y-on-y membandingkan bulan ini dengan bulan sama tahun lalu. Jika nilainya negatif disebut deflasi.",
+      "source": "Survei Harga Konsumen (SHK) BPS",
+      "related": [
+        "bps:ihk",
+        "bps:ihpb",
+        "bps:garis_kemiskinan"
+      ],
+      "confusedWith": [
+        "bps:ihk",
+        "bps:ihpb"
+      ]
+    },
+    {
+      "@id": "bps:ihk",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Harga Konsumen",
+      "altLabel": [
+        "IHK",
+        "CPI",
+        "Consumer Price Index"
+      ],
+      "hiddenLabel": [
+        "indeks harga eceran",
+        "indeks biaya hidup",
+        "indeks harga belanja rumah tangga"
+      ],
+      "definition": "Indeks yang mengukur rata-rata perubahan harga dari paket komoditas barang dan jasa yang dikonsumsi rumah tangga dalam kurun waktu tertentu terhadap tahun dasar.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Indeks",
+      "scopeNote": "IHK adalah angka indeks (mis. 105,40 terhadap tahun dasar = 100), sedangkan Inflasi adalah persentase perubahan IHK antarperiode.",
+      "source": "Survei Harga Konsumen (SHK) BPS",
+      "related": [
+        "bps:inflasi",
+        "bps:ihpb"
+      ],
+      "confusedWith": [
+        "bps:inflasi",
+        "bps:ihpb"
+      ]
+    },
+    {
+      "@id": "bps:ihpb",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Harga Perdagangan Besar",
+      "altLabel": [
+        "IHPB",
+        "WPI",
+        "Wholesale Price Index",
+        "Indeks Harga Grosir"
+      ],
+      "hiddenLabel": [
+        "harga grosir",
+        "harga tingkat distributor",
+        "harga bahan bangunan grosir",
+        "inflasi grosir"
+      ],
+      "definition": "Indeks yang menggambarkan pergerakan harga transaksi barang di tingkat perdagangan besar (grosir/distributor), bukan di tingkat konsumen akhir.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Indeks",
+      "scopeNote": "IHPB memantau harga tingkat grosir/distributor (pertanian, industri, konstruksi, ekspor-impor), sedangkan IHK memantau harga eceran yang dibayar rumah tangga.",
+      "source": "Survei Harga Perdagangan Besar BPS",
+      "related": [
+        "bps:ihk",
+        "bps:inflasi"
+      ],
+      "confusedWith": [
+        "bps:ihk"
+      ]
+    },
+    {
+      "@id": "bps:inflasi_inti",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Inflasi Komponen (Inti, Harga Diatur Pemerintah, Bergejolak)",
+      "altLabel": [
+        "Inflasi Inti",
+        "Core Inflation",
+        "Harga Diatur Pemerintah",
+        "Administered Prices",
+        "Harga Bergejolak",
+        "Volatile Food"
+      ],
+      "hiddenLabel": [
+        "inflasi pangan bergejolak",
+        "inflasi bbm dan tarif listrik",
+        "beda inflasi inti dan inflasi umum",
+        "inflasi komponen bps"
+      ],
+      "definition": "Pemilahan inflasi menurut komponen penyebabnya: Inflasi Inti (dipengaruhi faktor fundamental daya beli/permintaan), Harga Diatur Pemerintah (BBM, listrik, angkutan, cukai), dan Harga Bergejolak/Volatile Food (pangan segar seperti cabai, beras, bawang).",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Persen",
+      "scopeNote": "Inflasi umum (headline inflation) adalah gabungan ketiga komponen; Inflasi Inti menyaring gejolak musiman pangan dan kebijakan tarif pemerintah agar tren tekanan harga yang persisten terlihat jelas.",
+      "source": "Survei Harga Konsumen (SHK) BPS",
+      "broader": [
+        "bps:inflasi"
+      ],
+      "related": [
+        "bps:inflasi",
+        "bps:ihk"
+      ],
+      "confusedWith": [
+        "bps:inflasi"
+      ]
+    },
+    {
+      "@id": "bps:pmtb",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Pembentukan Modal Tetap Bruto",
+      "altLabel": [
+        "PMTB",
+        "Gross Fixed Capital Formation",
+        "Investasi Fisik PDRB"
+      ],
+      "hiddenLabel": [
+        "investasi fisik dalam pdrb",
+        "belanja barang modal ekonomi",
+        "investasi bangunan dan mesin"
+      ],
+      "definition": "Komponen pengeluaran PDB/PDRB yang mencatat penambahan dikurangi pengurangan aset tetap berumur lebih dari satu tahun (bangunan/konstruksi, mesin, kendaraan, peralatan, dan produk kekayaan intelektual).",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Miliar Rupiah / Persen",
+      "scopeNote": "PMTB adalah ukuran investasi fisik dalam neraca nasional BPS (dipakai menghitung ICOR), berbeda dari realisasi izin investasi finansial BKPM.",
+      "source": "Neraca Nasional & Regional BPS",
+      "broader": [
+        "bps:pdrb",
+        "bps:pdb"
+      ],
+      "related": [
+        "bps:icor",
+        "bps:konsumsi_rumah_tangga"
+      ]
+    },
+    {
+      "@id": "bps:konsumsi_rumah_tangga",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Pengeluaran Konsumsi Rumah Tangga (PK-RT)",
+      "altLabel": [
+        "PK-RT",
+        "PKRT",
+        "Pengeluaran Konsumsi Rumah Tangga",
+        "Household Final Consumption Expenditure",
+        "Konsumsi Rumah Tangga PDB"
+      ],
+      "hiddenLabel": [
+        "belanja rumah tangga dalam pdb",
+        "motor konsumsi ekonomi",
+        "konsumsi masyarakat pdrb pengeluaran"
+      ],
+      "definition": "Total pengeluaran untuk barang dan jasa konsumsi akhir oleh seluruh rumah tangga residen dalam perhitungan PDB/PDRB sisi pengeluaran, yang lazimnya menjadi penopang terbesar ekonomi Indonesia.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Miliar Rupiah / Persen",
+      "scopeNote": "PK-RT adalah agregat makro dalam PDB/PDRB Pengeluaran, sedangkan Pengeluaran per Kapita Susenas adalah rata-rata belanja per individu rumah tangga.",
+      "source": "Neraca Nasional & Regional BPS",
+      "broader": [
+        "bps:pdrb",
+        "bps:pdb"
+      ],
+      "related": [
+        "bps:pmtb",
+        "bps:pengeluaran_per_kapita",
+        "bps:inflasi"
+      ],
+      "confusedWith": [
+        "bps:pengeluaran_per_kapita"
+      ]
+    },
+    {
+      "@id": "bps:indeks_tendensi_bisnis",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Tendensi Bisnis dan Indeks Tendensi Konsumen",
+      "altLabel": [
+        "ITB",
+        "ITK",
+        "Indeks Tendensi Bisnis",
+        "Indeks Tendensi Konsumen",
+        "Business Tendency Index",
+        "Consumer Tendency Index"
+      ],
+      "hiddenLabel": [
+        "optimisme pelaku usaha",
+        "sentimen bisnis daerah",
+        "kepercayaan konsumen bps",
+        "ekspektasi ekonomi pengusaha"
+      ],
+      "definition": "Indikator dini (early indicator) perkembangan ekonomi triwulanan dari persepsi pelaku usaha (ITB) dan rumah tangga konsumen (ITK); nilai > 100 berarti kondisi bisnis/konsumen membaik dan pelaku usaha/konsumen optimis.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Indeks (Batas Netral = 100)",
+      "source": "Survei Tendensi Bisnis (STB) & Survei Tendensi Konsumen (STK) BPS",
+      "related": [
+        "bps:lpe",
+        "bps:pdrb",
+        "bps:inflasi"
+      ]
+    },
+    {
+      "@id": "bps:keuangan_daerah_apbd",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Keuangan Pemerintah Daerah (APBD dan Pajak)",
+      "altLabel": [
+        "APBD",
+        "PAD",
+        "APBN",
+        "Realisasi APBD",
+        "Pendapatan Asli Daerah",
+        "Keuangan Pemerintah Daerah",
+        "Realisasi Penerimaan Pajak"
+      ],
+      "hiddenLabel": [
+        "anggaran pendapatan belanja daerah",
+        "penerimaan pajak daerah",
+        "realisasi belanja pemerintah daerah",
+        "statistik keuangan daerah bps"
+      ],
+      "definition": "Statistik realisasi pendapatan (termasuk Pendapatan Asli Daerah/PAD, pajak, retribusi, dan dana transfer), belanja, serta pembiayaan pemerintah daerah (APBD) maupun pemerintah pusat (APBN).",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Miliar Rupiah / Persen",
+      "source": "Statistik Keuangan Pemerintah Daerah BPS & Kementerian Keuangan",
+      "related": [
+        "bps:pdrb",
+        "bps:pdb"
+      ]
+    },
+    {
+      "@id": "bps:realisasi_investasi",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Realisasi Investasi (PMA dan PMDN)",
+      "altLabel": [
+        "PMA",
+        "PMDN",
+        "Realisasi Investasi",
+        "Penanaman Modal Asing",
+        "Penanaman Modal Dalam Negeri",
+        "Foreign Direct Investment"
+      ],
+      "hiddenLabel": [
+        "investasi asing masuk indonesia",
+        "nilai investasi daerah",
+        "penanaman modal daerah"
+      ],
+      "definition": "Nilai realisasi penanaman modal oleh investor asing (PMA) maupun investor domestik (PMDN) yang tercatat pada proyek usaha di Indonesia berdasarkan sektor usaha dan wilayah.",
+      "subjectField": "macro-economy",
+      "measurementUnit": "Juta US$ / Miliar Rupiah / Proyek",
+      "scopeNote": "Realisasi Investasi PMA/PMDN adalah data administratif proyek investasi (BKPM/Kementerian Investasi) yang dikompilasi BPS, sedangkan PMTB adalah komponen investasi fisik dalam penghitungan PDB/PDRB Pengeluaran.",
+      "source": "Kompilasi Statistik Investasi BPS & Kementerian Investasi/BKPM",
+      "related": [
+        "bps:pmtb",
+        "bps:pdrb",
+        "bps:icor"
+      ],
+      "confusedWith": [
+        "bps:pmtb"
+      ]
+    },
+    {
+      "@id": "bps:kemiskinan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Kemiskinan",
+      "altLabel": [
+        "Penduduk Miskin",
+        "Tingkat Kemiskinan",
+        "Profil Kemiskinan",
+        "Poverty"
+      ],
+      "hiddenLabel": [
+        "orang miskin",
+        "warga miskin",
+        "warga kurang mampu",
+        "keluarga miskin",
+        "angka kemiskinan"
+      ],
+      "definition": "Ketidakmampuan dari sisi ekonomi untuk memenuhi kebutuhan dasar makanan (setara 2.100 kkal/kapita/hari) dan bukan makanan yang diukur dari sisi pengeluaran rumah tangga.",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Persen / Ribu Jiwa",
+      "scopeNote": "BPS mengukur kemiskinan melalui 4 ukuran utama: P0 (persentase penduduk miskin), P1 (indeks kedalaman), P2 (indeks keparahan), dan Garis Kemiskinan (batas rupiah per kapita/bulan).",
+      "source": "Susenas (Survei Sosial Ekonomi Nasional)",
+      "narrower": [
+        "bps:p0",
+        "bps:p1",
+        "bps:p2",
+        "bps:garis_kemiskinan"
+      ],
+      "related": [
+        "bps:gini_ratio",
+        "bps:pengeluaran_per_kapita"
+      ]
+    },
+    {
+      "@id": "bps:p0",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Persentase Penduduk Miskin (P0)",
+      "altLabel": [
+        "P0",
+        "Persentase Penduduk Miskin",
+        "Headcount Index",
+        "Tingkat Kemiskinan P0",
+        "Rasio Penduduk Miskin"
+      ],
+      "hiddenLabel": [
+        "persen orang miskin",
+        "proporsi penduduk miskin",
+        "p0 kemiskinan"
+      ],
+      "definition": "Persentase penduduk yang rata-rata pengeluaran per kapita per bulannya berada di bawah Garis Kemiskinan (Headcount Index).",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Persen",
+      "scopeNote": "P0 hanya menunjukkan berapa persen penduduk di bawah Garis Kemiskinan; P1 menunjukkan rata-rata jaraknya dari garis tersebut, dan P2 menunjukkan ketimpangan di antara sesama penduduk miskin.",
+      "source": "Susenas",
+      "broader": [
+        "bps:kemiskinan"
+      ],
+      "related": [
+        "bps:p1",
+        "bps:p2",
+        "bps:garis_kemiskinan"
+      ],
+      "confusedWith": [
+        "bps:p1",
+        "bps:p2"
+      ]
+    },
+    {
+      "@id": "bps:p1",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Kedalaman Kemiskinan (P1)",
+      "altLabel": [
+        "P1",
+        "Indeks Kedalaman Kemiskinan",
+        "Poverty Gap Index",
+        "Kedalaman Kemiskinan"
+      ],
+      "hiddenLabel": [
+        "seberapa jauh dari garis kemiskinan",
+        "jurang kemiskinan",
+        "p1 kemiskinan",
+        "beda p1 dan p2"
+      ],
+      "definition": "Ukuran rata-rata kesenjangan pengeluaran masing-masing penduduk miskin terhadap Garis Kemiskinan. Semakin tinggi nilai P1, semakin jauh rata-rata pengeluaran penduduk miskin di bawah Garis Kemiskinan.",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Indeks",
+      "scopeNote": "P1 mengukur rata-rata jarak pengeluaran penduduk miskin ke Garis Kemiskinan, sedangkan P2 mengukur sebaran/ketimpangan pengeluaran antar sesama penduduk miskin.",
+      "source": "Susenas",
+      "broader": [
+        "bps:kemiskinan"
+      ],
+      "related": [
+        "bps:p0",
+        "bps:p2",
+        "bps:garis_kemiskinan"
+      ],
+      "confusedWith": [
+        "bps:p0",
+        "bps:p2"
+      ]
+    },
+    {
+      "@id": "bps:p2",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Keparahan Kemiskinan (P2)",
+      "altLabel": [
+        "P2",
+        "Indeks Keparahan Kemiskinan",
+        "Poverty Severity Index",
+        "Keparahan Kemiskinan"
+      ],
+      "hiddenLabel": [
+        "seberapa parah kemiskinan",
+        "ketimpangan antar orang miskin",
+        "p2 kemiskinan",
+        "beda p2 dan p1"
+      ],
+      "definition": "Gambaran mengenai penyebaran atau ketimpangan pengeluaran di antara penduduk miskin itu sendiri. Semakin tinggi nilai P2, semakin lebar ketimpangan di kalangan penduduk miskin.",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Indeks",
+      "scopeNote": "Berbeda dari Rasio Gini yang mengukur ketimpangan seluruh penduduk, P2 khusus mengukur ketimpangan di dalam kelompok penduduk miskin.",
+      "source": "Susenas",
+      "broader": [
+        "bps:kemiskinan"
+      ],
+      "related": [
+        "bps:p0",
+        "bps:p1",
+        "bps:gini_ratio"
+      ],
+      "confusedWith": [
+        "bps:p0",
+        "bps:p1"
+      ]
+    },
+    {
+      "@id": "bps:garis_kemiskinan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Garis Kemiskinan",
+      "altLabel": [
+        "GK",
+        "GKM",
+        "GKNM",
+        "Garis Kemiskinan Makanan",
+        "Garis Kemiskinan Bukan Makanan",
+        "Poverty Line"
+      ],
+      "hiddenLabel": [
+        "batas miskin",
+        "batas pengeluaran miskin",
+        "standar minimal hidup layak bps",
+        "ambang batas kemiskinan",
+        "nominal batas miskin"
+      ],
+      "definition": "Nilai rupiah pengeluaran minimum per kapita per bulan yang dibutuhkan seseorang untuk memenuhi kebutuhan pokok makanan (2.100 kkal/hari) dan kebutuhan dasar bukan makanan (perumahan, sandang, pendidikan, kesehatan).",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Rupiah/Kapita/Bulan",
+      "source": "Susenas",
+      "broader": [
+        "bps:kemiskinan"
+      ],
+      "related": [
+        "bps:p0",
+        "bps:inflasi",
+        "bps:pengeluaran_per_kapita"
+      ]
+    },
+    {
+      "@id": "bps:gini_ratio",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Rasio Gini",
+      "altLabel": [
+        "Gini",
+        "Gini Ratio",
+        "Indeks Gini",
+        "Ketimpangan Pengeluaran",
+        "Gini Coefficient"
+      ],
+      "hiddenLabel": [
+        "kesenjangan kaya miskin",
+        "kesenjangan pendapatan",
+        "ketimpangan pendapatan",
+        "ketimpangan ekonomi",
+        "pemerataan pendapatan",
+        "jurang si kaya dan si miskin",
+        "pemerataan pengeluaran"
+      ],
+      "definition": "Indikator derajat ketimpangan distribusi pengeluaran penduduk bernilai 0 sampai 1; nilai 0 berarti pemerataan sempurna dan semakin mendekati 1 berarti ketimpangan semakin tinggi.",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Indeks (0-1)",
+      "scopeNote": "Di BPS, Rasio Gini dihitung menggunakan proksi data pengeluaran rumah tangga Susenas (bukan langsung data penghasilan) karena data pengeluaran lebih akurat dilaporkan responden.",
+      "source": "Susenas",
+      "related": [
+        "bps:kemiskinan",
+        "bps:p2",
+        "bps:pengeluaran_per_kapita"
+      ]
+    },
+    {
+      "@id": "bps:pengeluaran_per_kapita",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Pengeluaran per Kapita",
+      "altLabel": [
+        "Rata-rata Pengeluaran per Kapita",
+        "Pengeluaran Riil per Kapita Disesuaikan",
+        "Konsumsi Rumah Tangga per Kapita"
+      ],
+      "hiddenLabel": [
+        "biaya konsumsi bulanan warga",
+        "belanja rata-rata penduduk",
+        "daya beli rumah tangga",
+        "standar hidup layak ipm"
+      ],
+      "definition": "Rata-rata biaya yang dikeluarkan rumah tangga untuk konsumsi makanan dan bukan makanan dibagi jumlah anggota rumah tangga; versi riil yang disesuaikan paritas daya beli menjadi komponen dimensi standar hidup layak pada IPM.",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Ribu Rupiah/Orang/Tahun atau Rupiah/Kapita/Bulan",
+      "scopeNote": "Pengeluaran per Kapita Susenas mencerminkan belanja konsumsi rumah tangga, berbeda dari PDRB per Kapita yang mencerminkan total output ekonomi dibagi jumlah penduduk.",
+      "source": "Susenas",
+      "related": [
+        "bps:ipm",
+        "bps:garis_kemiskinan",
+        "bps:gini_ratio",
+        "bps:pdrb_per_kapita"
+      ],
+      "confusedWith": [
+        "bps:pdrb_per_kapita"
+      ]
+    },
+    {
+      "@id": "bps:kemiskinan_ekstrem",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Kemiskinan Ekstrem",
+      "altLabel": [
+        "Penduduk Miskin Ekstrem",
+        "Extreme Poverty",
+        "Garis Kemiskinan Ekstrem"
+      ],
+      "hiddenLabel": [
+        "sangat miskin",
+        "warga miskin ekstrem",
+        "target nol persen kemiskinan ekstrem",
+        "beda kemiskinan dan kemiskinan ekstrem"
+      ],
+      "definition": "Kondisi ketidakmampuan memenuhi kebutuhan paling dasar yang secara internasional diukur menggunakan batas paritas daya beli Bank Dunia (USD 1,90 PPP 2011 atau pemutakhiran USD 2,15 PPP 2017 per orang per hari).",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Persen / Ribu Jiwa",
+      "scopeNote": "Kemiskinan ekstrem memakai standar global PPP (jauh lebih rendah daripada Garis Kemiskinan nasional BPS), sehingga angkanya lebih kecil dari persentase penduduk miskin (P0) nasional.",
+      "source": "Susenas (Konversi PPP Bank Dunia & BPS)",
+      "broader": [
+        "bps:kemiskinan"
+      ],
+      "related": [
+        "bps:p0",
+        "bps:garis_kemiskinan",
+        "bps:p2"
+      ],
+      "confusedWith": [
+        "bps:p0"
+      ]
+    },
+    {
+      "@id": "bps:indeks_kebahagiaan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Kebahagiaan",
+      "altLabel": [
+        "SPTK",
+        "Survei Pengukuran Tingkat Kebahagiaan",
+        "Happiness Index"
+      ],
+      "hiddenLabel": [
+        "tingkat kebahagiaan penduduk",
+        "seberapa bahagia warga provinsi",
+        "kepuasan hidup masyarakat"
+      ],
+      "definition": "Indeks komposit (skala 0 sampai 100) yang mengukur kesejahteraan subjektif penduduk Indonesia melalui tiga dimensi: kepuasan hidup (life satisfaction), perasaan (affect), dan makna hidup (eudaimonia).",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Indeks (0-100)",
+      "source": "Survei Pengukuran Tingkat Kebahagiaan (SPTK) BPS",
+      "related": [
+        "bps:ipm",
+        "bps:kemiskinan",
+        "bps:angka_kriminalitas"
+      ]
+    },
+    {
+      "@id": "bps:rumah_layak_huni",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Rumah Tangga dengan Akses Hunian Layak",
+      "altLabel": [
+        "RLH",
+        "RTLH",
+        "Hunian Layak",
+        "Rumah Layak Huni",
+        "Rumah Tidak Layak Huni",
+        "Ketahanan Bangunan Rumah"
+      ],
+      "hiddenLabel": [
+        "persentase rumah layak",
+        "rumah kumuh",
+        "kualitas perumahan warga",
+        "syarat rumah layak huni bps"
+      ],
+      "definition": "Persentase rumah tangga yang memenuhi 4 kriteria hunian layak (SDGs 11.1.1): ketahanan bangunan (atap/dinding/lantai layak), kecukupan luas lantai (>= 7,2 m2 per kapita), akses air minum layak, dan akses sanitasi layak.",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Persen",
+      "source": "Susenas",
+      "related": [
+        "bps:sanitasi_air_minum_layak",
+        "bps:kemiskinan"
+      ]
+    },
+    {
+      "@id": "bps:sanitasi_air_minum_layak",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Akses Air Minum Layak dan Sanitasi Layak",
+      "altLabel": [
+        "Air Minum Layak",
+        "Sanitasi Layak",
+        "Akses Air Bersih",
+        "Air Minum Aman",
+        "Jamban Layak"
+      ],
+      "hiddenLabel": [
+        "akses air bersih rumah tangga",
+        "ketersediaan air minum warga",
+        "fasilitas wc dan sanitasi layak",
+        "buang air besar sembarangan"
+      ],
+      "definition": "Persentase rumah tangga yang memperoleh sumber air minum terlindung (ledeng, sumur bor/terlindung, air hujan, air kemasan dengan sumber bersih) dan fasilitas sanitasi/jamban dengan tangki septik atau IPAL yang memenuhi standar kesehatan.",
+      "subjectField": "poverty-welfare",
+      "measurementUnit": "Persen",
+      "source": "Susenas",
+      "related": [
+        "bps:rumah_layak_huni",
+        "bps:stunting",
+        "bps:indeks_kualitas_lingkungan"
+      ]
+    },
+    {
+      "@id": "bps:angkatan_kerja",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angkatan Kerja",
+      "altLabel": [
+        "AK",
+        "Tenaga Kerja",
+        "Ketenagakerjaan",
+        "Labor Force",
+        "Penduduk Usia Kerja"
+      ],
+      "hiddenLabel": [
+        "orang yang bekerja dan mencari kerja",
+        "jumlah pekerja",
+        "kondisi kerja daerah",
+        "pasar tenaga kerja"
+      ],
+      "definition": "Penduduk usia kerja (15 tahun ke atas) yang bekerja, punya pekerjaan namun sementara tidak bekerja, atau sedang menganggur (mencari pekerjaan/mempersiapkan usaha).",
+      "subjectField": "labor",
+      "measurementUnit": "Jiwa / Ribu Jiwa",
+      "scopeNote": "Penduduk 15+ tahun terbagi dua: Angkatan Kerja (bekerja + menganggur) dan Bukan Angkatan Kerja (sekolah, mengurus rumah tangga, pensiunan/lainnya).",
+      "source": "Sakernas (Survei Angkatan Kerja Nasional)",
+      "narrower": [
+        "bps:tpt",
+        "bps:tpak",
+        "bps:setengah_pengangguran",
+        "bps:pekerja_formal_informal"
+      ],
+      "related": [
+        "bps:bak",
+        "bps:underutilization",
+        "bps:upah_buruh"
+      ],
+      "confusedWith": [
+        "bps:bak"
+      ]
+    },
+    {
+      "@id": "bps:tpt",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Tingkat Pengangguran Terbuka",
+      "altLabel": [
+        "TPT",
+        "Pengangguran Terbuka",
+        "Pengangguran",
+        "Unemployment Rate"
+      ],
+      "hiddenLabel": [
+        "orang nganggur",
+        "jumlah pengangguran",
+        "lulusan menganggur",
+        "susah dapat kerja",
+        "persentase pengangguran",
+        "beda tpt dan tpak"
+      ],
+      "definition": "Persentase jumlah pengangguran terhadap total Angkatan Kerja, menunjukkan proporsi angkatan kerja yang belum terserap oleh pasar kerja.",
+      "subjectField": "labor",
+      "measurementUnit": "Persen",
+      "scopeNote": "TPT membandingkan pengangguran terhadap Angkatan Kerja (semakin rendah semakin baik), sedangkan TPAK membandingkan Angkatan Kerja terhadap seluruh Penduduk Usia Kerja 15+ tahun.",
+      "source": "Sakernas",
+      "broader": [
+        "bps:angkatan_kerja"
+      ],
+      "related": [
+        "bps:tpak",
+        "bps:setengah_pengangguran",
+        "bps:underutilization"
+      ],
+      "confusedWith": [
+        "bps:tpak",
+        "bps:setengah_pengangguran"
+      ]
+    },
+    {
+      "@id": "bps:tpak",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Tingkat Partisipasi Angkatan Kerja",
+      "altLabel": [
+        "TPAK",
+        "Partisipasi Angkatan Kerja",
+        "Labor Force Participation Rate",
+        "LFPR"
+      ],
+      "hiddenLabel": [
+        "partisipasi kerja penduduk",
+        "persentase warga aktif kerja",
+        "keterlibatan penduduk usia kerja",
+        "beda tpak dan tpt"
+      ],
+      "definition": "Persentase banyaknya Angkatan Kerja (bekerja + menganggur) terhadap total penduduk usia kerja (15 tahun ke atas), mencerminkan besaran pasokan tenaga kerja yang aktif secara ekonomi.",
+      "subjectField": "labor",
+      "measurementUnit": "Persen",
+      "scopeNote": "TPAK yang tinggi berarti banyak penduduk 15+ tahun yang masuk pasar kerja (tidak hanya yang sudah bekerja, tetapi juga yang aktif mencari kerja).",
+      "source": "Sakernas",
+      "broader": [
+        "bps:angkatan_kerja"
+      ],
+      "related": [
+        "bps:tpt",
+        "bps:bak"
+      ],
+      "confusedWith": [
+        "bps:tpt"
+      ]
+    },
+    {
+      "@id": "bps:setengah_pengangguran",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Tingkat Setengah Pengangguran",
+      "altLabel": [
+        "Setengah Pengangguran",
+        "Time-Related Underemployment",
+        "Pekerja Paruh Waktu Terpaksa"
+      ],
+      "hiddenLabel": [
+        "pengangguran terselubung",
+        "kerja kurang jam",
+        "jam kerja sedikit tapi mau nambah kerja",
+        "kurang kerja"
+      ],
+      "definition": "Penduduk yang bekerja kurang dari jam kerja normal (kurang dari 35 jam seminggu) dan masih mencari pekerjaan atau bersedia menerima pekerjaan tambahan.",
+      "subjectField": "labor",
+      "measurementUnit": "Persen",
+      "scopeNote": "Berbeda dari pekerja paruh waktu sukarela (yang bekerja < 35 jam namun tidak mencari tambahan jam kerja), setengah pengangguran masih menginginkan dan siap menambah jam kerja.",
+      "source": "Sakernas",
+      "broader": [
+        "bps:angkatan_kerja"
+      ],
+      "related": [
+        "bps:tpt",
+        "bps:underutilization"
+      ],
+      "confusedWith": [
+        "bps:tpt"
+      ]
+    },
+    {
+      "@id": "bps:underutilization",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Labour Underutilization (LU1-LU4)",
+      "altLabel": [
+        "LU1",
+        "LU2",
+        "LU3",
+        "LU4",
+        "Labour Underutilization",
+        "Kurang Dimanfaatkannya Tenaga Kerja",
+        "LU1 sampai LU4",
+        "Indikator ILO ICLS 19"
+      ],
+      "hiddenLabel": [
+        "tenaga kerja belum termanfaatkan optimal",
+        "beda lu1 lu2 lu3 lu4",
+        "ukuran pengangguran luas"
+      ],
+      "definition": "Empat ukuran baku ILO/Sakernas untuk ketidaksesuaian pasokan dan permintaan tenaga kerja: LU1 (TPT), LU2 (gabungan TPT + setengah pengangguran), LU3 (gabungan TPT + angkatan kerja potensial), dan LU4 (ukuran gabungan menyeluruh LU1+LU2+LU3).",
+      "subjectField": "labor",
+      "measurementUnit": "Persen",
+      "scopeNote": "LU1 sama dengan TPT konvensional, sedangkan LU4 adalah indikator paling luas karena turut menghitung pekerja kurang jam dan penduduk yang ingin bekerja tetapi putus asa mencari kerja.",
+      "source": "Sakernas (Standar ILO ICLS-19)",
+      "broader": [
+        "bps:angkatan_kerja"
+      ],
+      "hasPart": [
+        "bps:tpt",
+        "bps:setengah_pengangguran"
+      ],
+      "related": [
+        "bps:bak"
+      ]
+    },
+    {
+      "@id": "bps:pekerja_formal_informal",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Pekerja Formal dan Informal",
+      "altLabel": [
+        "Kegiatan Formal dan Informal",
+        "Pekerja Informal",
+        "Pekerja Formal",
+        "Status Pekerjaan Utama",
+        "Informal Employment"
+      ],
+      "hiddenLabel": [
+        "pekerja lepas",
+        "pekerja serabutan",
+        "buruh harian",
+        "pekerja tanpa kontrak",
+        "pegawai tetap vs tidak tetap",
+        "sektor informal"
+      ],
+      "definition": "Pengelompokan penduduk bekerja berdasarkan status pekerjaan: pekerja formal mencakup berusaha dibantu buruh tetap/dibayar serta buruh/karyawan/pegawai; pekerja informal mencakup berusaha sendiri, dibantu buruh tidak tetap, pekerja bebas, dan pekerja keluarga tidak dibayar.",
+      "subjectField": "labor",
+      "measurementUnit": "Persen / Ribu Jiwa",
+      "source": "Sakernas",
+      "broader": [
+        "bps:angkatan_kerja"
+      ],
+      "related": [
+        "bps:upah_buruh",
+        "bps:imk_umk"
+      ]
+    },
+    {
+      "@id": "bps:upah_buruh",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Rata-rata Upah/Gaji Bersih Buruh",
+      "altLabel": [
+        "UMP",
+        "UMK",
+        "Rata-rata Upah Buruh",
+        "Upah Minimum Provinsi",
+        "Gaji Karyawan",
+        "Pendapatan Pekerja"
+      ],
+      "hiddenLabel": [
+        "gaji rata-rata pekerja",
+        "rata-rata gaji bulanan",
+        "penghasilan buruh",
+        "standar gaji daerah"
+      ],
+      "definition": "Rata-rata penerimaan bersih buruh/karyawan/pegawai selama sebulan baik berupa uang maupun barang dari pekerjaan utama.",
+      "subjectField": "labor",
+      "measurementUnit": "Rupiah/Bulan",
+      "source": "Sakernas",
+      "broader": [
+        "bps:angkatan_kerja"
+      ],
+      "related": [
+        "bps:pekerja_formal_informal",
+        "bps:inflasi"
+      ]
+    },
+    {
+      "@id": "bps:bak",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Bukan Angkatan Kerja",
+      "altLabel": [
+        "BAK",
+        "Not in Labor Force"
+      ],
+      "hiddenLabel": [
+        "penduduk tidak mencari kerja",
+        "ibu rumah tangga dan pelajar dalam statistik kerja",
+        "pensiunan sakernas"
+      ],
+      "definition": "Penduduk usia kerja (15 tahun ke atas) yang masih bersekolah, mengurus rumah tangga, atau melaksanakan kegiatan lainnya (pensiunan/lansia) dan tidak sedang bekerja maupun mencari kerja.",
+      "subjectField": "labor",
+      "measurementUnit": "Jiwa / Ribu Jiwa",
+      "scopeNote": "Penduduk Bukan Angkatan Kerja (seperti mahasiswa penuh waktu atau ibu rumah tangga) TIDAK dihitung sebagai pengangguran dalam TPT.",
+      "source": "Sakernas",
+      "related": [
+        "bps:angkatan_kerja",
+        "bps:tpak",
+        "bps:underutilization"
+      ],
+      "confusedWith": [
+        "bps:tpt"
+      ]
+    },
+    {
+      "@id": "bps:neet",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Proporsi Pemuda NEET",
+      "altLabel": [
+        "NEET",
+        "Youth NEET",
+        "Not in Education Employment or Training",
+        "Pemuda Tidak Sekolah Bekerja atau Pelatihan",
+        "SDGs 8.6.1"
+      ],
+      "hiddenLabel": [
+        "anak muda tidak sekolah dan tidak kerja",
+        "pemuda menganggur tidak kuliah",
+        "gen z tidak bekerja tidak sekolah",
+        "apa itu neet bps"
+      ],
+      "definition": "Persentase penduduk usia muda (15-24 tahun) yang sedang tidak berada di sekolah/pendidikan, tidak bekerja, dan tidak sedang mengikuti pelatihan.",
+      "subjectField": "labor",
+      "measurementUnit": "Persen",
+      "scopeNote": "NEET mencakup pemuda menganggur sekaligus pemuda Bukan Angkatan Kerja yang tidak bersekolah maupun mengikuti pelatihan (sehingga cakupannya lebih luas dari TPT usia muda).",
+      "source": "Sakernas (Indikator SDGs 8.6.1)",
+      "broader": [
+        "bps:angkatan_kerja"
+      ],
+      "related": [
+        "bps:tpt",
+        "bps:bak",
+        "bps:aps"
+      ],
+      "confusedWith": [
+        "bps:tpt"
+      ]
+    },
+    {
+      "@id": "bps:ipm",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Pembangunan Manusia",
+      "altLabel": [
+        "IPM",
+        "HDI",
+        "Human Development Index"
+      ],
+      "hiddenLabel": [
+        "kualitas hidup masyarakat",
+        "kualitas sumber daya manusia",
+        "kemajuan manusia daerah",
+        "komponen penyusun ipm",
+        "indikator pembentuk ipm"
+      ],
+      "definition": "Indeks komposit (skala 0 sampai 100) yang mengukur capaian pembangunan manusia melalui 3 dimensi dasar: umur panjang dan hidup sehat (AHH), pengetahuan (HLS & RLS), serta standar hidup layak (Pengeluaran Riil per Kapita Disesuaikan).",
+      "subjectField": "human-dev",
+      "measurementUnit": "Indeks (0-100)",
+      "scopeNote": "Kategori status IPM BPS: < 60 (Rendah), 60 sampai < 70 (Sedang), 70 sampai < 80 (Tinggi), dan >= 80 (Sangat Tinggi).",
+      "source": "Kompilasi Susenas & Proyeksi Penduduk BPS",
+      "hasPart": [
+        "bps:ahh",
+        "bps:hls",
+        "bps:rls",
+        "bps:pengeluaran_per_kapita"
+      ],
+      "related": [
+        "bps:ipg",
+        "bps:idg",
+        "bps:kemiskinan"
+      ]
+    },
+    {
+      "@id": "bps:ahh",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Harapan Hidup saat Lahir",
+      "altLabel": [
+        "AHH",
+        "UHH",
+        "Angka Harapan Hidup",
+        "Umur Harapan Hidup",
+        "Life Expectancy at Birth"
+      ],
+      "hiddenLabel": [
+        "usia rata-rata hidup penduduk",
+        "rata-rata umur penduduk",
+        "harapan hidup",
+        "lama hidup rata-rata"
+      ],
+      "definition": "Rata-rata perkiraan jumlah tahun yang dapat ditempuh seseorang sejak lahir jika pola kematian menurut umur pada saat kelahirannya tetap bertahan.",
+      "subjectField": "human-dev",
+      "measurementUnit": "Tahun",
+      "source": "Proyeksi Penduduk / Sensus Penduduk BPS",
+      "broader": [
+        "bps:ipm"
+      ],
+      "related": [
+        "bps:akb_imr",
+        "bps:ipm"
+      ]
+    },
+    {
+      "@id": "bps:hls",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Harapan Lama Sekolah",
+      "altLabel": [
+        "HLS",
+        "EYS",
+        "Expected Years of Schooling"
+      ],
+      "hiddenLabel": [
+        "perkiraan lama sekolah anak",
+        "target lama pendidikan anak",
+        "beda hls dan rls"
+      ],
+      "definition": "Lamanya sekolah (dalam tahun) yang diharapkan akan dirasakan oleh anak usia 7 tahun di masa mendatang berdasarkan partisipasi sekolah saat ini.",
+      "subjectField": "human-dev",
+      "measurementUnit": "Tahun",
+      "scopeNote": "HLS melihat prospek pendidikan generasi muda (anak usia 7 tahun ke depan), sedangkan RLS mengukur rata-rata pendidikan yang sudah diselesaikan penduduk dewasa usia 25 tahun ke atas.",
+      "source": "Susenas",
+      "broader": [
+        "bps:ipm"
+      ],
+      "related": [
+        "bps:rls",
+        "bps:aps"
+      ],
+      "confusedWith": [
+        "bps:rls"
+      ]
+    },
+    {
+      "@id": "bps:rls",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Rata-rata Lama Sekolah",
+      "altLabel": [
+        "RLS",
+        "MYS",
+        "Mean Years of Schooling"
+      ],
+      "hiddenLabel": [
+        "lama sekolah rata-rata penduduk",
+        "rata-rata jenjang pendidikan warga",
+        "berapa tahun penduduk sekolah",
+        "beda rls dan hls"
+      ],
+      "definition": "Rata-rata jumlah tahun yang telah digunakan oleh penduduk usia 25 tahun ke atas dalam menjalani pendidikan formal (misalnya RLS 9 tahun setara tamat SMP).",
+      "subjectField": "human-dev",
+      "measurementUnit": "Tahun",
+      "scopeNote": "RLS mengukur capaian pendidikan masa lalu penduduk usia 25+ tahun, sedangkan HLS mengukur ekspektasi lama sekolah anak usia 7 tahun saat ini.",
+      "source": "Susenas",
+      "broader": [
+        "bps:ipm"
+      ],
+      "related": [
+        "bps:hls",
+        "bps:apm",
+        "bps:apk"
+      ],
+      "confusedWith": [
+        "bps:hls"
+      ]
+    },
+    {
+      "@id": "bps:apm",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Partisipasi Murni",
+      "altLabel": [
+        "APM",
+        "NER",
+        "Net Enrollment Rate"
+      ],
+      "hiddenLabel": [
+        "anak sekolah sesuai umur",
+        "partisipasi sekolah tepat usia",
+        "beda apm dan apk",
+        "beda apm apk aps"
+      ],
+      "definition": "Persentase anak pada kelompok usia sekolah resmi (mis. 7-12 tahun untuk SD) yang bersekolah tepat pada jenjang pendidikan tersebut; nilainya maksimal 100 persen.",
+      "subjectField": "human-dev",
+      "measurementUnit": "Persen",
+      "scopeNote": "APM hanya menghitung murid yang usianya sesuai jenjang resmi (maks 100%), sedangkan APK menghitung semua murid di jenjang tersebut tanpa memandang umur sehingga bisa melebihi 100%.",
+      "source": "Susenas",
+      "related": [
+        "bps:apk",
+        "bps:aps",
+        "bps:rls"
+      ],
+      "confusedWith": [
+        "bps:apk",
+        "bps:aps"
+      ]
+    },
+    {
+      "@id": "bps:apk",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Partisipasi Kasar",
+      "altLabel": [
+        "APK",
+        "GER",
+        "Gross Enrollment Rate"
+      ],
+      "hiddenLabel": [
+        "total murid dibanding penduduk usia sekolah",
+        "partisipasi sekolah kasar",
+        "kenapa apk bisa lebih dari 100 persen",
+        "beda apk dan apm"
+      ],
+      "definition": "Perbandingan seluruh siswa yang duduk di suatu jenjang pendidikan (berapapun usianya) terhadap jumlah penduduk kelompok usia resmi jenjang tersebut; nilainya dapat melebihi 100 persen jika ada siswa masuk lebih dini atau mengulang kelas.",
+      "subjectField": "human-dev",
+      "measurementUnit": "Persen",
+      "scopeNote": "APK dapat > 100% karena memasukkan siswa di luar usia resmi jenjang, berbeda dari APM yang hanya menghitung siswa tepat usia (maks 100%).",
+      "source": "Susenas",
+      "related": [
+        "bps:apm",
+        "bps:aps"
+      ],
+      "confusedWith": [
+        "bps:apm",
+        "bps:aps"
+      ]
+    },
+    {
+      "@id": "bps:aps",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Partisipasi Sekolah",
+      "altLabel": [
+        "APS",
+        "School Participation Rate"
+      ],
+      "hiddenLabel": [
+        "anak usia sekolah yang masih sekolah",
+        "anak putus sekolah",
+        "persentase anak bersekolah"
+      ],
+      "definition": "Persentase penduduk kelompok usia sekolah tertentu (7-12, 13-15, 16-18, 19-23 tahun) yang sedang bersekolah di jenjang pendidikan mana pun.",
+      "subjectField": "human-dev",
+      "measurementUnit": "Persen",
+      "scopeNote": "APS melihat apakah anak pada kelompok umur tertentu masih bersekolah tanpa memedulikan jenjang kelasnya, sedangkan APM mensyaratkan jenjangnya harus sesuai umur resmi.",
+      "source": "Susenas",
+      "related": [
+        "bps:apm",
+        "bps:apk",
+        "bps:hls"
+      ],
+      "confusedWith": [
+        "bps:apm",
+        "bps:apk"
+      ]
+    },
+    {
+      "@id": "bps:ipg",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Pembangunan Gender",
+      "altLabel": [
+        "IPG",
+        "GDI",
+        "Gender Development Index"
+      ],
+      "hiddenLabel": [
+        "kesetaraan gender pembangunan",
+        "ketimpangan laki-laki dan perempuan",
+        "perbandingan ipm perempuan dan laki-laki",
+        "beda ipg dan idg"
+      ],
+      "definition": "Rasio antara IPM perempuan terhadap IPM laki-laki (dalam skala 0-100); semakin mendekati 100 menunjukkan capaian pembangunan manusia antara perempuan dan laki-laki semakin setara.",
+      "subjectField": "human-dev",
+      "measurementUnit": "Indeks",
+      "scopeNote": "IPG mengukur kesenjangan capaian dasar (kesehatan, pendidikan, pengeluaran) antara perempuan dan laki-laki, sedangkan IDG mengukur peran aktif perempuan di politik, posisi profesional, dan sumbangan pendapatan.",
+      "source": "BPS & KemenPPPA (berbasis Susenas & Sakernas)",
+      "related": [
+        "bps:ipm",
+        "bps:idg"
+      ],
+      "confusedWith": [
+        "bps:idg"
+      ]
+    },
+    {
+      "@id": "bps:idg",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Pemberdayaan Gender",
+      "altLabel": [
+        "IDG",
+        "GEM",
+        "Gender Empowerment Measure"
+      ],
+      "hiddenLabel": [
+        "keterwakilan perempuan di parlemen",
+        "peran perempuan dalam ekonomi dan politik",
+        "pemberdayaan perempuan",
+        "beda idg dan ipg"
+      ],
+      "definition": "Indikator peran aktif perempuan dalam kehidupan ekonomi dan politik berdasarkan keterwakilan perempuan di parlemen, tenaga profesional/manajerial, dan sumbangan pendapatan kerja perempuan.",
+      "subjectField": "human-dev",
+      "measurementUnit": "Indeks",
+      "scopeNote": "IDG berfokus pada partisipasi dan pengambilan keputusan perempuan (politik & ekonomi), sedangkan IPG membandingkan kualitas hidup dasar (IPM) perempuan terhadap laki-laki.",
+      "source": "BPS (Sakernas & data legislatif)",
+      "related": [
+        "bps:ipg",
+        "bps:ipm"
+      ],
+      "confusedWith": [
+        "bps:ipg"
+      ]
+    },
+    {
+      "@id": "bps:jumlah_penduduk",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Jumlah Penduduk",
+      "altLabel": [
+        "SP",
+        "SUPAS",
+        "Populasi",
+        "Kependudukan",
+        "Proyeksi Penduduk",
+        "Population"
+      ],
+      "hiddenLabel": [
+        "total warga",
+        "berapa banyak penduduk",
+        "jumlah jiwa",
+        "populasi penduduk"
+      ],
+      "definition": "Semua orang yang berdomisili di wilayah geografis Indonesia selama 1 tahun atau lebih, atau kurang dari 1 tahun tetapi bertujuan menetap, berdasarkan hasil Sensus Penduduk, SUPAS, atau Proyeksi Penduduk.",
+      "subjectField": "demography",
+      "measurementUnit": "Jiwa / Ribu Jiwa",
+      "source": "Sensus Penduduk (SP) & Proyeksi Penduduk BPS",
+      "narrower": [
+        "bps:kepadatan_penduduk",
+        "bps:rasio_ketergantungan",
+        "bps:sex_ratio",
+        "bps:laju_pertumbuhan_penduduk"
+      ],
+      "related": [
+        "bps:tfr",
+        "bps:akb_imr",
+        "bps:pdrb_per_kapita"
+      ]
+    },
+    {
+      "@id": "bps:kepadatan_penduduk",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Kepadatan Penduduk",
+      "altLabel": [
+        "Population Density"
+      ],
+      "hiddenLabel": [
+        "seberapa padat penduduk",
+        "jumlah warga per km persegi",
+        "padatnya populasi daerah"
+      ],
+      "definition": "Rata-rata banyaknya penduduk per satuan luas wilayah (umumnya jiwa per kilometer persegi), menunjukkan tingkat konsentrasi penduduk di suatu daerah.",
+      "subjectField": "demography",
+      "measurementUnit": "Jiwa/km2",
+      "source": "Sensus Penduduk & Proyeksi Penduduk BPS",
+      "broader": [
+        "bps:jumlah_penduduk"
+      ],
+      "related": [
+        "bps:laju_pertumbuhan_penduduk"
+      ]
+    },
+    {
+      "@id": "bps:rasio_ketergantungan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Rasio Ketergantungan",
+      "altLabel": [
+        "DR",
+        "Angka Beban Tanggungan",
+        "Dependency Ratio",
+        "Struktur Umur Penduduk"
+      ],
+      "hiddenLabel": [
+        "bonus demografi",
+        "usia produktif",
+        "penduduk usia produktif",
+        "beban tanggungan penduduk",
+        "perbandingan usia produktif dan tidak produktif"
+      ],
+      "definition": "Perbandingan antara jumlah penduduk usia belum produktif (0-14 tahun) ditambah usia tidak lagi produktif (65 tahun ke atas) terhadap penduduk usia produktif (15-64 tahun) dikali 100.",
+      "subjectField": "demography",
+      "measurementUnit": "Per 100 Penduduk Usia Produktif",
+      "scopeNote": "Semakin rendah Rasio Ketergantungan (di bawah 50), semakin besar peluang bonus demografi karena beban tanggungan setiap 100 penduduk usia produktif lebih ringan.",
+      "source": "Sensus Penduduk & Proyeksi Penduduk BPS",
+      "broader": [
+        "bps:jumlah_penduduk"
+      ],
+      "related": [
+        "bps:angkatan_kerja",
+        "bps:tfr"
+      ]
+    },
+    {
+      "@id": "bps:sex_ratio",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Rasio Jenis Kelamin",
+      "altLabel": [
+        "Sex Ratio"
+      ],
+      "hiddenLabel": [
+        "perbandingan laki-laki dan perempuan",
+        "rasio pria dan wanita",
+        "lebih banyak laki atau perempuan"
+      ],
+      "definition": "Perbandingan jumlah penduduk laki-laki terhadap 100 penduduk perempuan di suatu wilayah; nilai di atas 100 berarti penduduk laki-laki lebih banyak daripada perempuan.",
+      "subjectField": "demography",
+      "measurementUnit": "Laki-laki per 100 Perempuan",
+      "source": "Sensus Penduduk & Proyeksi Penduduk BPS",
+      "broader": [
+        "bps:jumlah_penduduk"
+      ],
+      "related": [
+        "bps:ipg"
+      ]
+    },
+    {
+      "@id": "bps:laju_pertumbuhan_penduduk",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Laju Pertumbuhan Penduduk",
+      "altLabel": [
+        "LPP",
+        "Population Growth Rate"
+      ],
+      "hiddenLabel": [
+        "pertambahan penduduk per tahun",
+        "seberapa cepat penduduk bertambah",
+        "pertumbuhan populasi"
+      ],
+      "definition": "Persentase rata-rata perubahan jumlah penduduk per tahun dalam periode tertentu akibat kelahiran, kematian, dan migrasi.",
+      "subjectField": "demography",
+      "measurementUnit": "Persen per Tahun",
+      "source": "Sensus Penduduk & Proyeksi Penduduk BPS",
+      "broader": [
+        "bps:jumlah_penduduk"
+      ],
+      "related": [
+        "bps:tfr",
+        "bps:kepadatan_penduduk"
+      ]
+    },
+    {
+      "@id": "bps:tfr",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Kelahiran Total (TFR)",
+      "altLabel": [
+        "TFR",
+        "Angka Kelahiran Total",
+        "Total Fertility Rate",
+        "Tingkat Fertilitas Total"
+      ],
+      "hiddenLabel": [
+        "rata-rata jumlah anak per perempuan",
+        "tingkat kelahiran penduduk",
+        "berapa anak rata-rata dilahirkan",
+        "kesuburan penduduk"
+      ],
+      "definition": "Rata-rata jumlah anak yang akan dilahirkan hidup oleh seorang perempuan selama masa reproduksinya (usia 15-49 tahun) jika mengikuti pola fertilitas saat ini.",
+      "subjectField": "demography",
+      "measurementUnit": "Anak per Perempuan",
+      "scopeNote": "Nilai TFR sekitar 2,1 disebut tingkat penggantian penduduk (replacement level), artinya populasi cenderung stabil dalam jangka panjang.",
+      "source": "Sensus Penduduk Long Form / SDKI / Proyeksi Penduduk",
+      "related": [
+        "bps:laju_pertumbuhan_penduduk",
+        "bps:akb_imr",
+        "bps:rasio_ketergantungan"
+      ]
+    },
+    {
+      "@id": "bps:akb_imr",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Kematian Bayi (AKB/IMR)",
+      "altLabel": [
+        "AKB",
+        "IMR",
+        "Angka Kematian Bayi",
+        "Infant Mortality Rate",
+        "Kematian Bayi"
+      ],
+      "hiddenLabel": [
+        "tingkat kematian bayi",
+        "bayi meninggal per seribu kelahiran",
+        "angka kematian anak dibawah 1 tahun"
+      ],
+      "definition": "Banyaknya kematian bayi berusia di bawah 1 tahun (0-11 bulan) per 1.000 kelahiran hidup pada suatu periode tertentu; menjadi indikator kunci derajat kesehatan masyarakat.",
+      "subjectField": "demography",
+      "measurementUnit": "Per 1.000 Kelahiran Hidup",
+      "source": "Sensus Penduduk Long Form / SDKI / Proyeksi Penduduk",
+      "related": [
+        "bps:ahh",
+        "bps:tfr"
+      ]
+    },
+    {
+      "@id": "bps:migrasi_risen",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Migrasi Risen",
+      "altLabel": [
+        "Migrasi Seumur Hidup",
+        "Recent Migration",
+        "Lifetime Migration",
+        "Migrasi Neto"
+      ],
+      "hiddenLabel": [
+        "perpindahan penduduk antar provinsi",
+        "penduduk pindah domisili 5 tahun terakhir",
+        "penduduk pindah provinsi lima tahun terakhir",
+        "penduduk pindah provinsi 5 tahun terakhir",
+        "pendatang baru di daerah",
+        "beda migrasi risen dan seumur hidup"
+      ],
+      "definition": "Migrasi risen mencatat penduduk yang provinsi/kabupaten tempat tinggalnya saat pencacahan berbeda dengan tempat tinggalnya 5 tahun sebelumnya; migrasi seumur hidup membandingkan tempat tinggal sekarang dengan tempat lahir.",
+      "subjectField": "demography",
+      "measurementUnit": "Jiwa / Persen / Migrasi Neto",
+      "scopeNote": "Migrasi risen menangkap arus perpindahan penduduk jangka menengah (5 tahun terakhir), sedangkan migrasi seumur hidup menangkap akumulasi perpindahan sejak lahir tanpa melihat kapan kepindahannya terjadi.",
+      "source": "Sensus Penduduk (Long Form) & SUPAS",
+      "broader": [
+        "bps:jumlah_penduduk"
+      ],
+      "related": [
+        "bps:laju_pertumbuhan_penduduk",
+        "bps:kepadatan_penduduk"
+      ]
+    },
+    {
+      "@id": "bps:rasio_kematian_ibu",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Kematian Ibu (AKI/MMR)",
+      "altLabel": [
+        "AKI",
+        "MMR",
+        "Angka Kematian Ibu",
+        "Rasio Kematian Ibu",
+        "Maternal Mortality Ratio"
+      ],
+      "hiddenLabel": [
+        "kematian ibu melahirkan",
+        "tingkat kematian ibu hamil dan bersalin",
+        "kematian ibu per 100 ribu kelahiran"
+      ],
+      "definition": "Banyaknya kematian perempuan selama masa kehamilan, persalinan, dan masa nifas (42 hari pascapersalinan) akibat penyebab terkait kehamilan per 100.000 kelahiran hidup.",
+      "subjectField": "demography",
+      "measurementUnit": "Per 100.000 Kelahiran Hidup",
+      "source": "Sensus Penduduk Long Form / SUPAS BPS",
+      "related": [
+        "bps:akb_imr",
+        "bps:ahh",
+        "bps:tfr"
+      ]
+    },
+    {
+      "@id": "bps:kelahiran_cbr",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Kelahiran Kasar (CBR)",
+      "altLabel": [
+        "CBR",
+        "Angka Kelahiran Kasar",
+        "Crude Birth Rate",
+        "Tingkat Kelahiran Penduduk"
+      ],
+      "hiddenLabel": [
+        "jumlah kelahiran hidup per seribu penduduk",
+        "angka kelahiran bayi tahunan",
+        "statistik kelahiran penduduk"
+      ],
+      "definition": "Banyaknya kelahiran hidup pada suatu wilayah dalam satu tahun tertentu per 1.000 penduduk pertengahan tahun pada wilayah yang sama.",
+      "subjectField": "demography",
+      "measurementUnit": "Per 1.000 Penduduk",
+      "scopeNote": "CBR mengukur kelahiran per 1.000 total penduduk (dipengaruhi struktur umur), sedangkan TFR mengukur rata-rata jumlah anak per perempuan selama masa reproduksi (15-49 tahun).",
+      "source": "Sensus Penduduk Long Form & SUPAS BPS",
+      "related": [
+        "bps:tfr",
+        "bps:jumlah_penduduk",
+        "bps:laju_pertumbuhan_penduduk"
+      ],
+      "confusedWith": [
+        "bps:tfr"
+      ]
+    },
+    {
+      "@id": "bps:kematian_cdr",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Kematian Kasar (CDR)",
+      "altLabel": [
+        "CDR",
+        "Angka Kematian Kasar",
+        "Crude Death Rate",
+        "Tingkat Kematian Penduduk"
+      ],
+      "hiddenLabel": [
+        "jumlah kematian per seribu penduduk",
+        "statistik kematian penduduk",
+        "angka kematian umum"
+      ],
+      "definition": "Banyaknya kematian yang terjadi pada suatu wilayah dalam satu tahun tertentu per 1.000 penduduk pertengahan tahun pada wilayah tersebut.",
+      "subjectField": "demography",
+      "measurementUnit": "Per 1.000 Penduduk",
+      "scopeNote": "CDR mencakup kematian seluruh kelompok umur per 1.000 penduduk, berbeda dari AKB/IMR (kematian bayi < 1 tahun per 1.000 kelahiran hidup) dan AKI/MMR (kematian ibu melahirkan per 100.000 kelahiran hidup).",
+      "source": "Sensus Penduduk Long Form & SUPAS BPS",
+      "related": [
+        "bps:akb_imr",
+        "bps:rasio_kematian_ibu",
+        "bps:ahh"
+      ],
+      "confusedWith": [
+        "bps:akb_imr"
+      ]
+    },
+    {
+      "@id": "bps:perkawinan_perceraian",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Statistik Perkawinan dan Perceraian",
+      "altLabel": [
+        "Jumlah Perkawinan",
+        "Jumlah Perceraian",
+        "Nikah Talak Cerai",
+        "Cerai Talak dan Cerai Gugat"
+      ],
+      "hiddenLabel": [
+        "angka perceraian menurut provinsi",
+        "jumlah pernikahan dan perceraian",
+        "kasus perceraian bps",
+        "usia kawin pertama"
+      ],
+      "definition": "Statistik jumlah peristiwa pernikahan (nikah) dan perceraian (cerai talak dan cerai gugat) menurut wilayah serta faktor penyebabnya yang dikompilasi BPS bersama Kementerian Agama dan Mahkamah Agung.",
+      "subjectField": "demography",
+      "measurementUnit": "Kejadian / Peristiwa / Persen",
+      "source": "Statistik Indonesia / Susenas & Kompilasi Kemenag-MA",
+      "related": [
+        "bps:jumlah_penduduk",
+        "bps:sensus_penduduk"
+      ]
+    },
+    {
+      "@id": "bps:ntp",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Nilai Tukar Petani",
+      "altLabel": [
+        "NTP",
+        "Farmer Terms of Trade",
+        "Indeks Nilai Tukar Petani"
+      ],
+      "hiddenLabel": [
+        "daya beli petani",
+        "kesejahteraan petani",
+        "kemampuan beli petani",
+        "keuntungan petani",
+        "beda ntp dan ntup"
+      ],
+      "definition": "Perbandingan antara indeks harga yang diterima petani (It) dari hasil panen dengan indeks harga yang dibayar petani (Ib) untuk konsumsi rumah tangga dan biaya produksi. NTP > 100 menandakan surplus daya beli petani.",
+      "subjectField": "agriculture",
+      "measurementUnit": "Indeks (Tahun Dasar = 100)",
+      "scopeNote": "NTP menghitung biaya konsumsi rumah tangga DAN biaya produksi usaha tani, sedangkan NTUP khusus menghitung biaya produksi dan penambahan barang modal usaha tani saja (tanpa konsumsi rumah tangga).",
+      "source": "Survei Harga Perdesaan BPS",
+      "narrower": [
+        "bps:ntup"
+      ],
+      "related": [
+        "bps:ntn",
+        "bps:tanaman_pangan",
+        "bps:inflasi"
+      ],
+      "confusedWith": [
+        "bps:ntup",
+        "bps:ntn"
+      ]
+    },
+    {
+      "@id": "bps:ntup",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Nilai Tukar Usaha Rumah Tangga Pertanian",
+      "altLabel": [
+        "NTUP",
+        "Nilai Tukar Usaha Pertanian"
+      ],
+      "hiddenLabel": [
+        "keuntungan murni usaha tani",
+        "daya tukar usaha pertanian",
+        "margin usaha petani",
+        "beda ntup dan ntp"
+      ],
+      "definition": "Perbandingan indeks harga yang diterima petani (It) terhadap indeks harga biaya produksi dan penambahan barang modal (BPPBM) tanpa memasukkan konsumsi rumah tangga.",
+      "subjectField": "agriculture",
+      "measurementUnit": "Indeks (Tahun Dasar = 100)",
+      "scopeNote": "NTUP lebih murni mengukur profitabilitas usaha pertanian dibanding NTP karena tidak terpengaruh fluktuasi biaya konsumsi rumah tangga petani.",
+      "source": "Survei Harga Perdesaan BPS",
+      "broader": [
+        "bps:ntp"
+      ],
+      "related": [
+        "bps:ntp",
+        "bps:ntn"
+      ],
+      "confusedWith": [
+        "bps:ntp"
+      ]
+    },
+    {
+      "@id": "bps:ntn",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Nilai Tukar Nelayan",
+      "altLabel": [
+        "NTN",
+        "NTNP",
+        "Nilai Tukar Pembudidaya Ikan",
+        "Nilai Tukar Nelayan dan Pembudidaya Ikan"
+      ],
+      "hiddenLabel": [
+        "daya beli nelayan",
+        "kesejahteraan nelayan",
+        "kemampuan beli nelayan",
+        "daya beli petani ikan"
+      ],
+      "definition": "Perbandingan indeks harga yang diterima nelayan dari hasil tangkapan ikan terhadap indeks harga yang dibayar nelayan untuk konsumsi rumah tangga dan biaya operasional melaut.",
+      "subjectField": "agriculture",
+      "measurementUnit": "Indeks (Tahun Dasar = 100)",
+      "source": "Survei Harga Perdesaan BPS",
+      "related": [
+        "bps:ntp",
+        "bps:ntup"
+      ],
+      "confusedWith": [
+        "bps:ntp"
+      ]
+    },
+    {
+      "@id": "bps:luas_panen_padi",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Luas Panen dan Produksi Padi (KSA)",
+      "altLabel": [
+        "KSA",
+        "GKG",
+        "Luas Panen Padi",
+        "Produksi Padi",
+        "Produksi Beras",
+        "Kerangka Sampel Area",
+        "Gabah Kering Giling"
+      ],
+      "hiddenLabel": [
+        "hasil panen padi",
+        "produksi gabah",
+        "jumlah panen beras",
+        "luas sawah panen"
+      ],
+      "definition": "Estimasi luas panen padi (hektare) berbasis pengamatan objektif Kerangka Sampel Area (KSA) serta produksi padi dalam bentuk Gabah Kering Giling (GKG) dan konversi beras untuk konsumsi pangan penduduk.",
+      "subjectField": "agriculture",
+      "measurementUnit": "Hektare / Ton GKG / Ton Beras",
+      "scopeNote": "Produksi padi BPS dinyatakan dalam ton GKG (Gabah Kering Giling), lalu dikonversi menjadi ton beras dengan faktor konversi resmi per provinsi.",
+      "source": "Survei Kerangka Sampel Area (KSA) & Survei Ubinan BPS",
+      "broader": [
+        "bps:tanaman_pangan"
+      ],
+      "related": [
+        "bps:ntp"
+      ]
+    },
+    {
+      "@id": "bps:tanaman_pangan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Pertanian, Tanaman Pangan, dan Hortikultura",
+      "altLabel": [
+        "ST2023",
+        "Tanaman Pangan",
+        "Hortikultura",
+        "Perkebunan",
+        "Peternakan",
+        "Statistik Pertanian"
+      ],
+      "hiddenLabel": [
+        "hasil pertanian",
+        "produksi pangan daerah",
+        "sektor pertanian",
+        "palawija dan sayuran"
+      ],
+      "definition": "Statistik kegiatan usaha budidaya pertanian mencakup tanaman pangan (padi, jagung, kedelai), hortikultura (sayuran, buah), perkebunan, peternakan, kehutanan, dan perikanan.",
+      "subjectField": "agriculture",
+      "measurementUnit": "Ton / Hektare / Ekor",
+      "source": "Sensus Pertanian (ST) & Survei Pertanian BPS",
+      "narrower": [
+        "bps:luas_panen_padi",
+        "bps:produksi_jagung"
+      ],
+      "related": [
+        "bps:ntp",
+        "bps:pdrb",
+        "bps:sensus_pertanian"
+      ]
+    },
+    {
+      "@id": "bps:produksi_jagung",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Produksi dan Luas Panen Jagung",
+      "altLabel": [
+        "Produksi Jagung",
+        "Luas Panen Jagung",
+        "Jagung Pipilan Kering",
+        "KSA Jagung"
+      ],
+      "hiddenLabel": [
+        "hasil panen jagung bps",
+        "produktivitas jagung menurut provinsi",
+        "luas lahan panen jagung"
+      ],
+      "definition": "Statistik luas panen (metode Kerangka Sampel Area/KSA Jagung), produktivitas, dan produksi jagung pipilan kering kadar air 14 persen menurut provinsi dan kabupaten/kota.",
+      "subjectField": "agriculture",
+      "measurementUnit": "Ton / Hektare",
+      "source": "Survei KSA Jagung & Ubinan BPS",
+      "broader": [
+        "bps:tanaman_pangan"
+      ],
+      "related": [
+        "bps:luas_panen_padi",
+        "bps:sensus_pertanian"
+      ]
+    },
+    {
+      "@id": "bps:perkebunan_kopi",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Produksi dan Luas Areal Perkebunan Kopi",
+      "altLabel": [
+        "Produksi Kopi",
+        "Luas Areal Perkebunan Kopi",
+        "Statistik Kopi Indonesia"
+      ],
+      "hiddenLabel": [
+        "hasil panen kopi indonesia",
+        "luas kebun kopi menurut provinsi",
+        "komoditas perkebunan kopi bps"
+      ],
+      "definition": "Statistik luas areal tanaman dan produksi kopi (rakyat, perkebunan besar negara, dan swasta) menurut provinsi yang dikompilasi BPS bersama Kementerian Pertanian.",
+      "subjectField": "agriculture",
+      "measurementUnit": "Ton / Hektare",
+      "source": "Statistik Kopi Indonesia BPS & Ditjen Perkebunan",
+      "related": [
+        "bps:ekspor_impor",
+        "bps:sensus_pertanian"
+      ]
+    },
+    {
+      "@id": "bps:tpk",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Tingkat Penghunian Kamar Hotel",
+      "altLabel": [
+        "TPK",
+        "Tingkat Penghunian Kamar",
+        "Okupansi Hotel",
+        "Room Occupancy Rate",
+        "TPK Hotel Bintang"
+      ],
+      "hiddenLabel": [
+        "tingkat isian hotel",
+        "kamar hotel terisi",
+        "persentase kamar hotel bintang terisi",
+        "persentase hunian hotel",
+        "okupansi penginapan",
+        "seberapa ramai hotel"
+      ],
+      "definition": "Persentase banyaknya malam kamar hotel yang terpakai terhadap total malam kamar yang tersedia pada periode tertentu.",
+      "subjectField": "tourism-trade",
+      "measurementUnit": "Persen",
+      "scopeNote": "TPK mengukur persentase kamar yang terisi (%), sedangkan RLMT mengukur berapa hari/malam rata-rata seorang tamu menginap di hotel.",
+      "source": "Survei Tingkat Penghunian Kamar Hotel (VHT-S) BPS",
+      "related": [
+        "bps:rlmt",
+        "bps:wisatawan"
+      ],
+      "confusedWith": [
+        "bps:rlmt"
+      ]
+    },
+    {
+      "@id": "bps:rlmt",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Rata-rata Lama Menginap Tamu",
+      "altLabel": [
+        "RLMT",
+        "Rata-rata Lama Menginap",
+        "Average Length of Stay"
+      ],
+      "hiddenLabel": [
+        "berapa lama turis menginap",
+        "lama tinggal tamu hotel",
+        "rata-rata malam menginap di hotel",
+        "durasi menginap wisatawan"
+      ],
+      "definition": "Rata-rata jumlah malam menginap tamu (asing maupun domestik) di hotel/akomodasi komersial selama satu kali kunjungan.",
+      "subjectField": "tourism-trade",
+      "measurementUnit": "Hari / Malam",
+      "source": "Survei Tingkat Penghunian Kamar Hotel (VHT-S) BPS",
+      "related": [
+        "bps:tpk",
+        "bps:wisatawan"
+      ],
+      "confusedWith": [
+        "bps:tpk"
+      ]
+    },
+    {
+      "@id": "bps:wisatawan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Kunjungan Wisatawan (Wisman dan Wisnus)",
+      "altLabel": [
+        "Wisman",
+        "Wisnus",
+        "Wisnas",
+        "Wisatawan Mancanegara",
+        "Wisatawan Nusantara",
+        "Wisatawan Nasional",
+        "Kunjungan Pariwisata",
+        "Foreign Visitors"
+      ],
+      "hiddenLabel": [
+        "jumlah turis asing",
+        "jumlah turis lokal",
+        "pengunjung wisata",
+        "perjalanan wisata domestik",
+        "beda wisman wisnus wisnas"
+      ],
+      "definition": "Statistik kunjungan/perjalanan wisata meliputi Wisman (warga negara asing berkunjung ke Indonesia), Wisnus (perjalanan penduduk Indonesia di dalam negeri), dan Wisnas (perjalanan penduduk Indonesia ke luar negeri).",
+      "subjectField": "tourism-trade",
+      "measurementUnit": "Kunjungan / Perjalanan",
+      "scopeNote": "Wisman dihitung per kunjungan (bukan orang unik), sedangkan Wisnus dihitung per perjalanan lintas kabupaten/kota di dalam Indonesia menggunakan Mobile Positioning Data (MPD) dan survei.",
+      "source": "Imigrasi, Mobile Positioning Data (MPD), & Survei Pariwisata BPS",
+      "related": [
+        "bps:tpk",
+        "bps:rlmt"
+      ]
+    },
+    {
+      "@id": "bps:ekspor_impor",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Ekspor dan Impor",
+      "altLabel": [
+        "FOB",
+        "CIF",
+        "HS",
+        "Ekspor",
+        "Impor",
+        "Perdagangan Luar Negeri",
+        "Ekspor Migas dan Nonmigas",
+        "Foreign Trade"
+      ],
+      "hiddenLabel": [
+        "barang dijual ke luar negeri",
+        "barang dibeli dari luar negeri",
+        "nilai ekspor daerah",
+        "nilai impor indonesia",
+        "beda fob dan cif"
+      ],
+      "definition": "Nilai dan volume perdagangan barang keluar (ekspor, dicatat berbasis nilai FOB di pelabuhan muat) dan masuk (impor, dicatat berbasis nilai CIF termasuk asuransi dan angkutan) wilayah pabean Indonesia.",
+      "subjectField": "tourism-trade",
+      "measurementUnit": "Juta US$ / Ribu Ton",
+      "scopeNote": "Ekspor dinilai dengan FOB (Free on Board) sedangkan Impor dinilai dengan CIF (Cost, Insurance, and Freight). Klasifikasi barang menggunakan kode HS (Harmonized System).",
+      "source": "Kompilasi Dokumen Kepabeanan (PEB/PIB) DJBC & BPS",
+      "related": [
+        "bps:neraca_perdagangan",
+        "bps:pdrb"
+      ]
+    },
+    {
+      "@id": "bps:neraca_perdagangan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Neraca Perdagangan",
+      "altLabel": [
+        "Trade Balance",
+        "Surplus Perdagangan",
+        "Defisit Perdagangan"
+      ],
+      "hiddenLabel": [
+        "selisih ekspor dan impor",
+        "surplus atau defisit dagang",
+        "kelebihan ekspor dibanding impor"
+      ],
+      "definition": "Selisih antara total nilai ekspor dan total nilai impor barang dalam suatu periode; bernilai positif disebut surplus perdagangan dan bernilai negatif disebut defisit perdagangan.",
+      "subjectField": "tourism-trade",
+      "measurementUnit": "Juta US$",
+      "source": "Statistik Perdagangan Luar Negeri BPS",
+      "broader": [
+        "bps:ekspor_impor"
+      ],
+      "related": [
+        "bps:ekspor_impor",
+        "bps:pdb"
+      ]
+    },
+    {
+      "@id": "bps:kbli",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Klasifikasi Baku Lapangan Usaha Indonesia",
+      "altLabel": [
+        "KBLI",
+        "KBLI 2025",
+        "KBLI 2020",
+        "Kategori Lapangan Usaha",
+        "Kode KBLI",
+        "Sektor Ekonomi KBLI",
+        "ISIC Rev. 5"
+      ],
+      "hiddenLabel": [
+        "kode jenis usaha",
+        "klasifikasi sektor usaha",
+        "kategori usaha bps",
+        "pengelompokan industri",
+        "beda kbli 2020 dan kbli 2025"
+      ],
+      "definition": "Klasifikasi standar resmi BPS (edisi terbaru KBLI 2025 mengacu ISIC Rev. 5 PBB) yang mengelompokkan seluruh aktivitas ekonomi/usaha di Indonesia ke dalam kode hierarkis 1 huruf kategori (22 kategori, A sampai V) hingga 5 digit rincian usaha (1.559 kelompok usaha).",
+      "subjectField": "business-kbli",
+      "measurementUnit": "Kode Klasifikasi (A-V / 5 Digit)",
+      "scopeNote": "KBLI 2025 memperluas struktur dari 21 kategori (A-U pada KBLI 2020) menjadi 22 kategori (A-V) dengan memecah kategori J menjadi J (Penerbitan, Penyiaran, Produksi/Distribusi Konten) dan K (Telekomunikasi, Pemrograman Komputer, Infrastruktur Komputasi, Jasa Informasi), sehingga kategori Keuangan hingga Badan Internasional bergeser satu huruf menjadi L sampai V.",
+      "source": "Standar Klasifikasi Statistik BPS (KBLI 2025, Pembaruan dari KBLI 2020)",
+      "related": [
+        "bps:pdrb",
+        "bps:ibs",
+        "bps:imk_umk",
+        "bps:ntb"
+      ]
+    },
+    {
+      "@id": "bps:ibs",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Industri Besar dan Sedang",
+      "altLabel": [
+        "IBS",
+        "Industri Pengolahan Besar dan Sedang",
+        "Pertumbuhan Produksi IBS",
+        "Large and Medium Manufacturing"
+      ],
+      "hiddenLabel": [
+        "pabrik besar dan menengah",
+        "industri manufaktur besar",
+        "perusahaan manufaktur",
+        "beda ibs dan imk"
+      ],
+      "definition": "Perusahaan industri pengolahan (manufaktur, KBLI kategori C) berskala besar dan sedang (secara tradisional berjumlah tenaga kerja >= 20 orang atau kriteria skala usaha industri menengah-besar BPS).",
+      "subjectField": "business-kbli",
+      "measurementUnit": "Perusahaan / Indeks / Persen",
+      "scopeNote": "IBS mencakup industri manufaktur skala menengah dan besar, sedangkan IMK mencakup industri pengolahan skala mikro dan kecil.",
+      "source": "Survei Industri Besar dan Sedang (IBS) BPS",
+      "related": [
+        "bps:imk_umk",
+        "bps:kbli",
+        "bps:ntb"
+      ],
+      "confusedWith": [
+        "bps:imk_umk"
+      ]
+    },
+    {
+      "@id": "bps:imk_umk",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Industri Mikro dan Kecil / Usaha Mikro Kecil",
+      "altLabel": [
+        "IMK",
+        "UMK",
+        "UMKM",
+        "Industri Mikro dan Kecil",
+        "Usaha Mikro dan Kecil",
+        "Micro and Small Industry"
+      ],
+      "hiddenLabel": [
+        "usaha kecil menengah",
+        "jumlah umkm",
+        "industri rumahan",
+        "usaha mikro daerah"
+      ],
+      "definition": "Kegiatan industri pengolahan berskala mikro (1-4 tenaga kerja) dan kecil (5-19 tenaga kerja), atau usaha nonpertanian skala mikro-kecil yang juga dicakup secara menyeluruh dalam Sensus Ekonomi (SE).",
+      "subjectField": "business-kbli",
+      "measurementUnit": "Usaha / Perusahaan / Indeks",
+      "source": "Survei IMK & Sensus Ekonomi (SE) BPS",
+      "related": [
+        "bps:ibs",
+        "bps:kbli",
+        "bps:pekerja_formal_informal",
+        "bps:sensus_ekonomi"
+      ],
+      "confusedWith": [
+        "bps:ibs"
+      ]
+    },
+    {
+      "@id": "bps:ntb",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Nilai Tambah Bruto",
+      "altLabel": [
+        "NTB",
+        "GVA",
+        "Gross Value Added",
+        "Rasio NTB"
+      ],
+      "hiddenLabel": [
+        "nilai tambah usaha",
+        "selisih omzet dan biaya bahan baku",
+        "margin ekonomi usaha",
+        "nilai produksi bersih sebelum penyusutan"
+      ],
+      "definition": "Selisih antara nilai output (produksi/omzet usaha) dengan biaya antara (bahan baku, bahan penolong, listrik, sewa, dan jasa pihak lain) sebelum dikurangi penyusutan modal tetap; penjumlahan NTB seluruh usaha membentuk PDRB/PDB.",
+      "subjectField": "business-kbli",
+      "measurementUnit": "Rupiah / Rasio",
+      "scopeNote": "NTB bukan laba bersih akuntansi karena upah pekerja, pajak produksi, dan penyusutan masih termasuk di dalam NTB.",
+      "source": "Survei Ekonomi, Survei IBS/IMK, & Sensus Ekonomi BPS",
+      "related": [
+        "bps:pdrb",
+        "bps:ibs",
+        "bps:kbli"
+      ]
+    },
+    {
+      "@id": "bps:kbji",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Klasifikasi Baku Jabatan Indonesia",
+      "altLabel": [
+        "KBJI",
+        "ISCO",
+        "Kode Jabatan Pekerjaan",
+        "KBJI 2026",
+        "KBJI 2014"
+      ],
+      "hiddenLabel": [
+        "kode jenis pekerjaan",
+        "klasifikasi profesi bps",
+        "beda kbji dan kbli"
+      ],
+      "definition": "Klasifikasi standar resmi BPS (edisi terbaru KBJI 2026 mengacu ISCO ILO, 10 golongan pokok 0-9 dengan format 6 digit XXXX.XX mencakup 2.379 rincian jabatan) yang mengelompokkan jenis pekerjaan atau profesi individu pekerja berdasarkan tugas dan tanggung jawab utamanya.",
+      "subjectField": "business-kbli",
+      "measurementUnit": "Kode Klasifikasi (6 Digit XXXX.XX / 4 Digit)",
+      "scopeNote": "KBJI mengklasifikasikan jabatan/profesi individunya (misalnya akuntan, sopir, perawat), sedangkan KBLI mengklasifikasikan sektor/bidang usaha tempat ia bekerja (misalnya rumah sakit, bank, pertambangan).",
+      "source": "Standar Klasifikasi Statistik BPS (KBJI 2026) & Sakernas",
+      "related": [
+        "bps:kbli",
+        "bps:angkatan_kerja"
+      ],
+      "confusedWith": [
+        "bps:kbli"
+      ]
+    },
+    {
+      "@id": "bps:kbki",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Klasifikasi Baku Komoditas Indonesia",
+      "altLabel": [
+        "KBKI",
+        "CPC",
+        "Kode Komoditas BPS",
+        "Central Product Classification"
+      ],
+      "hiddenLabel": [
+        "kode barang dan jasa bps",
+        "klasifikasi produk barang jasa",
+        "beda kbki dan kbli"
+      ],
+      "definition": "Klasifikasi baku barang dan jasa (mengacu CPC PBB) yang dihasilkan dari aktivitas ekonomi untuk keperluan survei produksi, neraca nasional, dan integrasi data komoditas.",
+      "subjectField": "business-kbli",
+      "measurementUnit": "Kode Klasifikasi (10 Digit)",
+      "scopeNote": "KBKI mengelompokkan produk/komoditas barang dan jasanya, sedangkan KBLI mengelompokkan aktivitas/lapangan usaha penghasilnya.",
+      "source": "Standar Klasifikasi Statistik BPS",
+      "related": [
+        "bps:kbli",
+        "bps:ekspor_impor"
+      ],
+      "confusedWith": [
+        "bps:kbli"
+      ]
+    },
+    {
+      "@id": "bps:e_commerce",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Statistik E-Commerce (Usaha Perdagangan Elektronik)",
+      "altLabel": [
+        "Statistik E-Commerce",
+        "Usaha E-Commerce",
+        "Perdagangan Elektronik",
+        "Ekonomi Digital BPS"
+      ],
+      "hiddenLabel": [
+        "jumlah toko online",
+        "usaha jualan online",
+        "bisnis marketplace indonesia",
+        "transaksi belanja online bps"
+      ],
+      "definition": "Statistik usaha yang menerima pesanan atau menjual barang/jasa melalui internet (marketplace, media sosial, aplikasi pesan instan, atau situs web), meliputi profil usaha, metode pembayaran, dan nilai transaksi.",
+      "subjectField": "business-kbli",
+      "measurementUnit": "Persen / Usaha / Rupiah",
+      "source": "Survei E-Commerce & Sensus Ekonomi (SE2026) BPS",
+      "related": [
+        "bps:imk_umk",
+        "bps:indeks_pembangunan_tik",
+        "bps:kbli"
+      ]
+    },
+    {
+      "@id": "bps:stunting",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Prevalensi Stunting (Balita Pendek)",
+      "altLabel": [
+        "SSGI",
+        "SKI",
+        "Prevalensi Stunting",
+        "Balita Stunting",
+        "Balita Pendek dan Sangat Pendek",
+        "Gizi Balita",
+        "Stunting"
+      ],
+      "hiddenLabel": [
+        "anak pendek kurang gizi",
+        "gagal tumbuh balita",
+        "angka stunting daerah",
+        "masalah gizi kronis balita"
+      ],
+      "definition": "Persentase anak balita (usia 0-59 bulan) yang memiliki tinggi badan menurut umur di bawah minus dua standar deviasi (<-2 SD) dari standar pertumbuhan WHO akibat kekurangan gizi kronis.",
+      "subjectField": "social-environment",
+      "measurementUnit": "Persen",
+      "scopeNote": "Pengukuran prevalensi stunting resmi nasional dilakukan melalui SSGI/SKI Kementerian Kesehatan, sementara BPS menyajikan indikator pendukung seperti sanitasi layak, air minum layak, ASI eksklusif, dan profil kesehatan Susenas serta merangkum rujukannya dalam publikasi daerah.",
+      "source": "SSGI / SKI Kemenkes & Publikasi Statistik Kesehatan BPS",
+      "related": [
+        "bps:akb_imr",
+        "bps:imunisasi_asi",
+        "bps:sanitasi_air_minum_layak",
+        "bps:kemiskinan"
+      ]
+    },
+    {
+      "@id": "bps:angka_kesakitan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Angka Kesakitan (Morbiditas)",
+      "altLabel": [
+        "Angka Kesakitan",
+        "Morbiditas",
+        "Keluhan Kesehatan",
+        "Morbidity Rate"
+      ],
+      "hiddenLabel": [
+        "persentase penduduk sakit",
+        "tingkat warga yang sakit",
+        "keluhan kesehatan penduduk",
+        "seberapa banyak orang sakit"
+      ],
+      "definition": "Persentase penduduk yang mengalami keluhan kesehatan (seperti panas, batuk, pilek, diare, atau penyakit kronis) hingga mengganggu aktivitas sehari-hari selama sebulan terakhir.",
+      "subjectField": "social-environment",
+      "measurementUnit": "Persen",
+      "source": "Susenas",
+      "related": [
+        "bps:ahh",
+        "bps:stunting",
+        "bps:imunisasi_asi"
+      ]
+    },
+    {
+      "@id": "bps:imunisasi_asi",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Imunisasi Dasar Lengkap dan ASI Eksklusif",
+      "altLabel": [
+        "IDL",
+        "Imunisasi Dasar Lengkap",
+        "ASI Eksklusif",
+        "Cakupan Imunisasi Balita",
+        "Exclusive Breastfeeding"
+      ],
+      "hiddenLabel": [
+        "bayi dapat asi eksklusif",
+        "vaksinasi dasar anak",
+        "balita imunisasi lengkap",
+        "cakupan vaksin bayi"
+      ],
+      "definition": "Indikator kesehatan anak Susenas meliputi persentase anak usia 12-23 bulan yang menerima imunisasi dasar lengkap (HB0, BCG, DPT-HB-Hib, Polio, Campak/MR) serta persentase bayi usia < 6 bulan yang hanya mendapat ASI tanpa makanan/minuman lain.",
+      "subjectField": "social-environment",
+      "measurementUnit": "Persen",
+      "source": "Susenas",
+      "related": [
+        "bps:stunting",
+        "bps:akb_imr",
+        "bps:angka_kesakitan"
+      ]
+    },
+    {
+      "@id": "bps:indeks_kualitas_lingkungan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Statistik dan Indeks Kualitas Lingkungan Hidup",
+      "altLabel": [
+        "IKLH",
+        "SLHI",
+        "Indeks Kualitas Lingkungan Hidup",
+        "Statistik Lingkungan Hidup Indonesia",
+        "Kualitas Air dan Udara",
+        "Tutupan Lahan dan Kehutanan"
+      ],
+      "hiddenLabel": [
+        "kualitas lingkungan daerah",
+        "pencemaran udara dan air",
+        "kondisi lingkungan hidup",
+        "indeks kebersihan lingkungan"
+      ],
+      "definition": "Ringkasan kinerja perlindungan dan pengelolaan lingkungan hidup (meliputi kualitas air, udara, tutupan lahan, dan ekosistem) serta kompilasi statistik lingkungan hidup tahunan BPS (SLHI).",
+      "subjectField": "social-environment",
+      "measurementUnit": "Indeks (0-100)",
+      "source": "Statistik Lingkungan Hidup Indonesia (SLHI) BPS & KLHK",
+      "related": [
+        "bps:sanitasi_air_minum_layak",
+        "bps:rumah_layak_huni"
+      ]
+    },
+    {
+      "@id": "bps:indeks_pembangunan_tik",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Indeks Pembangunan Teknologi Informasi dan Komunikasi",
+      "altLabel": [
+        "IP-TIK",
+        "IPTIK",
+        "IDI",
+        "Indeks Pembangunan TIK",
+        "ICT Development Index",
+        "Akses Internet Rumah Tangga",
+        "Penetrasi Internet"
+      ],
+      "hiddenLabel": [
+        "kemajuan digital daerah",
+        "kesenjangan digital",
+        "tingkat penggunaan internet",
+        "akses internet warga",
+        "melek digital daerah"
+      ],
+      "definition": "Ukuran standar tingkat pembangunan teknologi informasi dan komunikasi suatu wilayah (skala 0 sampai 10) yang disusun dari tiga subindeks: akses dan infrastruktur, penggunaan, serta keahlian TIK.",
+      "subjectField": "social-environment",
+      "measurementUnit": "Indeks (0-10)",
+      "source": "Susenas & Kompilasi Statistik TIK BPS",
+      "related": [
+        "bps:e_commerce",
+        "bps:ipm"
+      ]
+    },
+    {
+      "@id": "bps:angka_kriminalitas",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Statistik Kriminal dan Tingkat Risiko Kejahatan",
+      "altLabel": [
+        "Tingkat Risiko Terkena Kejahatan",
+        "Crime Rate",
+        "Crime Clock",
+        "Statistik Kriminal",
+        "Kriminalitas"
+      ],
+      "hiddenLabel": [
+        "tingkat kejahatan daerah",
+        "angka kriminalitas",
+        "keamanan wilayah",
+        "selang waktu kejahatan"
+      ],
+      "definition": "Ukuran tingkat kerawanan kejahatan di masyarakat meliputi Crime Rate (jumlah tindak pidana per 100.000 penduduk) dan Crime Clock (selang waktu rata-rata terjadinya satu tindak kejahatan).",
+      "subjectField": "social-environment",
+      "measurementUnit": "Per 100.000 Penduduk / Detik-Menit",
+      "scopeNote": "Crime Rate yang lebih kecil berarti risiko kejahatan per 100.000 penduduk lebih rendah; Crime Clock yang lebih panjang (lebih lambat) berarti kondisi keamanan lebih baik.",
+      "source": "Statistik Kriminal BPS (Kompilasi Polri & Susenas)",
+      "related": [
+        "bps:indeks_kebahagiaan",
+        "bps:kemiskinan"
+      ]
+    },
+    {
+      "@id": "bps:curah_hujan",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Curah Hujan dan Hari Hujan (Iklim)",
+      "altLabel": [
+        "Jumlah Curah Hujan",
+        "Jumlah Hari Hujan",
+        "Statistik Iklim dan Cuaca",
+        "Suhu dan Kelembapan Udara"
+      ],
+      "hiddenLabel": [
+        "data curah hujan bulanan bps",
+        "tingkat curah hujan menurut stasiun bmkg",
+        "intensitas hujan tahunan"
+      ],
+      "definition": "Statistik jumlah curah hujan (milimeter) dan banyaknya hari hujan menurut bulan serta stasiun pengamatan meteorologi yang dikompilasi BPS bersama BMKG.",
+      "subjectField": "social-environment",
+      "measurementUnit": "Milimeter (mm) / Hari",
+      "source": "Dalam Angka BPS & Kompilasi BMKG",
+      "related": [
+        "bps:indeks_kualitas_lingkungan"
+      ]
+    },
+    {
+      "@id": "bps:pengelolaan_sampah",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Timbulan dan Pengelolaan Sampah",
+      "altLabel": [
+        "Timbulan Sampah",
+        "Pengelolaan Sampah Rumah Tangga",
+        "Statistik Persampahan"
+      ],
+      "hiddenLabel": [
+        "volume sampah per tahun",
+        "penanganan sampah rumah tangga",
+        "persentase sampah terkelola"
+      ],
+      "definition": "Statistik volume timbulan sampah serta persentase rumah tangga/desa berdasarkan cara penanganan sampah (diangkut petugas, didaur ulang, kompos, atau dibakar/dibuang ke sungai).",
+      "subjectField": "social-environment",
+      "measurementUnit": "Ton / Meter Kubik / Persen",
+      "source": "Statistik Lingkungan Hidup Indonesia (SLHI), Susenas, & Podes BPS",
+      "related": [
+        "bps:indeks_kualitas_lingkungan",
+        "bps:sanitasi_air_minum_layak",
+        "bps:podes"
+      ]
+    },
+    {
+      "@id": "bps:disabilitas",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Prevalensi Disabilitas (Kesulitan Fungsional)",
+      "altLabel": [
+        "Penyandang Disabilitas",
+        "Penduduk dengan Kesulitan Fungsional",
+        "Prevalensi Disabilitas"
+      ],
+      "hiddenLabel": [
+        "jumlah penyandang disabilitas",
+        "penduduk disabilitas menurut provinsi",
+        "persentase difabel bps"
+      ],
+      "definition": "Persentase atau jumlah penduduk yang mengalami keterbatasan/kesulitan fungsional dalam jangka panjang (penglihatan, pendengaran, berjalan, jari/tangan, mengingat/konsentrasi, perilaku/emosional, berbicara, atau mengurus diri sendiri) mengacu Washington Group Short Set.",
+      "subjectField": "social-environment",
+      "measurementUnit": "Persen / Jiwa",
+      "source": "Susenas, Sakernas, SUPAS, & Regsosek BPS",
+      "related": [
+        "bps:susenas",
+        "bps:sakernas",
+        "bps:regsosek"
+      ]
+    },
+    {
+      "@id": "bps:akses_internet",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalIndicator"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Akses dan Pengguna Internet Rumah Tangga",
+      "altLabel": [
+        "Persentase Penduduk Mengakses Internet",
+        "Pengguna Internet Indonesia",
+        "Rumah Tangga Mengakses Internet"
+      ],
+      "hiddenLabel": [
+        "penetrasi internet bps",
+        "persentase warga pengguna internet",
+        "akses internet perkotaan dan perdesaan"
+      ],
+      "definition": "Persentase penduduk usia 5 tahun ke atas atau rumah tangga yang mengakses internet dalam 3 bulan terakhir menurut wilayah, lokasi akses, perangkat, dan tujuan penggunaan.",
+      "subjectField": "social-environment",
+      "measurementUnit": "Persen",
+      "source": "Susenas & Statistik Telekomunikasi Indonesia BPS",
+      "related": [
+        "bps:indeks_pembangunan_tik",
+        "bps:e_commerce",
+        "bps:podes"
+      ]
+    },
+    {
+      "@id": "bps:sensus_penduduk",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalActivity"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Sensus Penduduk",
+      "altLabel": [
+        "SP2020",
+        "SP2010",
+        "LF SP2020",
+        "Sensus Penduduk Indonesia",
+        "Long Form Sensus Penduduk",
+        "Long Form SP2020",
+        "Population Census"
+      ],
+      "hiddenLabel": [
+        "pendataan seluruh penduduk bps",
+        "hasil sensus penduduk",
+        "data sensus penduduk 10 tahunan"
+      ],
+      "definition": "Pendataan menyeluruh terhadap seluruh penduduk yang berdomisili di wilayah Indonesia yang dilaksanakan BPS setiap 10 tahun sekali (tahun berakhiran 0) untuk memperoleh jumlah, komposisi, distribusi, serta parameter demografi (fertilitas, mortalitas, migrasi).",
+      "subjectField": "surveys-activities",
+      "measurementUnit": "Kegiatan Sensus (10 Tahunan)",
+      "source": "Sensus Penduduk (SP) BPS",
+      "related": [
+        "bps:jumlah_penduduk",
+        "bps:rasio_ketergantungan",
+        "bps:tfr",
+        "bps:migrasi_risen"
+      ]
+    },
+    {
+      "@id": "bps:sensus_pertanian",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalActivity"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Sensus Pertanian",
+      "altLabel": [
+        "ST2023",
+        "ST2013",
+        "Sensus Pertanian Indonesia",
+        "Agricultural Census",
+        "Hasil Sensus Pertanian"
+      ],
+      "hiddenLabel": [
+        "pendataan seluruh petani indonesia",
+        "data sensus pertanian 10 tahunan",
+        "jumlah usaha pertanian hasil sensus"
+      ],
+      "definition": "Pendataan menyeluruh sektor pertanian di Indonesia yang diselenggarakan BPS setiap 10 tahun sekali (tahun berakhiran 3, terakhir ST2023) mencakup tanaman pangan, hortikultura, perkebunan, peternakan, perikanan, kehutanan, dan jasa pertanian.",
+      "subjectField": "surveys-activities",
+      "measurementUnit": "Kegiatan Sensus (10 Tahunan)",
+      "source": "Sensus Pertanian (ST) BPS",
+      "related": [
+        "bps:ntp",
+        "bps:luas_panen_padi",
+        "bps:produksi_jagung"
+      ]
+    },
+    {
+      "@id": "bps:sensus_ekonomi",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalActivity"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Sensus Ekonomi",
+      "altLabel": [
+        "SE2026",
+        "SE2016",
+        "Sensus Ekonomi Indonesia",
+        "Economic Census",
+        "Sensus Ekonomi 2026"
+      ],
+      "hiddenLabel": [
+        "pendataan seluruh usaha nonpertanian",
+        "sensus perusahaan dan umkm bps",
+        "data sensus ekonomi 10 tahunan"
+      ],
+      "definition": "Pendataan lengkap seluruh unit usaha/perusahaan nonpertanian (skala mikro, kecil, menengah, hingga besar, termasuk ekonomi digital) di seluruh wilayah Indonesia yang dilaksanakan BPS setiap 10 tahun sekali pada tahun berakhiran 6 (terbaru SE2026).",
+      "subjectField": "surveys-activities",
+      "measurementUnit": "Kegiatan Sensus (10 Tahunan)",
+      "source": "Sensus Ekonomi (SE) BPS",
+      "related": [
+        "bps:imk_umk",
+        "bps:ibs",
+        "bps:kbli",
+        "bps:ntb"
+      ]
+    },
+    {
+      "@id": "bps:susenas",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalActivity"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Survei Sosial Ekonomi Nasional",
+      "altLabel": [
+        "SUSENAS",
+        "Susenas Maret",
+        "Susenas September",
+        "National Socioeconomic Survey"
+      ],
+      "hiddenLabel": [
+        "survei pengeluaran rumah tangga bps",
+        "survei sumber data kemiskinan",
+        "kuesioner kor dan kp susenas"
+      ],
+      "definition": "Survei rumah tangga utama BPS yang dilaksanakan rutin setiap tahun (Maret dan September) untuk menghasilkan indikator sosial-ekonomi, konsumsi/pengeluaran rumah tangga, kemiskinan, Gini Ratio, pendidikan, kesehatan, dan perumahan.",
+      "subjectField": "surveys-activities",
+      "measurementUnit": "Kegiatan Survei (Semesteran/Tahunan)",
+      "scopeNote": "Susenas merupakan sumber utama data konsumsi, kemiskinan, pendidikan, dan kesejahteraan rumah tangga, sedangkan Sakernas khusus mengukur ketenagakerjaan (TPT, TPAK, upah, formal/informal).",
+      "source": "Survei Sosial Ekonomi Nasional (Susenas) BPS",
+      "related": [
+        "bps:kemiskinan",
+        "bps:gini_ratio",
+        "bps:ipm",
+        "bps:garis_kemiskinan"
+      ],
+      "confusedWith": [
+        "bps:sakernas"
+      ]
+    },
+    {
+      "@id": "bps:sakernas",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalActivity"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Survei Angkatan Kerja Nasional",
+      "altLabel": [
+        "SAKERNAS",
+        "Sakernas Februari",
+        "Sakernas Agustus",
+        "National Labor Force Survey"
+      ],
+      "hiddenLabel": [
+        "survei tenaga kerja bps",
+        "survei sumber data pengangguran",
+        "survei angkatan kerja triwulanan"
+      ],
+      "definition": "Survei khusus BPS untuk mengumpulkan data ketenagakerjaan Indonesia (penduduk bekerja, pengangguran/TPT, TPAK, jam kerja, upah buruh, pekerja formal/informal, serta klasifikasi KBLI 2025 dan KBJI 2026).",
+      "subjectField": "surveys-activities",
+      "measurementUnit": "Kegiatan Survei (Semesteran/Triwulanan)",
+      "scopeNote": "Sakernas berfokus pada ketenagakerjaan (angkatan kerja, pengangguran, upah), sedangkan Susenas berfokus pada pengeluaran, kemiskinan, dan kesejahteraan sosial rumah tangga.",
+      "source": "Survei Angkatan Kerja Nasional (Sakernas) BPS",
+      "related": [
+        "bps:tpt",
+        "bps:tpak",
+        "bps:angkatan_kerja",
+        "bps:pekerja_formal_informal",
+        "bps:kbji"
+      ],
+      "confusedWith": [
+        "bps:susenas"
+      ]
+    },
+    {
+      "@id": "bps:regsosek",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalActivity"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Registrasi Sosial Ekonomi",
+      "altLabel": [
+        "REGSOSEK",
+        "Pendataan Awal Regsosek",
+        "Basis Data Regsosek"
+      ],
+      "hiddenLabel": [
+        "pendataan sosial ekonomi seluruh keluarga",
+        "basis data bantuan sosial bps",
+        "pemeringkatan kesejahteraan keluarga"
+      ],
+      "definition": "Pendataan seluruh penduduk dan keluarga di Indonesia oleh BPS untuk membangun basis data terpadu profil sosial, ekonomi, kondisi perumahan, disabilitas, dan tingkat kesejahteraan guna mendukung ketepatan sasaran program perlindungan sosial.",
+      "subjectField": "surveys-activities",
+      "measurementUnit": "Kegiatan Pendataan Nasional",
+      "source": "Registrasi Sosial Ekonomi (Regsosek) BPS",
+      "related": [
+        "bps:kemiskinan",
+        "bps:susenas",
+        "bps:disabilitas"
+      ]
+    },
+    {
+      "@id": "bps:podes",
+      "@type": [
+        "skos:Concept",
+        "bps-schema:StatisticalActivity"
+      ],
+      "skos:inScheme": {
+        "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2"
+      },
+      "prefLabel": "Pendataan Potensi Desa",
+      "altLabel": [
+        "PODES",
+        "Statistik Potensi Desa",
+        "Village Potential Statistics"
+      ],
+      "hiddenLabel": [
+        "data fasilitas desa dan kelurahan",
+        "infrastruktur tingkat desa bps",
+        "jumlah desa kelurahan menurut potensi"
+      ],
+      "definition": "Pendataan seluruh wilayah administrasi setingkat desa/kelurahan di Indonesia oleh BPS yang mencatat ketersediaan infrastruktur, fasilitas pendidikan/kesehatan, ekonomi desa, kebencanaan, lingkungan, dan tata kelola pemerintahan desa.",
+      "subjectField": "surveys-activities",
+      "measurementUnit": "Desa / Kelurahan",
+      "source": "Pendataan Potensi Desa (Podes) BPS",
+      "related": [
+        "bps:akses_internet",
+        "bps:pengelolaan_sampah"
+      ]
+    }
+  ]
+}

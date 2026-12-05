@@ -60,6 +60,8 @@ export interface BpsDimensionItem {
 /** Multidimensional metadata attached to a dynamic table for client-side pivoting. */
 export interface BpsDynamicTableMeta {
   varId: string | number;
+  /** Official vertical stub column label returned by BPS (e.g. "38 Provinsi", "Komoditas"). */
+  labelvervar?: string;
   vervar: BpsDimensionItem[];
   turvar: BpsDimensionItem[];
   tahun: BpsDimensionItem[];
@@ -81,6 +83,14 @@ export interface BpsDynamicData {
   unit?: string;
   /** Subject name. */
   subject?: string;
+  /** Official vertical stub column label (`labelvervar`, e.g. "Provinsi"). */
+  labelvervar?: string;
+  /** Sanitized methodological notes and survey source remarks (`var[0].note`). */
+  notes?: string;
+  /** BPS recommended visualization hint (`graph_name`, e.g. "bar", "line"). */
+  graphName?: string;
+  /** Last update timestamp when provided by BPS metadata. */
+  updatedAt?: string;
   /** Vertical variable rows (regions, commodities, age groups, etc.). */
   vervar: BpsDimensionItem[];
   /** Derived variable classifications (turunan variabel). */
@@ -252,6 +262,10 @@ export interface AgentResponsePayload {
   preferredTab?: AgentPreferredTab;
   /** Canonical slash command skill applied to this response (e.g. "/table"). */
   activeSkill?: string;
+  /** Single high-confidence publication match rendered directly in chat with its cover. */
+  featuredPublication?: BpsResourceItem;
+  /** Server-signed token certifying recent conversation history turns. */
+  historyToken?: string;
 }
 
 /** Single message item stored in client chat history and sent to `POST /api/chat`. */

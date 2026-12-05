@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -18,9 +18,10 @@ import {
   Wrench,
 } from "lucide-react";
 import { formatRegionLabel } from "@/lib/bps/region-label";
-import type { AgentResponsePayload, AgentSourceCitation } from "@/lib/bps/types";
+import type { AgentResponsePayload, AgentSourceCitation, BpsChartSeries } from "@/lib/bps/types";
 import { EMIL_SPRING, EMIL_STAGE_TRANSITION } from "@/lib/motion";
-import { DataTableView } from "./DataTableView";
+import { sanitizeBpsHref } from "@/lib/security/client-url";
+import { DataTableView, type DynamicTableSliceUpdate } from "./DataTableView";
 import { ResourceCards } from "./ResourceCards";
 import { deriveChartsFromTables, TrendChart } from "./TrendChart";
 import { AgentThinkingLoader } from "./AgentThinkingLoader";
@@ -52,8 +53,27 @@ export function ResultPanel({
 }: ResultPanelProps) {
   const [internalTab, setInternalTab] = useState<ResultTab>("tables");
   const [citationMenuOpen, setCitationMenuOpen] = useState(false);
+  const [slicedChartsByTableId, setSlicedChartsByTableId] = useState<
+    Record<string, BpsChartSeries>
+  >({});
   const citationMenuRef = useRef<HTMLDivElement>(null);
   const activeTab = controlledTab ?? internalTab;
+
+  useEffect(() => {
+    setSlicedChartsByTableId({});
+  }, [payload]);
+
+  const handleActiveSliceChange = useCallback((slice: DynamicTableSliceUpdate) => {
+    setSlicedChartsByTableId((prev) => {
+      if (!slice.isFiltered || !slice.chart) {
+        if (!(slice.tableId in prev)) return prev;
+        const next = { ...prev };
+        delete next[slice.tableId];
+        return next;
+      }
+      return { ...prev, [slice.tableId]: slice.chart };
+    });
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -70,6 +90,7 @@ export function ResultPanel({
       .map((src, idx) => {
         const region = formatRegionLabel(src.domain, src.domainName);
         const typeLabel = RESOURCE_TYPE_LABELS[src.resourceType] ?? src.resourceType;
+        const safeUrl = sanitizeBpsHref(src.url);
         const meta = [
           typeLabel,
           region ? `Wilayah: ${region}` : null,
@@ -77,7 +98,7 @@ export function ResultPanel({
         ]
           .filter(Boolean)
           .join(" | ");
-        return `${idx + 1}. Badan Pusat Statistik (BPS). "${src.title}". (${meta}).${src.url ? ` ${src.url}` : ""}`;
+        return `${idx + 1}. Badan Pusat Statistik (BPS). "${src.title}". (${meta}).${safeUrl ? ` ${safeUrl}` : ""}`;
       })
       .join("\n");
   };
@@ -90,13 +111,14 @@ export function ResultPanel({
         const year = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
         const key = `bps_${idx + 1}_${year}`;
         const safeTitle = src.title.replace(/[{}]/g, "");
+        const safeUrl = sanitizeBpsHref(src.url);
         const lines = [
           `@misc{${key},`,
           `  author = {{Badan Pusat Statistik}},`,
           `  title = {${safeTitle}},`,
           `  year = {${year}},`,
           `  note = {Wilayah: ${region}${src.period ? `; Periode: ${src.period}` : ""}},`,
-          ...(src.url ? [`  url = {${src.url}}`] : []),
+          ...(safeUrl ? [`  url = {${safeUrl}}`] : []),
           `}`,
         ];
         return lines.join("\n");
@@ -130,13 +152,16 @@ export function ResultPanel({
       return;
     }
 
-    const cleanSources = payload.sources.map((src) => ({
-      title: src.title,
-      type: RESOURCE_TYPE_LABELS[src.resourceType] ?? src.resourceType,
-      region: formatRegionLabel(src.domain, src.domainName),
-      ...(src.period ? { period: src.period } : {}),
-      ...(src.url ? { url: src.url } : {}),
-    }));
+    const cleanSources = payload.sources.map((src) => {
+      const safeUrl = sanitizeBpsHref(src.url);
+      return {
+        title: src.title,
+        type: RESOURCE_TYPE_LABELS[src.resourceType] ?? src.resourceType,
+        region: formatRegionLabel(src.domain, src.domainName),
+        ...(src.period ? { period: src.period } : {}),
+        ...(safeUrl ? { url: safeUrl } : {}),
+      };
+    });
     triggerDownloadText(JSON.stringify(cleanSources, null, 2), "sitasi-bps.json", "application/json");
     toast.success("Daftar sitasi JSON berhasil diunduh.");
   };
@@ -159,11 +184,35 @@ export function ResultPanel({
     }
   };
 
+  const syncedCharts = useMemo(() => {
+    if (!payload) return [] as BpsChartSeries[];
+    const overrideEntries = Object.entries(slicedChartsByTableId);
+    if (overrideEntries.length === 0) {
+      return payload.charts;
+    }
+
+    const baseCharts =
+      payload.charts.length > 0 ? [...payload.charts] : deriveChartsFromTables(payload.tables);
+    const updated = [...baseCharts];
+
+    for (const [tableId, overrideChart] of overrideEntries) {
+      const targetIdx = updated.findIndex(
+        (c) => c.id === `chart-${tableId}` || c.id === `derived-${tableId}`,
+      );
+      if (targetIdx >= 0) {
+        updated[targetIdx] = overrideChart;
+      } else {
+        updated.unshift(overrideChart);
+      }
+    }
+    return updated;
+  }, [payload, slicedChartsByTableId]);
+
   const effectiveChartCount = useMemo(() => {
     if (!payload) return 0;
-    if (payload.charts.length > 0) return payload.charts.length;
+    if (syncedCharts.length > 0) return syncedCharts.length;
     return deriveChartsFromTables(payload.tables).length;
-  }, [payload]);
+  }, [payload, syncedCharts]);
 
   // Honor preferredTab when non-empty, otherwise pick the most useful non-empty tab
   useEffect(() => {
@@ -338,9 +387,14 @@ export function ResultPanel({
             animate={{ opacity: 1, y: 0 }}
             transition={EMIL_STAGE_TRANSITION}
           >
-            {activeTab === "tables" && <DataTableView tables={payload.tables} />}
+            {activeTab === "tables" && (
+              <DataTableView
+                tables={payload.tables}
+                onActiveSliceChange={handleActiveSliceChange}
+              />
+            )}
             {activeTab === "charts" && (
-              <TrendChart charts={payload.charts} tables={payload.tables} />
+              <TrendChart charts={syncedCharts} tables={payload.tables} />
             )}
             {activeTab === "resources" && <ResourceCards resources={payload.resources} />}
             {activeTab === "sources" && (
@@ -419,6 +473,7 @@ export function ResultPanel({
 
                     {payload.sources.map((src, idx) => {
                       const isPortal = src.sourceType !== "webapi";
+                      const safeUrl = sanitizeBpsHref(src.url);
                       return (
                         <div
                           key={`${src.id ?? src.title}-${idx}`}
@@ -457,9 +512,9 @@ export function ResultPanel({
                             </div>
                           </div>
 
-                          {src.url && (
+                          {safeUrl && (
                             <a
-                              href={src.url}
+                              href={safeUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"

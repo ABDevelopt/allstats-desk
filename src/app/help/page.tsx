@@ -4,8 +4,17 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, Copy, Search } from "lucide-react";
 import { SLASH_SKILLS } from "@/lib/agent/slash-skills";
+import { markInternalQueryNavigation } from "@/lib/security/client-url";
 import { HelpVideoShowcase } from "@/components/HelpVideoShowcase";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppHeader } from "@/components/AppHeader";
+import {
+  BTN_NEUTRAL,
+  BTN_PRIMARY,
+  HEADER_BTN,
+  PAGE_BG,
+  PANEL,
+  PANEL_LIST,
+} from "@/lib/ui/styles";
 
 const QUICK_PROMPTS = [
   {
@@ -43,11 +52,8 @@ const EXPORT_ITEMS = [
   { label: "Sitasi", formats: "Salin, TXT, BibTeX, JSON" },
 ];
 
-const PRIMARY_BTN =
-  "inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-[#003c80] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] dark:bg-[#00669e] dark:hover:bg-[#005280] dark:focus-visible:ring-[#0093dd]";
-
-const SECONDARY_BTN =
-  "inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] dark:focus-visible:ring-[#0093dd]";
+const PRIMARY_BTN = BTN_PRIMARY;
+const SECONDARY_BTN = BTN_NEUTRAL;
 
 export default function HelpPage() {
   const handleCopy = async (text: string) => {
@@ -60,42 +66,13 @@ export default function HelpPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
-      {/* Header */}
-      <header className="sticky top-0 z-20 bg-[#002b6a] pt-[env(safe-area-inset-top)] text-white shadow-sm">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-2.5 px-3.5 sm:h-[72px] sm:gap-4 sm:px-8">
-          <Link
-            href="/"
-            className="flex min-h-[44px] min-w-0 items-center gap-3 text-left transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:gap-3.5"
-          >
-            <img
-              src="/assets/logo-allstats-search.png"
-              alt="AllStats Search"
-              width={336}
-              height={106}
-              className="h-6 w-auto shrink-0 object-contain sm:h-8"
-            />
-            <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden="true" />
-            <div className="hidden leading-tight sm:block">
-              <span className="block text-sm font-semibold tracking-tight text-white">
-                Allstats Desk
-              </span>
-              <span className="block text-[13.5px] text-white/75">Panduan Singkat</span>
-            </div>
-          </Link>
-
-          <nav aria-label="Navigasi panduan" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <Link
-              href="/"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:px-3.5"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Kembali</span>
-            </Link>
-            <ThemeToggle />
-          </nav>
-        </div>
-      </header>
+    <div className={PAGE_BG}>
+      <AppHeader subtitle="Panduan Singkat" navLabel="Navigasi panduan">
+        <Link href="/" className={HEADER_BTN}>
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Kembali</span>
+        </Link>
+      </AppHeader>
 
       <main className="mx-auto max-w-4xl space-y-8 px-3.5 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:space-y-10 sm:px-8 sm:py-10">
         {/* 1. Concise Intro */}
@@ -124,7 +101,7 @@ export default function HelpPage() {
             Contoh Siap Coba
           </h2>
 
-          <div className="divide-y divide-[var(--border-subtle)] rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <div className={PANEL_LIST}>
             {QUICK_PROMPTS.map((item) => (
               <div
                 key={item.prompt}
@@ -142,6 +119,7 @@ export default function HelpPage() {
                 <div className="flex shrink-0 items-center gap-2">
                   <Link
                     href={`/?q=${encodeURIComponent(item.prompt)}`}
+                    onClick={() => markInternalQueryNavigation(item.prompt)}
                     className={PRIMARY_BTN}
                   >
                     Coba
@@ -169,7 +147,7 @@ export default function HelpPage() {
             </h2>
           </div>
 
-          <div className="divide-y divide-[var(--border-subtle)] rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <div className={PANEL_LIST}>
             {SLASH_SKILLS.map((skill) => (
               <div
                 key={skill.command}
@@ -185,6 +163,7 @@ export default function HelpPage() {
                 </div>
                 <Link
                   href={`/?q=${encodeURIComponent(skill.examplePrompt)}`}
+                  onClick={() => markInternalQueryNavigation(skill.examplePrompt)}
                   className={SECONDARY_BTN}
                 >
                   Coba
@@ -195,10 +174,7 @@ export default function HelpPage() {
         </section>
 
         {/* 5. Compact Export Summary */}
-        <section
-          aria-labelledby="export-heading"
-          className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
-        >
+        <section aria-labelledby="export-heading" className={`${PANEL} p-5`}>
           <h2 id="export-heading" className="text-sm font-bold text-[var(--text-primary)]">
             Format Unduhan Tersedia
           </h2>

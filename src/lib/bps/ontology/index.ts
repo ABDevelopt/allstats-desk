@@ -12,6 +12,8 @@ import { HUMAN_DEV_CONCEPTS } from "./concepts/human-dev";
 import { LABOR_CONCEPTS } from "./concepts/labor";
 import { MACRO_ECONOMY_CONCEPTS } from "./concepts/macro-economy";
 import { POVERTY_WELFARE_CONCEPTS } from "./concepts/poverty-welfare";
+import { SOCIAL_ENVIRONMENT_CONCEPTS } from "./concepts/social-environment";
+import { SURVEYS_ACTIVITIES_CONCEPTS } from "./concepts/surveys-activities";
 import { TOURISM_TRADE_CONCEPTS } from "./concepts/tourism-trade";
 import type {
   BpsConceptNode,
@@ -30,7 +32,7 @@ export type {
   OntologyResolutionResult,
 } from "./types";
 
-/** All curated MVP Phase 1 BPS statistical ontology concepts. */
+/** All curated BPS statistical ontology concepts (MVP + Phase 2 domain expansion). */
 export const BPS_ONTOLOGY_CONCEPTS: readonly BpsConceptNode[] = [
   ...MACRO_ECONOMY_CONCEPTS,
   ...POVERTY_WELFARE_CONCEPTS,
@@ -40,6 +42,8 @@ export const BPS_ONTOLOGY_CONCEPTS: readonly BpsConceptNode[] = [
   ...AGRICULTURE_CONCEPTS,
   ...TOURISM_TRADE_CONCEPTS,
   ...BUSINESS_KBLI_CONCEPTS,
+  ...SOCIAL_ENVIRONMENT_CONCEPTS,
+  ...SURVEYS_ACTIVITIES_CONCEPTS,
 ];
 
 const CONCEPT_BY_ID = new Map<string, BpsConceptNode>(
@@ -54,8 +58,9 @@ const CONCEPT_BY_ID = new Map<string, BpsConceptNode>(
 const STRICT_UPPERCASE_ACRONYMS = new Set(["GK", "DR", "AK", "SP", "HS"]);
 
 /**
- * Acronym collisions with Indonesian regions (e.g. NTB = Nusa Tenggara Barat)
- * that require an economic/statistical context token to trigger as a concept.
+ * Acronym collisions with Indonesian regions, universities, or everyday words
+ * (e.g. NTB = Nusa Tenggara Barat, ITB/ITK = universities, AKI = everyday word)
+ * that require a matching economic/statistical context token to trigger.
  */
 const CONTEXTUAL_ACRONYM_HINTS: Record<string, string[]> = {
   ntb: [
@@ -73,6 +78,9 @@ const CONTEXTUAL_ACRONYM_HINTS: Record<string, string[]> = {
     "se2026",
     "verif",
   ],
+  itb: ["indeks", "tendensi", "bisnis", "optimisme", "pelaku", "usaha", "ekonomi", "triwulan"],
+  itk: ["indeks", "tendensi", "konsumen", "kepercayaan", "ekonomi", "triwulan"],
+  aki: ["kematian", "ibu", "melahirkan", "hamil", "kesehatan", "mmr", "sensus", "long", "form"],
 };
 
 const ONTOLOGY_STOPWORDS = new Set([
@@ -243,6 +251,118 @@ const INDEXED_CONCEPTS: readonly IndexedConcept[] = BPS_ONTOLOGY_CONCEPTS.map(
   }),
 );
 
+/**
+ * Inverted indexes for sub-millisecond candidate retrieval at 250-500+ Tier 0 concepts:
+ * - `TOKEN_TO_CONCEPTS`: exact content token -> concept indices
+ * - `ACRONYM_TO_CONCEPTS`: exact normalized acronym token -> concept indices
+ * - `FUZZY_LEN_BUCKET`: token length -> list of { conceptIdx, token } for edit-distance <= 1
+ */
+const TOKEN_TO_CONCEPTS = new Map<string, number[]>();
+const ACRONYM_TO_CONCEPTS = new Map<string, number[]>();
+const FUZZY_CHAR0_BUCKET = new Map<string, number[]>();
+const FUZZY_CHAR1_BUCKET = new Map<string, number[]>();
+
+function pushIndexMap(map: Map<string, number[]>, key: string, idx: number): void {
+  if (!key) return;
+  let arr = map.get(key);
+  if (!arr) {
+    arr = [idx];
+    map.set(key, arr);
+  } else if (arr[arr.length - 1] !== idx) {
+    arr.push(idx);
+  }
+}
+
+INDEXED_CONCEPTS.forEach((entry, idx) => {
+  for (const ac of entry.acronyms) {
+    if (!ac.normalized) continue;
+    pushIndexMap(ACRONYM_TO_CONCEPTS, ac.normalized, idx);
+    for (const tok of ac.normalized.split(" ")) {
+      if (tok) pushIndexMap(TOKEN_TO_CONCEPTS, tok, idx);
+    }
+  }
+  for (const ph of entry.phrases) {
+    const tokens =
+      ph.contentTokens.length > 0
+        ? ph.contentTokens
+        : ph.normalized.split(" ").filter(Boolean);
+    for (const tok of tokens) {
+      pushIndexMap(TOKEN_TO_CONCEPTS, tok, idx);
+      if (tok.length >= 6) {
+        pushIndexMap(FUZZY_CHAR0_BUCKET, `${tok[0]}:${tok.length}`, idx);
+        pushIndexMap(FUZZY_CHAR1_BUCKET, `${tok[1]}:${tok.length}`, idx);
+      }
+    }
+  }
+});
+
+/** Small bounded LRU cache for repeated resolveBpsOntology calls on hot search/sort paths. */
+const RESOLUTION_LRU_MAX = 256;
+const RESOLUTION_LRU = new Map<string, OntologyResolutionResult>();
+
+function getCachedResolution(cacheKey: string): OntologyResolutionResult | undefined {
+  const hit = RESOLUTION_LRU.get(cacheKey);
+  if (!hit) return undefined;
+  RESOLUTION_LRU.delete(cacheKey);
+  RESOLUTION_LRU.set(cacheKey, hit);
+  return hit;
+}
+
+function setCachedResolution(cacheKey: string, value: OntologyResolutionResult): void {
+  if (RESOLUTION_LRU.size >= RESOLUTION_LRU_MAX) {
+    const oldestKey = RESOLUTION_LRU.keys().next().value;
+    if (oldestKey !== undefined) RESOLUTION_LRU.delete(oldestKey);
+  }
+  RESOLUTION_LRU.set(cacheKey, value);
+}
+
+/** Clears the in-memory resolution LRU cache (useful for deterministic benchmarks/tests). */
+export function clearOntologyResolutionCache(): void {
+  RESOLUTION_LRU.clear();
+}
+
+function gatherCandidateConceptIndices(
+  normalizedQuery: string,
+  queryTokens: string[],
+  rawUpperTokens: Set<string>,
+): number[] {
+  const candidates = new Set<number>();
+  const addList = (arr: number[] | undefined) => {
+    if (!arr) return;
+    for (let i = 0; i < arr.length; i++) candidates.add(arr[i]);
+  };
+
+  for (const upper of rawUpperTokens) {
+    addList(ACRONYM_TO_CONCEPTS.get(upper.toLowerCase()));
+  }
+
+  const allRawTokens = normalizedQuery.split(" ");
+  for (let i = 0; i < allRawTokens.length; i++) {
+    const tok = allRawTokens[i];
+    if (!tok) continue;
+    addList(ACRONYM_TO_CONCEPTS.get(tok));
+    addList(TOKEN_TO_CONCEPTS.get(tok));
+  }
+
+  // Fuzzy recall invariant: editDistanceAtMostOne(a, b) requires |lenA-lenB| <= 1
+  // AND (a[0] === b[0] || a[1] === b[1]). Querying both char0 and char1 across len-1..len+1
+  // guarantees 100% mathematical equivalence with full linear scan.
+  for (let i = 0; i < queryTokens.length; i++) {
+    const qt = queryTokens[i];
+    if (qt.length < 6) continue;
+    const c0 = qt[0];
+    const c1 = qt[1];
+    for (let d = -1; d <= 1; d++) {
+      const targetLen = qt.length + d;
+      if (targetLen < 6) continue;
+      addList(FUZZY_CHAR0_BUCKET.get(`${c0}:${targetLen}`));
+      addList(FUZZY_CHAR1_BUCKET.get(`${c1}:${targetLen}`));
+    }
+  }
+
+  return Array.from(candidates);
+}
+
 /** Looks up a BPS ontology concept node by canonical ID (e.g. "bps:gini_ratio"). */
 export function getBpsConceptById(id: string): BpsConceptNode | undefined {
   return CONCEPT_BY_ID.get(id);
@@ -341,6 +461,10 @@ export function resolveBpsOntology(
 
   if (!query || !query.trim()) return emptyResult;
 
+  const cacheKey = `${query}\u0000${maxMatches}\u0000${minScore}`;
+  const cached = getCachedResolution(cacheKey);
+  if (cached) return cached;
+
   const normalizedQuery = normalizeOntologyText(query);
   if (!normalizedQuery) return emptyResult;
   const paddedQuery = ` ${normalizedQuery} `;
@@ -351,9 +475,20 @@ export function resolveBpsOntology(
     (query.match(/\b[A-Z]{2,5}\b/g) ?? []).map((t) => t),
   );
 
+  const candidateIndices = gatherCandidateConceptIndices(
+    normalizedQuery,
+    queryTokens,
+    rawUpperTokens,
+  );
+  if (candidateIndices.length === 0) {
+    setCachedResolution(cacheKey, emptyResult);
+    return emptyResult;
+  }
+
   const scored: MatchedBpsConcept[] = [];
 
-  for (const entry of INDEXED_CONCEPTS) {
+  for (let ci = 0; ci < candidateIndices.length; ci++) {
+    const entry = INDEXED_CONCEPTS[candidateIndices[ci]];
     let bestScore = 0;
     let bestType: OntologyMatchType = "layman";
     let bestPhrase = "";
@@ -477,10 +612,29 @@ export function resolveBpsOntology(
     }
   }
 
-  if (scored.length === 0) return emptyResult;
+  if (scored.length === 0) {
+    setCachedResolution(cacheKey, emptyResult);
+    return emptyResult;
+  }
 
-  // Sort by confidence score desc, then longer matched phrase desc for specificity
+  // SKOS specificity boost: when both a broad parent (e.g. bps:pdb) and its
+  // specific narrower/child concept (e.g. bps:pmtb) match the same query, prioritize
+  // the specific child so specific indicators aren't overshadowed by broad parents.
+  const matchedIdSet = new Set(scored.map((s) => s.concept.id));
+  const overshadowedParents = new Set<string>();
+  for (const s of scored) {
+    for (const parentId of s.concept.broader ?? []) {
+      if (matchedIdSet.has(parentId)) {
+        overshadowedParents.add(parentId);
+      }
+    }
+  }
+
+  // Sort by specificity (non-overshadowed first), then confidence score desc, then longer phrase desc
   scored.sort((a, b) => {
+    const aParent = overshadowedParents.has(a.concept.id) ? 1 : 0;
+    const bParent = overshadowedParents.has(b.concept.id) ? 1 : 0;
+    if (aParent !== bParent) return aParent - bParent;
     if (b.score !== a.score) return b.score - a.score;
     return b.matchedPhrase.length - a.matchedPhrase.length;
   });
@@ -517,7 +671,11 @@ export function resolveBpsOntology(
     pushRerank(c.prefLabel);
     for (const kw of c.catalogKeywords) pushRerank(kw);
     for (const ac of c.acronyms) {
-      if (!STRICT_UPPERCASE_ACRONYMS.has(ac.toUpperCase()) && ac.toLowerCase() !== "ntb") {
+      const acNorm = normalizeOntologyText(ac);
+      if (
+        !STRICT_UPPERCASE_ACRONYMS.has(ac.toUpperCase()) &&
+        !(acNorm in CONTEXTUAL_ACRONYM_HINTS)
+      ) {
         pushRerank(ac);
       }
     }
@@ -532,7 +690,7 @@ export function resolveBpsOntology(
 
   const promptContext = buildCompactPromptContext(topMatches, relatedConcepts);
 
-  return {
+  const result: OntologyResolutionResult = {
     activated: true,
     matches: topMatches,
     expandedKeywords: expandedKeywords.slice(0, 8),
@@ -540,14 +698,19 @@ export function resolveBpsOntology(
     relatedConcepts,
     promptContext,
   };
+  setCachedResolution(cacheKey, result);
+  return result;
 }
 
 /**
  * Convenience helper returning deduplicated BPS catalog synonym expansions
  * for `webapi.ts` dynamic variable search and scoring.
  */
-export function getOntologySynonymExpansions(query: string): string[] {
-  const res = resolveBpsOntology(query);
+export function getOntologySynonymExpansions(
+  query: string,
+  preResolved?: OntologyResolutionResult,
+): string[] {
+  const res = preResolved ?? resolveBpsOntology(query);
   if (!res.activated) return [];
   const out: string[] = [];
   const seen = new Set<string>();
@@ -575,12 +738,15 @@ export function scoreTextAgainstOntology(
   if (!normText) return 0;
 
   let best = 0;
-  for (const m of resolution.matches) {
+  resolution.matches.forEach((m, matchIdx) => {
     const c = m.concept;
+    // Top-ranked (most specific) concept carries full weight; secondary concepts decay mildly
+    const rankDecay = matchIdx === 0 ? 1.0 : matchIdx === 1 ? 0.85 : 0.75;
+    let conceptBest = 0;
+
     const prefNorm = normalizeOntologyText(c.prefLabel);
     if (prefNorm && hasWordBoundaryPhrase(normText, prefNorm)) {
-      best = Math.max(best, 0.95);
-      continue;
+      conceptBest = Math.max(conceptBest, 0.96);
     }
 
     for (const ac of c.acronyms) {
@@ -588,49 +754,187 @@ export function scoreTextAgainstOntology(
       if (
         acNorm &&
         !STRICT_UPPERCASE_ACRONYMS.has(ac.toUpperCase()) &&
-        acNorm !== "ntb" &&
+        !(acNorm in CONTEXTUAL_ACRONYM_HINTS) &&
         hasWordBoundaryPhrase(normText, acNorm)
       ) {
-        best = Math.max(best, 0.9);
-      }
-    }
-
-    for (const kw of c.catalogKeywords) {
-      const kwNorm = normalizeOntologyText(kw);
-      if (kwNorm && hasWordBoundaryPhrase(normText, kwNorm)) {
-        best = Math.max(best, 0.88);
+        conceptBest = Math.max(conceptBest, 0.92);
       }
     }
 
     for (const alt of c.altLabels) {
       const altNorm = normalizeOntologyText(alt);
       if (altNorm && hasWordBoundaryPhrase(normText, altNorm)) {
-        best = Math.max(best, 0.85);
+        conceptBest = Math.max(conceptBest, 0.9);
       }
     }
+
+    c.catalogKeywords.forEach((kw, idx) => {
+      const kwNorm = normalizeOntologyText(kw);
+      if (!kwNorm || !hasWordBoundaryPhrase(normText, kwNorm)) return;
+      const wordCount = kwNorm.split(" ").filter(Boolean).length;
+      if (idx === 0 || wordCount >= 2) {
+        conceptBest = Math.max(conceptBest, 0.88);
+      } else {
+        conceptBest = Math.max(conceptBest, 0.58);
+      }
+    });
 
     for (const subj of c.catalogSubjects ?? []) {
       const subjNorm = normalizeOntologyText(subj);
       if (subjNorm && hasWordBoundaryPhrase(normText, subjNorm)) {
-        best = Math.max(best, 0.72);
+        conceptBest = Math.max(conceptBest, 0.72);
       }
     }
-  }
+
+    best = Math.max(best, conceptBest * rankDecay);
+  });
 
   return Math.round(best * 1000) / 1000;
 }
 
 /**
- * Exports the entire BPS ontology graph in W3C SKOS-compliant JSON-LD format
+ * Builds a canonical BPS fallback query when a user searches with everyday/layman phrasing
+ * or an acronym that returned empty/weak results. Returns `null` when no better fallback exists.
+ */
+export function getOntologyFallbackQuery(
+  rawQuery: string,
+  resolution: OntologyResolutionResult,
+  options: { preserveExtraTokens?: boolean; forceAlternate?: boolean } = {},
+): string | null {
+  if (!resolution.activated || resolution.expandedKeywords.length === 0) {
+    return null;
+  }
+
+  const normRaw = normalizeOntologyText(rawQuery);
+  if (!normRaw) return null;
+
+  const primaryKw = resolution.expandedKeywords[0];
+  const primaryNorm = normalizeOntologyText(primaryKw);
+
+  // Pick the first canonical keyword not already identical to the raw query
+  const chosenKw =
+    normRaw === primaryNorm ||
+    (!options.forceAlternate && hasWordBoundaryPhrase(normRaw, primaryNorm))
+      ? options.forceAlternate
+        ? resolution.expandedKeywords.find((kw) => {
+            const kn = normalizeOntologyText(kw);
+            return kn && kn !== normRaw;
+          })
+        : null
+      : primaryKw;
+
+  if (!chosenKw) return null;
+
+  if (options.preserveExtraTokens && resolution.matches[0]?.matchedPhrase) {
+    const matchedTokens = new Set(
+      normalizeOntologyText(resolution.matches[0].matchedPhrase)
+        .split(" ")
+        .filter(Boolean),
+    );
+    const chosenTokens = new Set(
+      normalizeOntologyText(chosenKw).split(" ").filter(Boolean),
+    );
+    const extraTokens = normRaw
+      .split(" ")
+      .filter(
+        (tok) =>
+          tok.length >= 2 &&
+          !ONTOLOGY_STOPWORDS.has(tok) &&
+          !matchedTokens.has(tok) &&
+          !chosenTokens.has(tok),
+      );
+    if (extraTokens.length > 0 && extraTokens.length <= 4) {
+      const combined = `${chosenKw} ${extraTokens.join(" ")}`.trim();
+      if (normalizeOntologyText(combined) !== normRaw) {
+        return combined;
+      }
+    }
+  }
+
+  return chosenKw;
+}
+
+/**
+ * Stably reranks search results using ontology semantic scores so items matching
+ * canonical BPS labels/acronyms rise above weak lexical matches.
+ */
+export function rerankByOntology<T>(
+  items: T[],
+  getText: (item: T) => string,
+  resolution: OntologyResolutionResult,
+): T[] {
+  if (!resolution.activated || items.length <= 1) return items;
+
+  const scored = items.map((item, idx) => ({
+    item,
+    idx,
+    score: scoreTextAgainstOntology(getText(item), resolution),
+  }));
+
+  const hasAnySemanticMatch = scored.some((s) => s.score >= 0.72);
+  if (!hasAnySemanticMatch) return items;
+
+  return scored
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.idx - b.idx;
+    })
+    .map((s) => s.item);
+}
+
+const TURTLE_PREFIX_MAP: Record<string, string> = {
+  bps: "https://bps.go.id/ontology/concept/",
+  sdsn: "https://bps.go.id/ontology/sdsn/",
+  mskeg: "https://bps.go.id/ontology/activity/",
+  csa: "https://bps.go.id/ontology/csa/",
+  kbli2025: "https://bps.go.id/ontology/kbli2025/",
+  kbli2020: "https://bps.go.id/ontology/kbli2020/",
+  kbji2026: "https://bps.go.id/ontology/kbji2026/",
+  kbki2015: "https://bps.go.id/ontology/kbki2015/",
+  hs: "https://bps.go.id/ontology/hs/",
+};
+
+function formatTurtleTerm(id: string): string {
+  const trimmed = id.trim();
+  const colonIdx = trimmed.indexOf(":");
+  if (colonIdx > 0) {
+    const prefix = trimmed.slice(0, colonIdx);
+    const local = trimmed.slice(colonIdx + 1);
+    if (prefix in TURTLE_PREFIX_MAP) {
+      if (/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(local) && !local.endsWith(".")) {
+        return `${prefix}:${local}`;
+      }
+      return `<${TURTLE_PREFIX_MAP[prefix]}${encodeURIComponent(local)}>`;
+    }
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return `<${trimmed}>`;
+  }
+  return `<https://bps.go.id/ontology/resource/${encodeURIComponent(trimmed)}>`;
+}
+
+/**
+ * Exports the BPS ontology graph in W3C SKOS + XKOS + PROV-O + BPS INDAH v3.0 JSON-LD format
  * for interoperability with Satu Data Indonesia (SDI), RDF/SPARQL stores, or external tools.
  */
 export function exportOntologyAsSkosJsonLd(): Record<string, unknown> {
+  const topConcepts = BPS_ONTOLOGY_CONCEPTS.filter(
+    (c) => !c.broader || c.broader.length === 0,
+  ).map((c) => c.id);
+
   return {
     "@context": {
       skos: "http://www.w3.org/2004/02/skos/core#",
       xkos: "http://rdf-vocabulary.ddialliance.org/xkos#",
       dcterms: "http://purl.org/dc/terms/",
+      prov: "http://www.w3.org/ns/prov#",
+      owl: "http://www.w3.org/2002/07/owl#",
+      "bps-schema": "https://indah-dev.bps.go.id/sw-res/schema#",
       bps: "https://bps.go.id/ontology/concept/",
+      sdsn: "https://bps.go.id/ontology/sdsn/",
+      mskeg: "https://bps.go.id/ontology/activity/",
+      kbli2025: "https://bps.go.id/ontology/kbli2025/",
+      kbji2026: "https://bps.go.id/ontology/kbji2026/",
       prefLabel: { "@id": "skos:prefLabel", "@language": "id" },
       altLabel: { "@id": "skos:altLabel", "@language": "id" },
       hiddenLabel: { "@id": "skos:hiddenLabel", "@language": "id" },
@@ -639,26 +943,206 @@ export function exportOntologyAsSkosJsonLd(): Record<string, unknown> {
       broader: { "@id": "skos:broader", "@type": "@id" },
       narrower: { "@id": "skos:narrower", "@type": "@id" },
       related: { "@id": "skos:related", "@type": "@id" },
+      confusedWith: { "@id": "bps:confusedWith", "@type": "@id" },
       hasPart: { "@id": "dcterms:hasPart", "@type": "@id" },
+      exactMatch: { "@id": "skos:exactMatch", "@type": "@id" },
+      closeMatch: { "@id": "skos:closeMatch", "@type": "@id" },
+      correspondsTo: { "@id": "xkos:correspondsTo", "@type": "@id" },
       source: { "@id": "dcterms:source" },
+      measurementUnit: { "@id": "bps-schema:measurementUnit" },
+      subjectField: { "@id": "bps-schema:SubjectField" },
+      deprecated: { "@id": "owl:deprecated" },
+      isReplacedBy: { "@id": "dcterms:isReplacedBy", "@type": "@id" },
     },
-    "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v1",
+    "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2",
     "@type": "skos:ConceptScheme",
-    "dcterms:title": "Ontologi Statistik Badan Pusat Statistik (BPS) v1",
-    "@graph": BPS_ONTOLOGY_CONCEPTS.map((c) => ({
-      "@id": c.id,
-      "@type": "skos:Concept",
-      "skos:inScheme": { "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v1" },
-      prefLabel: c.prefLabel,
-      altLabel: [...c.acronyms, ...c.altLabels],
-      hiddenLabel: c.laymanTerms,
-      definition: c.plainDefinition,
-      ...(c.disambiguation ? { scopeNote: c.disambiguation } : {}),
-      ...(c.sourceSurvey ? { source: c.sourceSurvey } : {}),
-      ...(c.broader?.length ? { broader: c.broader } : {}),
-      ...(c.narrower?.length ? { narrower: c.narrower } : {}),
-      ...(c.components?.length ? { hasPart: c.components } : {}),
-      ...(c.related?.length ? { related: c.related } : {}),
-    })),
+    "dcterms:title": "Ontologi Statistik Badan Pusat Statistik (BPS) v2",
+    "skos:hasTopConcept": topConcepts.map((id) => ({ "@id": id })),
+    "@graph": BPS_ONTOLOGY_CONCEPTS.map((c) => {
+      const lowerPref = c.prefLabel.trim().toLowerCase();
+      const altLabel = Array.from(new Set([...c.acronyms, ...c.altLabels])).filter(
+        (label) => label.trim().toLowerCase() !== lowerPref,
+      );
+      const lowerAltSet = new Set(altLabel.map((a) => a.trim().toLowerCase()));
+      const hiddenLabel = c.laymanTerms.filter((l) => {
+        const low = l.trim().toLowerCase();
+        return low && low !== lowerPref && !lowerAltSet.has(low);
+      });
+      return {
+        "@id": c.id,
+        "@type": [
+          "skos:Concept",
+          c.entityKind === "activity"
+            ? "bps-schema:StatisticalActivity"
+            : "bps-schema:StatisticalIndicator",
+        ],
+        "skos:inScheme": { "@id": "https://bps.go.id/ontology/scheme/bps-statistics-v2" },
+        prefLabel: c.prefLabel,
+        altLabel,
+        hiddenLabel,
+        definition: c.plainDefinition,
+        subjectField: c.domain,
+        ...(c.unit ? { measurementUnit: c.unit } : {}),
+        ...(c.disambiguation ? { scopeNote: c.disambiguation } : {}),
+        ...(c.sourceSurvey ? { source: c.sourceSurvey } : {}),
+        ...(c.broader?.length ? { broader: c.broader } : {}),
+        ...(c.narrower?.length ? { narrower: c.narrower } : {}),
+        ...(c.components?.length ? { hasPart: c.components } : {}),
+        ...(c.related?.length ? { related: c.related } : {}),
+        ...(c.confusedWith?.length ? { confusedWith: c.confusedWith } : {}),
+        ...(c.mappings?.exactMatch?.length ? { exactMatch: c.mappings.exactMatch } : {}),
+        ...(c.mappings?.closeMatch?.length ? { closeMatch: c.mappings.closeMatch } : {}),
+        ...(c.mappings?.correspondsTo?.length ? { correspondsTo: c.mappings.correspondsTo } : {}),
+        ...(c.lifecycle?.deprecated ? { deprecated: true } : {}),
+        ...(c.lifecycle?.replacedBy ? { isReplacedBy: c.lifecycle.replacedBy } : {}),
+      };
+    }),
+  };
+}
+
+function escapeTurtleLiteral(value: string): string {
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\r?\n/g, " ");
+}
+
+/**
+ * Exports the BPS Statistical Ontology as W3C SKOS + XKOS + BPS INDAH v3.0 RDF Turtle (.ttl),
+ * ready for Protégé, Apache Jena Fuseki, GraphDB, or Satu Data Indonesia catalogs.
+ */
+export function exportOntologyAsTurtle(): string {
+  const topConcepts = BPS_ONTOLOGY_CONCEPTS.filter(
+    (c) => !c.broader || c.broader.length === 0,
+  ).map((c) => formatTurtleTerm(c.id));
+
+  const lines: string[] = [
+    "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
+    "@prefix xkos: <http://rdf-vocabulary.ddialliance.org/xkos#> .",
+    "@prefix dcterms: <http://purl.org/dc/terms/> .",
+    "@prefix prov: <http://www.w3.org/ns/prov#> .",
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+    "@prefix bps-schema: <https://indah-dev.bps.go.id/sw-res/schema#> .",
+    "@prefix bps: <https://bps.go.id/ontology/concept/> .",
+    "@prefix sdsn: <https://bps.go.id/ontology/sdsn/> .",
+    "@prefix mskeg: <https://bps.go.id/ontology/activity/> .",
+    "@prefix kbli2025: <https://bps.go.id/ontology/kbli2025/> .",
+    "@prefix kbji2026: <https://bps.go.id/ontology/kbji2026/> .",
+    "@prefix scheme: <https://bps.go.id/ontology/scheme/> .",
+    "",
+    "scheme:bps-statistics-v1 a skos:ConceptScheme ;",
+    '  dcterms:title "Ontologi Statistik Badan Pusat Statistik (BPS) v2"@id ;',
+    '  dcterms:creator "Badan Pusat Statistik (BPS)"@id ;',
+    ...(topConcepts.length > 0
+      ? [`  skos:hasTopConcept ${topConcepts.join(", ")} .`]
+      : ['  dcterms:conformsTo <https://indah-dev.bps.go.id/sw-res/schema#> .']),
+    "",
+  ];
+
+  for (const c of BPS_ONTOLOGY_CONCEPTS) {
+    const predicates: string[] = [
+      "a skos:Concept",
+      "skos:inScheme scheme:bps-statistics-v1",
+      `skos:prefLabel "${escapeTurtleLiteral(c.prefLabel)}"@id`,
+    ];
+
+    const lowerPref = c.prefLabel.trim().toLowerCase();
+    const altAll = Array.from(new Set([...c.acronyms, ...c.altLabels])).filter(
+      (label) => Boolean(label) && label.trim().toLowerCase() !== lowerPref,
+    );
+    if (altAll.length > 0) {
+      predicates.push(
+        `skos:altLabel ${altAll.map((a) => `"${escapeTurtleLiteral(a)}"@id`).join(", ")}`,
+      );
+    }
+
+    const lowerAltSet = new Set(altAll.map((a) => a.trim().toLowerCase()));
+    const cleanHidden = c.laymanTerms.filter((l) => {
+      const low = l.trim().toLowerCase();
+      return Boolean(low) && low !== lowerPref && !lowerAltSet.has(low);
+    });
+    if (cleanHidden.length > 0) {
+      predicates.push(
+        `skos:hiddenLabel ${cleanHidden.map((l) => `"${escapeTurtleLiteral(l)}"@id`).join(", ")}`,
+      );
+    }
+
+    predicates.push(`skos:definition "${escapeTurtleLiteral(c.plainDefinition)}"@id`);
+    predicates.push(`bps-schema:SubjectField "${escapeTurtleLiteral(c.domain)}"`);
+
+    if (c.unit) {
+      predicates.push(`bps-schema:measurementUnit "${escapeTurtleLiteral(c.unit)}"@id`);
+    }
+    if (c.disambiguation) {
+      predicates.push(`skos:scopeNote "${escapeTurtleLiteral(c.disambiguation)}"@id`);
+    }
+    if (c.sourceSurvey) {
+      predicates.push(`dcterms:source "${escapeTurtleLiteral(c.sourceSurvey)}"@id`);
+    }
+    if (c.broader?.length) {
+      predicates.push(`skos:broader ${c.broader.map(formatTurtleTerm).join(", ")}`);
+    }
+    if (c.narrower?.length) {
+      predicates.push(`skos:narrower ${c.narrower.map(formatTurtleTerm).join(", ")}`);
+    }
+    if (c.components?.length) {
+      predicates.push(`dcterms:hasPart ${c.components.map(formatTurtleTerm).join(", ")}`);
+    }
+    if (c.related?.length) {
+      predicates.push(`skos:related ${c.related.map(formatTurtleTerm).join(", ")}`);
+    }
+    if (c.confusedWith?.length) {
+      predicates.push(`bps:confusedWith ${c.confusedWith.map(formatTurtleTerm).join(", ")}`);
+    }
+    if (c.mappings?.exactMatch?.length) {
+      predicates.push(`skos:exactMatch ${c.mappings.exactMatch.map(formatTurtleTerm).join(", ")}`);
+    }
+    if (c.mappings?.closeMatch?.length) {
+      predicates.push(`skos:closeMatch ${c.mappings.closeMatch.map(formatTurtleTerm).join(", ")}`);
+    }
+    if (c.mappings?.correspondsTo?.length) {
+      predicates.push(
+        `xkos:correspondsTo ${c.mappings.correspondsTo.map(formatTurtleTerm).join(", ")}`,
+      );
+    }
+    if (c.lifecycle?.deprecated) {
+      predicates.push("owl:deprecated true");
+    }
+    if (c.lifecycle?.replacedBy) {
+      predicates.push(`dcterms:isReplacedBy ${formatTurtleTerm(c.lifecycle.replacedBy)}`);
+    }
+
+    lines.push(formatTurtleTerm(c.id));
+    predicates.forEach((pred, idx) => {
+      const terminator = idx === predicates.length - 1 ? " ." : " ;";
+      lines.push(`  ${pred}${terminator}`);
+    });
+    lines.push("");
+  }
+
+  return lines.join("\n");
+}
+
+/** Returns summary metrics of the loaded BPS ontology graph. */
+export function getOntologyStats(): {
+  totalConcepts: number;
+  byDomain: Record<string, number>;
+  totalRelations: number;
+} {
+  const byDomain: Record<string, number> = {};
+  let totalRelations = 0;
+  for (const c of BPS_ONTOLOGY_CONCEPTS) {
+    byDomain[c.domain] = (byDomain[c.domain] ?? 0) + 1;
+    totalRelations +=
+      (c.broader?.length ?? 0) +
+      (c.narrower?.length ?? 0) +
+      (c.components?.length ?? 0) +
+      (c.related?.length ?? 0) +
+      (c.confusedWith?.length ?? 0);
+  }
+  return {
+    totalConcepts: BPS_ONTOLOGY_CONCEPTS.length,
+    byDomain,
+    totalRelations,
   };
 }

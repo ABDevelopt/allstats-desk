@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Film, Play, RotateCw } from "lucide-react";
+import { markInternalQueryNavigation } from "@/lib/security/client-url";
 
 export type HelpDemoId =
   | "demo-tabel-dinamis"
@@ -152,6 +153,7 @@ export function HelpVideoShowcase({
           </h2>
           <Link
             href={`/?q=${encodeURIComponent(activeScenario.tryQuery)}`}
+            onClick={() => markInternalQueryNavigation(activeScenario.tryQuery)}
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[10px] bg-[#003c80] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] dark:bg-[#00669e] dark:hover:bg-[#005280] dark:focus-visible:ring-[#0093dd]"
           >
             Coba Alur Ini
@@ -218,6 +220,7 @@ export function HelpVideoShowcase({
                 </button>
                 <Link
                   href={`/?q=${encodeURIComponent(activeScenario.tryQuery)}`}
+                  onClick={() => markInternalQueryNavigation(activeScenario.tryQuery)}
                   className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-[#003c80] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:bg-[#00669e] dark:hover:bg-[#005280] dark:focus-visible:ring-[#0093dd]"
                 >
                   Coba Alur Ini

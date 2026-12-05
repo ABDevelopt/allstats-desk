@@ -1,19 +1,49 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import {
+  createSafeRecord,
+  isUnsafePrototypeKey,
+  neutralizeSpreadsheetFormula,
+  safeObjectGet,
+} from "@/lib/security/export-guard";
+import {
+  checkRateLimit,
+  readJsonWithLimit,
+} from "@/lib/security/rate-limit";
 
 type ExportCell = string | number | null | undefined;
 type ExportRowInput = Record<string, ExportCell> | ExportCell[];
 
-interface ExportRequestBody {
-  format?: unknown;
-  title?: unknown;
-  headers?: unknown;
-  rows?: unknown;
-}
+const MAX_EXPORT_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_EXPORT_HEADERS = 100;
+const MAX_EXPORT_ROWS = 10_000;
 
-/** Escapes a single cell according to RFC-4180 CSV rules. */
+const exportCellSchema = z.union([z.string(), z.number(), z.null(), z.undefined()]);
+const exportRowSchema = z.union([
+  z.array(exportCellSchema),
+  z.record(z.string(), exportCellSchema),
+]);
+
+const exportFormatSchema = z.enum(["csv", "json"]);
+const exportHeadersSchema = z
+  .array(z.string().max(200))
+  .min(1)
+  .max(MAX_EXPORT_HEADERS)
+  .refine(
+    (headers) => headers.every((h) => !isUnsafePrototypeKey(h)),
+    "Header mengandung properti terlarang.",
+  );
+const exportRowsArraySchema = z.array(exportRowSchema).max(MAX_EXPORT_ROWS);
+const exportTitleSchema = z.string().max(500).optional();
+
+/**
+ * Escapes a single cell according to RFC-4180 CSV rules and neutralizes
+ * spreadsheet formula injection (CWE-1236) while preserving finite negative numbers.
+ */
 export function escapeCsvCell(value: ExportCell): string {
   if (value === null || value === undefined) return "";
-  const str = String(value);
+  const raw = String(value);
+  const str = typeof value === "number" ? raw : neutralizeSpreadsheetFormula(raw);
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -37,9 +67,10 @@ function normalizeRowToRecord(
   row: ExportRowInput,
   headers: string[],
 ): Record<string, string | number | null> {
-  const record: Record<string, string | number | null> = {};
+  const record = createSafeRecord<string | number | null>();
   if (Array.isArray(row)) {
     headers.forEach((h, idx) => {
+      if (isUnsafePrototypeKey(h)) return;
       const val = row[idx];
       record[h] = val === undefined ? null : val;
     });
@@ -47,64 +78,87 @@ function normalizeRowToRecord(
   }
   if (row && typeof row === "object") {
     for (const h of headers) {
-      const val = row[h];
+      if (isUnsafePrototypeKey(h)) continue;
+      const val = safeObjectGet(row, h);
       record[h] = val === undefined ? null : val;
     }
     return record;
   }
   for (const h of headers) {
+    if (isUnsafePrototypeKey(h)) continue;
     record[h] = null;
   }
   return record;
 }
 
 export async function POST(req: Request): Promise<NextResponse> {
-  let body: ExportRequestBody;
-  try {
-    body = (await req.json()) as ExportRequestBody;
-  } catch {
+  const rateLimitRes = await checkRateLimit(req, "export");
+  if (rateLimitRes) return rateLimitRes;
+
+  const bodyResult = await readJsonWithLimit(req, MAX_EXPORT_BODY_BYTES);
+  if (!bodyResult.ok) return bodyResult.response;
+
+  const rawBody = bodyResult.data;
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
     return NextResponse.json(
       { error: "Format JSON permintaan ekspor tidak valid." },
       { status: 400 },
     );
   }
 
-  const format = body?.format;
-  if (format !== "csv" && format !== "json") {
+  const bodyObj = rawBody as Record<string, unknown>;
+
+  const formatParsed = exportFormatSchema.safeParse(safeObjectGet(bodyObj, "format"));
+  if (!formatParsed.success) {
     return NextResponse.json(
       { error: "Parameter 'format' harus bernilai 'csv' atau 'json'." },
       { status: 400 },
     );
   }
 
-  if (
-    !Array.isArray(body.headers) ||
-    body.headers.length === 0 ||
-    !body.headers.every((h) => typeof h === "string")
-  ) {
+  const headersParsed = exportHeadersSchema.safeParse(safeObjectGet(bodyObj, "headers"));
+  if (!headersParsed.success) {
     return NextResponse.json(
-      { error: "Parameter 'headers' wajib berupa array string non-kosong." },
+      {
+        error:
+          "Parameter 'headers' wajib berupa array string non-kosong (maksimal 100 kolom) tanpa properti terlarang.",
+      },
       { status: 400 },
     );
   }
 
-  if (!Array.isArray(body.rows)) {
+  const rawRows = safeObjectGet(bodyObj, "rows");
+  if (!Array.isArray(rawRows)) {
     return NextResponse.json(
       { error: "Parameter 'rows' wajib berupa array." },
       { status: 400 },
     );
   }
 
-  if (body.rows.length === 0) {
+  if (rawRows.length === 0) {
     return NextResponse.json(
       { error: "Data baris kosong tidak dapat diekspor." },
       { status: 400 },
     );
   }
 
-  const headers = body.headers as string[];
-  const rows = body.rows as ExportRowInput[];
-  const filename = buildSafeFilename(body.title, format);
+  const rowsParsed = exportRowsArraySchema.safeParse(rawRows);
+  if (!rowsParsed.success) {
+    return NextResponse.json(
+      {
+        error: `Parameter 'rows' tidak valid atau melebihi batas maksimal ${MAX_EXPORT_ROWS} baris.`,
+      },
+      { status: 400 },
+    );
+  }
+
+  const titleParsed = exportTitleSchema.safeParse(safeObjectGet(bodyObj, "title"));
+  const safeTitle = titleParsed.success ? titleParsed.data : undefined;
+
+  const format = formatParsed.data;
+  const headers = headersParsed.data;
+  const rows = rowsParsed.data;
+  const filename = buildSafeFilename(safeTitle, format);
 
   if (format === "csv") {
     const headerLine = headers.map((h) => escapeCsvCell(h)).join(",");
@@ -112,8 +166,10 @@ export async function POST(req: Request): Promise<NextResponse> {
       if (Array.isArray(row)) {
         return headers.map((_, idx) => escapeCsvCell(row[idx])).join(",");
       }
-      const rec = row && typeof row === "object" ? row : {};
-      return headers.map((h) => escapeCsvCell(rec[h])).join(",");
+      const rec = row && typeof row === "object" ? row : null;
+      return headers
+        .map((h) => escapeCsvCell(safeObjectGet(rec, h)))
+        .join(",");
     });
 
     const csvContent = `\uFEFF${[headerLine, ...dataLines].join("\r\n")}`;
@@ -123,6 +179,7 @@ export async function POST(req: Request): Promise<NextResponse> {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${filename}"`,
         "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   }
@@ -130,7 +187,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   const normalizedRows = rows.map((r) => normalizeRowToRecord(r, headers));
   const jsonPayload = JSON.stringify(
     {
-      title: typeof body.title === "string" ? body.title : undefined,
+      title: safeTitle,
       exportedAt: new Date().toISOString(),
       headers,
       rows: normalizedRows,
@@ -145,6 +202,7 @@ export async function POST(req: Request): Promise<NextResponse> {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

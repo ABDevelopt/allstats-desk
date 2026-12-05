@@ -95,7 +95,8 @@ Route each query to the authoritative primary source and apply the fallback path
   3. Query `list/model/data/domain/{domain}/var/{var_id}/th/{th_id}/[turvar/{turvar}/][vervar/{vervar}/][turth/{turth}/]`.
   4. Decode `datacontent` entries using the exact composite key concatenation:
      `{vervar_id}{var_id}{turvar_id}{th_id}{turth_id}`
-  5. Always attach unit (`unit`), vertical label (`vervar`), characteristic (`turvar`), year (`th`), and period (`turth`) from the API metadata—never guess units or axis labels.
+  5. Always attach `labelvervar` (official row-stub heading, e.g. `"38 Provinsi"` instead of a generic placeholder), `unit`, `var[0].note` (HTML- and mojibake-sanitized), `vervar`, `turvar`, `tahun`, `turtahun`, and optional `graph_name` from the API metadata. Never guess units or axis labels.
+  6. For detailed Query Builder architecture, multi-level header rules, and Allstats Desk dynamic table optimization guidelines, read [references/query-builder-dynamic-tables.md](./references/query-builder-dynamic-tables.md).
 
 #### B. Local `api-anything` `bps-go-id` Operations
 Invoke via MCP (`call_operation` / `call_batch` for site `bps-go-id`) or CLI (`npx -y api-anything call bps-go-id <operation> ...`):
@@ -106,7 +107,7 @@ Invoke via MCP (`call_operation` / `call_batch` for site `bps-go-id`) or CLI (`n
 | `listSubjects` | List official BPS statistical subjects | *(none)* | `sub_id`, `title`, `subcat_id`, `subcat`, `ntabel`, `desc` |
 | `listStatisticsTables` | Search tables by subject ID & keyword | `subject` (number), `keyword` (string) | `id`, `title`, `oldest_period`, `latest_period`, `subject`, `subcat_name`, `tablesource`, `last_update` |
 | `getLatestTables` | List newest tables on `bps.go.id/id` | *(none)* | `id`, `title`, `oldest_period`, `latest_period`, `subject`, `tablesource`, `last_update` |
-| `listQueryBuilderVars` | List dynamic Query Builder variables | *(none)* | `var_id`, `title`, `sub_id`, `sub_name`, `subcsa_name`, `unit`, `graph_name` |
+| `listQueryBuilderVars` | List first page (10 items) of national Query Builder variables (unfiltered, `0000` only) | *(none)* | `var_id`, `title`, `sub_id`, `sub_name`, `subcsa_name`, `unit`, `graph_name` |
 | `listPublications` | Search publications by keyword | `keyword` (string) | `pub_id`, `title`, `kat_no`, `issn`, `rl_date`, `size`, `pdf`, `cover` |
 | `getPublication` | Get publication detail & PDF URL | `year`, `month`, `day`, `id`, `slug` | `pageTitle`, `description`, `heading`, `downloadUrl` |
 | `listPressReleases` | Search BRS press releases by keyword | `keyword` (string) | `brs_id`, `title`, `rl_date`, `subj`, `subcsa`, `pdf`, `slide`, `thumbnail` |
@@ -117,6 +118,7 @@ Invoke via MCP (`call_operation` / `call_batch` for site `bps-go-id`) or CLI (`n
 
 > [!WARNING]
 > For `getPublication` and `getPressRelease`, verify that the returned `heading` / `pageTitle` actually matches the requested item before citing `downloadUrl`. If `bps-go-id` returns empty or mismatched fields, fall back to Web API `/view/domain/0000/model/publication/` or `/view/domain/0000/model/pressrelease/`.
+> For dynamic variables with keyword/subject filtering or regional domains (`XX00`/`XXXX`), always use Web API `list/model/var` rather than `listQueryBuilderVars`, because `bps.go.id/id/query-builder` relies on deployment-bound Next.js Server Actions (`POST text/x-component`) scoped to national data (`0000`).
 
 ---
 

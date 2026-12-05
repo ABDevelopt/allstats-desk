@@ -16,7 +16,14 @@ function getLocalNetworkHosts(): string[] {
 }
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   allowedDevOrigins: getLocalNetworkHosts(),
+  serverExternalPackages: [
+    "@huggingface/transformers",
+    "onnxruntime-node",
+    "pino",
+    "thread-stream",
+  ],
   images: {
     remotePatterns: [
       {

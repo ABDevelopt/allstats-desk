@@ -16,9 +16,14 @@ import {
   TrendingUp,
   X,
 } from "lucide-react";
+import { buildBpsCoverProxyUrl } from "@/lib/bps/publication-match";
 import { formatRegionLabel } from "@/lib/bps/region-label";
 import { cleanBpsText } from "@/lib/bps/text";
 import type { BpsResourceItem } from "@/lib/bps/types";
+import {
+  sanitizeBpsHref,
+  sanitizeClientImageUrl,
+} from "@/lib/security/client-url";
 
 interface ResourceCardsProps {
   resources: BpsResourceItem[];
@@ -26,30 +31,33 @@ interface ResourceCardsProps {
 
 type KindFilter = "all" | BpsResourceItem["kind"];
 
-function getSafeCoverUrl(url: string | undefined): string | null {
-  if (!url) return null;
-  const trimmed = url.trim();
-  if (!trimmed) return null;
-  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
-}
-
 function ResourceCover({
   coverUrl,
+  pubId,
+  domain,
   title,
   kind,
   onPreviewClick,
 }: {
   coverUrl?: string;
+  pubId?: string;
+  domain?: string;
   title: string;
   kind: BpsResourceItem["kind"];
   onPreviewClick?: () => void;
 }) {
   const [hasError, setHasError] = useState(false);
-  const safeCoverUrl = getSafeCoverUrl(coverUrl);
+  const safeCoverUrl = buildBpsCoverProxyUrl({
+    coverUrl,
+    pubId,
+    domain,
+    title,
+    kind,
+  });
 
   useEffect(() => {
     setHasError(false);
-  }, [coverUrl]);
+  }, [safeCoverUrl]);
 
   if (safeCoverUrl && !hasError) {
     const isInfographic = kind === "infographic";
@@ -155,7 +163,7 @@ interface ExtractedPdfPage {
   text: string;
 }
 
-function PdfReaderModal({
+export function PdfReaderModal({
   title,
   pdfUrl,
   onClose,
@@ -171,6 +179,7 @@ function PdfReaderModal({
   const [totalPages, setTotalPages] = useState<number | null>(null);
   const [isLoadingText, setIsLoadingText] = useState(false);
   const [textError, setTextError] = useState<string | null>(null);
+  const safePdfUrl = sanitizeBpsHref(pdfUrl);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -180,12 +189,16 @@ function PdfReaderModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  if (!safePdfUrl) {
+    return null;
+  }
+
   const loadExtractedText = async (searchQuery: string) => {
     setIsLoadingText(true);
     setTextError(null);
     try {
       const res = await fetch(
-        `/api/bps/pdf?url=${encodeURIComponent(pdfUrl)}&mode=text&q=${encodeURIComponent(searchQuery)}`,
+        `/api/bps/pdf?url=${encodeURIComponent(safePdfUrl)}&mode=text&q=${encodeURIComponent(searchQuery)}`,
       );
       const data = await res.json();
       if (!res.ok) {
@@ -253,7 +266,7 @@ function PdfReaderModal({
               </button>
             </div>
             <a
-              href={pdfUrl}
+              href={safePdfUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
@@ -281,7 +294,7 @@ function PdfReaderModal({
               </div>
             )}
             <iframe
-              src={`/api/bps/pdf?url=${encodeURIComponent(pdfUrl)}`}
+              src={`/api/bps/pdf?url=${encodeURIComponent(safePdfUrl)}`}
               title={title}
               onLoad={() => setIsPreviewLoading(false)}
               className="h-full w-full rounded-[10px] border border-[var(--border-subtle)] bg-white"
@@ -357,17 +370,22 @@ function PdfReaderModal({
   );
 }
 
-function InfographicLightboxModal({
+export function InfographicLightboxModal({
   title,
   imageUrl,
   officialUrl,
+  ariaPrefix = "Infografis",
   onClose,
 }: {
   title: string;
   imageUrl: string;
   officialUrl?: string;
+  ariaPrefix?: string;
   onClose: () => void;
 }) {
+  const safeImageUrl = sanitizeClientImageUrl(imageUrl);
+  const safeOfficialUrl = sanitizeBpsHref(officialUrl);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -376,11 +394,15 @@ function InfographicLightboxModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  if (!safeImageUrl) {
+    return null;
+  }
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Infografis: ${title}`}
+      aria-label={`${ariaPrefix}: ${title}`}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-xs sm:p-6"
       onClick={onClose}
     >
@@ -393,9 +415,9 @@ function InfographicLightboxModal({
             {title}
           </h3>
           <div className="flex items-center gap-2">
-            {officialUrl && (
+            {safeOfficialUrl && (
               <a
-                href={officialUrl}
+                href={safeOfficialUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
@@ -416,7 +438,7 @@ function InfographicLightboxModal({
         </div>
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[var(--bg-app)] p-4 sm:p-6">
           <img
-            src={imageUrl}
+            src={safeImageUrl}
             alt={title}
             referrerPolicy="no-referrer"
             className="max-h-[74vh] w-auto max-w-full rounded-[12px] object-contain shadow-md"
@@ -513,6 +535,16 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
           const Icon = meta.icon;
           const displayTitle = cleanBpsText(item.title) || item.title;
           const displayAbstract = item.abstract ? cleanBpsText(item.abstract) : "";
+          const safeCoverUrl = buildBpsCoverProxyUrl({
+            coverUrl: item.coverUrl,
+            pubId: item.id,
+            domain: item.domain,
+            title: displayTitle,
+            kind: item.kind,
+          });
+          const safePdfUrl = sanitizeBpsHref(item.pdfUrl);
+          const safeSlideUrl = sanitizeBpsHref(item.slideUrl);
+          const safeOfficialUrl = sanitizeBpsHref(item.officialUrl);
 
           return (
             <article
@@ -522,28 +554,30 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
               <div>
                 <ResourceCover
                   coverUrl={item.coverUrl}
+                  pubId={item.id}
+                  domain={item.domain}
                   title={displayTitle}
                   kind={item.kind}
                   onPreviewClick={
-                    item.kind === "infographic" && getSafeCoverUrl(item.coverUrl)
+                    item.kind === "infographic" && safeCoverUrl
                       ? () =>
                           setActiveInfographic({
                             title: displayTitle,
-                            imageUrl: getSafeCoverUrl(item.coverUrl)!,
-                            officialUrl: item.officialUrl,
+                            imageUrl: safeCoverUrl,
+                            officialUrl: safeOfficialUrl,
                           })
-                      : item.pdfUrl
+                      : safePdfUrl
                         ? () =>
                             setActivePdf({
                               title: displayTitle,
-                              pdfUrl: item.pdfUrl!,
+                              pdfUrl: safePdfUrl,
                             })
-                        : getSafeCoverUrl(item.coverUrl)
+                        : safeCoverUrl
                           ? () =>
                               setActiveInfographic({
                                 title: displayTitle,
-                                imageUrl: getSafeCoverUrl(item.coverUrl)!,
-                                officialUrl: item.officialUrl,
+                                imageUrl: safeCoverUrl,
+                                officialUrl: safeOfficialUrl,
                               })
                           : undefined
                   }
@@ -614,14 +648,14 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {item.kind === "infographic" && getSafeCoverUrl(item.coverUrl) && (
+                  {item.kind === "infographic" && safeCoverUrl && (
                     <button
                       type="button"
                       onClick={() =>
                         setActiveInfographic({
-                          title: item.title,
-                          imageUrl: getSafeCoverUrl(item.coverUrl)!,
-                          officialUrl: item.officialUrl,
+                          title: displayTitle,
+                          imageUrl: safeCoverUrl,
+                          officialUrl: safeOfficialUrl,
                         })
                       }
                       className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#6d28d9] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#5b21b6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6d28d9]"
@@ -630,13 +664,13 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                       Lihat Gambar
                     </button>
                   )}
-                  {item.pdfUrl && (
+                  {safePdfUrl && (
                     <button
                       type="button"
                       onClick={() =>
                         setActivePdf({
-                          title: item.title,
-                          pdfUrl: item.pdfUrl!,
+                          title: displayTitle,
+                          pdfUrl: safePdfUrl,
                         })
                       }
                       className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
@@ -645,9 +679,9 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                       Baca PDF
                     </button>
                   )}
-                  {item.pdfUrl && (
+                  {safePdfUrl && (
                     <a
-                      href={item.pdfUrl}
+                      href={safePdfUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
@@ -656,9 +690,9 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                       Unduh PDF
                     </a>
                   )}
-                  {item.slideUrl && (
+                  {safeSlideUrl && (
                     <a
-                      href={item.slideUrl}
+                      href={safeSlideUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
@@ -667,9 +701,9 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                       Slide
                     </a>
                   )}
-                  {item.officialUrl && (
+                  {safeOfficialUrl && (
                     <a
-                      href={item.officialUrl}
+                      href={safeOfficialUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"

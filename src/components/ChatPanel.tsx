@@ -18,8 +18,10 @@ import { formatRegionLabel } from "@/lib/bps/region-label";
 import type { ChatMessage } from "@/lib/bps/types";
 import { getTypingStepMs, tokenizeMarkdownForTyping } from "@/lib/chat/typing";
 import { EMIL_ENTER } from "@/lib/motion";
+import { sanitizeBpsHref } from "@/lib/security/client-url";
 import { AllstatsSendIcon } from "./AllstatsBrandIcons";
 import { AgentThinkingLoader } from "./AgentThinkingLoader";
+import { InlinePublicationCard } from "./InlinePublicationCard";
 
 function getSlashQueryPrefix(value: string): string | null {
   const trimmedStart = value.trimStart();
@@ -223,6 +225,8 @@ interface ChatPanelProps {
   activeMessageId: string | null;
   isLoading: boolean;
   typingMessageId?: string | null;
+  externalDraft?: string | null;
+  onExternalDraftConsumed?: () => void;
   onTypingComplete?: (messageId: string) => void;
   onSendMessage: (text: string) => void;
   onSelectMessage: (messageId: string) => void;
@@ -245,10 +249,6 @@ function summarizePayload(payload: NonNullable<ChatMessage["payload"]>): string 
   return parts.join(", ");
 }
 
-function isSafeHttpUrl(url: string): boolean {
-  return /^https?:\/\//i.test(url.trim());
-}
-
 function renderInlineMarkdown(text: string): React.ReactNode[] {
   const tokenRegex =
     /(<br\s*\/?>|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/gi;
@@ -266,11 +266,12 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
       parts.push(<br key={`${match.index}-br`} />);
     } else if (token.startsWith("[")) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
-      if (linkMatch && isSafeHttpUrl(linkMatch[2])) {
+      const safeHref = linkMatch ? sanitizeBpsHref(linkMatch[2]) : undefined;
+      if (linkMatch && safeHref) {
         parts.push(
           <a
             key={`${match.index}-link`}
-            href={linkMatch[2]}
+            href={safeHref}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-0.5 font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-2 hover:text-[#002b6a] dark:text-sky-300 dark:hover:text-sky-200"
@@ -560,6 +561,8 @@ export function ChatPanel({
   activeMessageId,
   isLoading,
   typingMessageId,
+  externalDraft,
+  onExternalDraftConsumed,
   onTypingComplete,
   onSendMessage,
   onSelectMessage,
@@ -571,6 +574,20 @@ export function ChatPanel({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const slashMenu = useSlashAutocomplete(input, setInput, textareaRef);
+
+  useEffect(() => {
+    if (!externalDraft || !externalDraft.trim()) return;
+    setInput(externalDraft);
+    onExternalDraftConsumed?.();
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.style.height = "auto";
+        el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+      }
+    });
+  }, [externalDraft, onExternalDraftConsumed]);
 
   const handleTypingProgress = useCallback(() => {
     const el = scrollRef.current;
@@ -778,6 +795,10 @@ export function ChatPanel({
                   </div>
                 )}
 
+                {msg.payload?.featuredPublication && (
+                  <InlinePublicationCard publication={msg.payload.featuredPublication} />
+                )}
+
                 <div className="text-[var(--text-primary)]">
                   <TypedMessageBody
                     content={msg.content}
@@ -852,7 +873,7 @@ export function ChatPanel({
                     {msg.payload.sources.slice(0, 2).map((src, idx) => {
                       const label =
                         src.title.length > 38 ? `${src.title.slice(0, 35)}...` : src.title;
-                      const safeUrl = src.url && isSafeHttpUrl(src.url) ? src.url : null;
+                      const safeUrl = sanitizeBpsHref(src.url) ?? null;
 
                       if (safeUrl) {
                         return (
