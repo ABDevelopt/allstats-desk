@@ -65,9 +65,8 @@ export const metadata: Metadata = {
 const themeInitScript = `
 (function() {
   try {
-    var stored = localStorage.getItem('bps-theme') || localStorage.getItem('theme');
-    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    var isDark = stored ? stored === 'dark' : prefersDark;
+    var stored = localStorage.getItem('bps-theme');
+    var isDark = stored === 'dark';
     var root = document.documentElement;
     if (isDark) {
       root.classList.add('dark');
@@ -88,6 +87,7 @@ export default function RootLayout({
   return (
     <html
       lang="id"
+      data-theme="light"
       suppressHydrationWarning
       className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
