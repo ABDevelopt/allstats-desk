@@ -267,27 +267,29 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
     } else if (token.startsWith("[")) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
       const safeHref = linkMatch ? sanitizeBpsHref(linkMatch[2]) : undefined;
-      let verifiedBpsHref: string | null = null;
-      if (safeHref && safeHref.startsWith("https://")) {
+      let isAllowedBpsHost = false;
+      if (safeHref) {
         try {
           const parsed = new URL(safeHref);
           const host = parsed.hostname.toLowerCase();
-          if (
+          isAllowedBpsHost =
             parsed.protocol === "https:" &&
-            (host === "bps.go.id" || host.endsWith(".bps.go.id"))
-          ) {
-            verifiedBpsHref = `https://${host}${parsed.pathname}${parsed.search}${parsed.hash}`;
-          }
+            (host === "bps.go.id" || host.endsWith(".bps.go.id"));
         } catch {
-          verifiedBpsHref = null;
+          isAllowedBpsHost = false;
         }
       }
-      const finalSafeHref = verifiedBpsHref ? sanitizeBpsHref(verifiedBpsHref) : undefined;
-      if (linkMatch && finalSafeHref) {
+      if (
+        linkMatch &&
+        isAllowedBpsHost &&
+        safeHref &&
+        safeHref.startsWith("https://") &&
+        !/[<>"'`\\]/.test(safeHref)
+      ) {
         parts.push(
           <a
             key={`${match.index}-link`}
-            href={finalSafeHref}
+            href={safeHref}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-0.5 font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-2 hover:text-[#002b6a] dark:text-sky-300 dark:hover:text-sky-200"

@@ -1,0 +1,3 @@
+# Verified synthetic test fixtures in historical commit 794a133 (not real credentials).
+794a133bb8f8c55c570b8a1398e12b1c95ca30b3:src/lib/agent/__tests__/orchestrator.test.ts:generic-api-key:451
+794a133bb8f8c55c570b8a1398e12b1c95ca30b3:src/lib/agent/__tests__/orchestrator.test.ts:generic-api-key:453
