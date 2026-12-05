@@ -153,8 +153,10 @@ jobs:
             APP_NAME="$(basename "$APP_DIR")"
             VENV_ACTIVATE="$HOME/nodevenv/${APP_NAME}/24/bin/activate"
             if [ -f "$VENV_ACTIVATE" ]; then
+              set +u
               # shellcheck disable=SC1090
               source "$VENV_ACTIVATE"
+              set -u
             fi
             echo "Installing production dependencies inside CloudLinux nodevenv..."
             npm install --omit=dev --no-audit --no-fund
