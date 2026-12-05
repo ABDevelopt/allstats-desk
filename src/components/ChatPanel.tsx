@@ -249,6 +249,62 @@ function summarizePayload(payload: NonNullable<ChatMessage["payload"]>): string 
   return parts.join(", ");
 }
 
+function safeDecodeUriSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function buildVerifiedBpsHref(raw: unknown): string | null {
+  const sanitized = sanitizeBpsHref(raw);
+  if (!sanitized) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(sanitized);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:") return null;
+  const host = parsed.hostname.toLowerCase();
+  let safeHost: string;
+  if (host === "bps.go.id") {
+    safeHost = "bps.go.id";
+  } else if (host.endsWith(".bps.go.id")) {
+    const prefix = host.slice(0, -".bps.go.id".length);
+    const labels = prefix.split(".");
+    if (
+      labels.length === 0 ||
+      labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+    ) {
+      return null;
+    }
+    safeHost = `${labels.map((label) => encodeURIComponent(label)).join(".")}.bps.go.id`;
+  } else {
+    return null;
+  }
+
+  const safePath = parsed.pathname
+    .split("/")
+    .map((seg) => encodeURIComponent(safeDecodeUriSegment(seg)).replace(/%3D/gi, "="))
+    .join("/");
+
+  const queryPairs: string[] = [];
+  parsed.searchParams.forEach((value, key) => {
+    queryPairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
+  });
+  const safeSearch = queryPairs.length > 0 ? `?${queryPairs.join("&")}` : "";
+
+  const safeHash = parsed.hash
+    ? `#${encodeURIComponent(safeDecodeUriSegment(parsed.hash.slice(1)))}`
+    : "";
+
+  return `https://${safeHost}${safePath}${safeSearch}${safeHash}`;
+}
+
 function renderInlineMarkdown(text: string): React.ReactNode[] {
   const tokenRegex =
     /(<br\s*\/?>|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/gi;
@@ -266,30 +322,12 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
       parts.push(<br key={`${match.index}-br`} />);
     } else if (token.startsWith("[")) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
-      const safeHref = linkMatch ? sanitizeBpsHref(linkMatch[2]) : undefined;
-      let isAllowedBpsHost = false;
-      if (safeHref) {
-        try {
-          const parsed = new URL(safeHref);
-          const host = parsed.hostname.toLowerCase();
-          isAllowedBpsHost =
-            parsed.protocol === "https:" &&
-            (host === "bps.go.id" || host.endsWith(".bps.go.id"));
-        } catch {
-          isAllowedBpsHost = false;
-        }
-      }
-      if (
-        linkMatch &&
-        isAllowedBpsHost &&
-        safeHref &&
-        safeHref.startsWith("https://") &&
-        !/[<>"'`\\]/.test(safeHref)
-      ) {
+      const verifiedHref = linkMatch ? buildVerifiedBpsHref(linkMatch[2]) : null;
+      if (linkMatch && verifiedHref) {
         parts.push(
           <a
             key={`${match.index}-link`}
-            href={safeHref}
+            href={verifiedHref}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-0.5 font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-2 hover:text-[#002b6a] dark:text-sky-300 dark:hover:text-sky-200"
@@ -891,7 +929,7 @@ export function ChatPanel({
                     {msg.payload.sources.slice(0, 2).map((src, idx) => {
                       const label =
                         src.title.length > 38 ? `${src.title.slice(0, 35)}...` : src.title;
-                      const safeUrl = sanitizeBpsHref(src.url) ?? null;
+                      const safeUrl = buildVerifiedBpsHref(src.url);
 
                       if (safeUrl) {
                         return (
