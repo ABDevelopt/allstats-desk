@@ -267,11 +267,26 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
     } else if (token.startsWith("[")) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
       const safeHref = linkMatch ? sanitizeBpsHref(linkMatch[2]) : undefined;
-      if (linkMatch && safeHref) {
+      let verifiedBpsHref: string | null = null;
+      if (safeHref && safeHref.startsWith("https://")) {
+        try {
+          const parsed = new URL(safeHref);
+          const host = parsed.hostname.toLowerCase();
+          if (
+            parsed.protocol === "https:" &&
+            (host === "bps.go.id" || host.endsWith(".bps.go.id"))
+          ) {
+            verifiedBpsHref = `https://${host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+          }
+        } catch {
+          verifiedBpsHref = null;
+        }
+      }
+      if (linkMatch && verifiedBpsHref) {
         parts.push(
           <a
             key={`${match.index}-link`}
-            href={safeHref}
+            href={verifiedBpsHref}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-0.5 font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-2 hover:text-[#002b6a] dark:text-sky-300 dark:hover:text-sky-200"

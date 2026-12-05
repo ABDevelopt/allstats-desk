@@ -255,15 +255,24 @@ function extractViewData<T>(json: BpsViewEnvelope<T> | null): T | null {
   return json.data;
 }
 
+const ESCAPED_TABLE_ENTITIES: Record<string, string> = Object.assign(
+  Object.create(null) as Record<string, string>,
+  {
+    "&lt;": "<",
+    "&gt;": ">",
+    "&amp;": "&",
+    "&quot;": '"',
+    "&#39;": "'",
+    "&nbsp;": " ",
+  },
+);
+
 function decodeHtmlEntitiesIfEscaped(html: string): string {
   if (!html.includes("<table") && html.includes("&lt;table")) {
-    return html
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&amp;/g, "&")
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/&nbsp;/g, " ");
+    return html.replace(
+      /&(?:lt|gt|amp|quot|#39|nbsp);/g,
+      (entity) => ESCAPED_TABLE_ENTITIES[entity] ?? entity,
+    );
   }
   return html;
 }

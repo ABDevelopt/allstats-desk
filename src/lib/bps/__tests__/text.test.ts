@@ -25,13 +25,21 @@ describe("cleanBpsText", () => {
     );
   });
 
-  it("handles double-encoded entities, script tags, and empty inputs safely", () => {
+  it("handles double-encoded entities, script/style tags, malformed tags, and math '<' safely", () => {
     expect(cleanBpsText(null)).toBe("");
     expect(cleanBpsText(undefined)).toBe("");
     expect(cleanBpsText("   ")).toBe("");
     expect(
       cleanBpsText("&amp;lt;sup&amp;gt;1&amp;lt;/sup&amp;gt; Inflasi <script>alert(1)</script>2026"),
     ).toBe("Inflasi 2026");
+    expect(
+      cleanBpsText("Inflasi <script type=\"text/javascript\">alert(1)</script >dan <style>x{}</style >stabil"),
+    ).toBe("Inflasi dan stabil");
+    expect(
+      cleanBpsText("Teks <scr<script>ipt>aman</script> Pertumbuhan < 5%"),
+    ).not.toContain("<script");
+    expect(cleanBpsText("Pertumbuhan < 5% dan > 2%")).toBe("Pertumbuhan < 5% dan > 2%");
+    expect(cleanBpsText("Data <script>unclosed")).toBe("Data");
   });
 
   it("normalizes common BPS Latin-1/UTF-8 mojibake artifacts inside dynamic variable notes", () => {

@@ -63,6 +63,135 @@ function normalizeBpsMojibake(input: string): string {
     .replace(/\u00e2\u20ac\u00a6/g, "...");
 }
 
+const BLOCK_OR_BREAK_TAGS = new Set([
+  "br",
+  "p",
+  "div",
+  "ul",
+  "ol",
+  "tr",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "blockquote",
+]);
+
+function findTagCloseIndex(input: string, startIndex: number): number {
+  let quote: '"' | "'" | null = null;
+  for (let i = startIndex; i < input.length; i += 1) {
+    const ch = input[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === ">") {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function findClosingRawTag(
+  lowerInput: string,
+  tagName: string,
+  fromIndex: number,
+): number {
+  const needle = `</${tagName}`;
+  let pos = lowerInput.indexOf(needle, fromIndex);
+  while (pos !== -1) {
+    const afterName = pos + needle.length;
+    const nextCh = lowerInput[afterName] ?? "";
+    if (nextCh === ">" || /\s/.test(nextCh)) {
+      const closeGt = lowerInput.indexOf(">", afterName);
+      return closeGt === -1 ? lowerInput.length : closeGt + 1;
+    }
+    pos = lowerInput.indexOf(needle, pos + 1);
+  }
+  return lowerInput.length;
+}
+
+function stripHtmlWithScanner(input: string): string {
+  const lowerInput = input.toLowerCase();
+  let out = "";
+  let i = 0;
+
+  while (i < input.length) {
+    const ch = input[i];
+    const next = input[i + 1] ?? "";
+    if (ch === "<" && /[a-zA-Z/!?]/.test(next)) {
+      const tagEnd = findTagCloseIndex(input, i + 1);
+      if (tagEnd === -1) {
+        break;
+      }
+
+      const rawTag = input.slice(i + 1, tagEnd).trim();
+      const isClosing = rawTag.startsWith("/");
+      const tagName = rawTag
+        .replace(/^[/?!]+/, "")
+        .split(/[\s/>]/, 1)[0]
+        ?.toLowerCase() ?? "";
+
+      if (!isClosing && (tagName === "script" || tagName === "style")) {
+        out += " ";
+        i = findClosingRawTag(lowerInput, tagName, tagEnd + 1);
+        continue;
+      }
+
+      if (!isClosing && tagName === "sup") {
+        const closeStart = lowerInput.indexOf("</sup", tagEnd + 1);
+        if (closeStart !== -1) {
+          const closeGt = lowerInput.indexOf(">", closeStart + 5);
+          if (closeGt !== -1) {
+            const supBody = input.slice(tagEnd + 1, closeStart).trim();
+            if (
+              (supBody === "2" || supBody === "3") &&
+              /\b(km|m|cm|mm|dm)\s*$/i.test(out)
+            ) {
+              out = out.replace(/\s+$/, "");
+              out += supBody === "2" ? "²" : "³";
+              i = closeGt + 1;
+              continue;
+            }
+            if (/^(?:\*+\)?|\d+(?:\s*[,/-]\s*\d+)*\)*)$/.test(supBody)) {
+              i = closeGt + 1;
+              continue;
+            }
+          }
+        }
+        i = tagEnd + 1;
+        continue;
+      }
+
+      if (!isClosing && tagName === "li") {
+        out += " • ";
+        i = tagEnd + 1;
+        continue;
+      }
+
+      if ((isClosing && tagName === "li") || BLOCK_OR_BREAK_TAGS.has(tagName)) {
+        out += " ";
+        i = tagEnd + 1;
+        continue;
+      }
+
+      i = tagEnd + 1;
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
 /**
  * Strips raw or entity-escaped HTML markup commonly returned by BPS Web API
  * metadata fields (such as `<sup>1</sup>` footnotes in table titles and
@@ -74,36 +203,7 @@ export function cleanBpsText(raw: unknown): string {
   if (!text.trim()) return "";
 
   text = decodeHtmlEntities(text);
-
-  // Drop embedded script/style blocks completely
-  text = text
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ");
-
-  // Convert common metric area/volume powers to Unicode superscripts before footnote cleanup
-  text = text
-    .replace(/\b(km|m|cm|mm|dm)\s*<sup\b[^>]*>\s*2\s*<\/sup>/gi, "$1²")
-    .replace(/\b(km|m|cm|mm|dm)\s*<sup\b[^>]*>\s*3\s*<\/sup>/gi, "$1³");
-
-  // Remove BPS title footnote superscript markers such as <sup>1</sup>, <sup>1,2</sup>, <sup>*)</sup>
-  text = text.replace(
-    /<sup\b[^>]*>\s*(?:\*+\)?|\d+(?:\s*[,/-]\s*\d+)*\)*)\s*<\/sup>/gi,
-    "",
-  );
-
-  // Preserve readability for bullet lists and block breaks in BRS/publication abstracts
-  text = text
-    .replace(/<li\b[^>]*>/gi, " • ")
-    .replace(/<\/li>/gi, " ")
-    .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<\/(?:p|div|ul|ol|tr|h[1-6]|blockquote)>/gi, " ")
-    .replace(/<(?:p|div|ul|ol|tr|h[1-6]|blockquote)\b[^>]*>/gi, " ");
-
-  // Strip any remaining HTML tags
-  text = text.replace(/<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:\s+[^<>]*)?\/?>/g, "");
-
-  // Decode any residual entities uncovered after tag removal
-  text = decodeHtmlEntities(text);
+  text = stripHtmlWithScanner(text);
 
   // Clean up spacing and stray leading/duplicate bullets
   text = text

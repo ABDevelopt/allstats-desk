@@ -30,6 +30,7 @@ Thumbs.db
 sessions/
 cookie*.txt
 *.sqlite
+!data/ontology/bps-ontology.sqlite
 *.db
 *.pem
 *.key

@@ -659,7 +659,11 @@ function isPressReleaseRelevantForPdf(
 
 function escapeMarkdownCell(val: string | number | null | undefined): string {
   if (val === null || val === undefined || val === "") return "-";
-  return String(val).replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
+  return String(val)
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/\r?\n/g, " ")
+    .trim();
 }
 
 function formatMarkdownTablePreview(
