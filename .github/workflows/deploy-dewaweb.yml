@@ -158,8 +158,8 @@ jobs:
               source "$VENV_ACTIVATE"
               set -u
             fi
-            echo "Installing production dependencies inside CloudLinux nodevenv..."
-            npm install --omit=dev --no-audit --no-fund
+            echo "Installing production dependencies inside CloudLinux nodevenv (with --ignore-scripts for security & shared-hosting stability)..."
+            NODE_OPTIONS="--dns-result-order=ipv4first" npm install --omit=dev --ignore-scripts --no-audit --no-fund
           else
             echo "package-lock.json unchanged and core deps present; skipping npm install."
           fi
