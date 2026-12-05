@@ -282,11 +282,12 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
           verifiedBpsHref = null;
         }
       }
-      if (linkMatch && verifiedBpsHref) {
+      const finalSafeHref = verifiedBpsHref ? sanitizeBpsHref(verifiedBpsHref) : undefined;
+      if (linkMatch && finalSafeHref) {
         parts.push(
           <a
             key={`${match.index}-link`}
-            href={verifiedBpsHref}
+            href={finalSafeHref}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-0.5 font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-2 hover:text-[#002b6a] dark:text-sky-300 dark:hover:text-sky-200"
