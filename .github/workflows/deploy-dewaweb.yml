@@ -166,7 +166,8 @@ jobs:
           # which point to the GitHub Actions runner workspace path instead of APP_DIR/node_modules.
           ABS_APP_DIR="$(pwd)"
           if [ -d .next/node_modules ]; then
-            while IFS= read -r -d '' link; do
+            echo "Checking .next/node_modules symlinks..."
+            find .next/node_modules -type l | while IFS= read -r link; do
               target="$(readlink "$link" || true)"
               pkg=""
               case "$target" in
@@ -186,7 +187,7 @@ jobs:
                 ln -sfn "$ABS_APP_DIR/node_modules/$pkg" "$link"
                 echo "Relinked $link -> $ABS_APP_DIR/node_modules/$pkg"
               fi
-            done < <(find .next/node_modules -type l -print0)
+            done
           fi
 
           # Trigger Phusion Passenger restart on cPanel
