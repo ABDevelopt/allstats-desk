@@ -13,37 +13,71 @@ function getDailyIpHashSecret(): string {
   return `${base}:ip-hash:${utcDate}`;
 }
 
+function createFallbackLogger(): Logger {
+  const emit = (level: string, args: unknown[]) => {
+    const entry = {
+      level,
+      time: new Date().toISOString(),
+      service: "allstats-desk",
+      payload: args,
+    };
+    console.error(JSON.stringify(entry));
+  };
+  const stub = {
+    level: "info",
+    info: (...args: unknown[]) => emit("info", args),
+    warn: (...args: unknown[]) => emit("warn", args),
+    error: (...args: unknown[]) => emit("error", args),
+    debug: (...args: unknown[]) => emit("debug", args),
+    fatal: (...args: unknown[]) => emit("fatal", args),
+    trace: (...args: unknown[]) => emit("trace", args),
+    silent: () => undefined,
+    child: () => stub,
+  };
+  return stub as unknown as Logger;
+}
+
+function initLogger(): Logger {
+  try {
+    return pino({
+      level:
+        process.env.LOG_LEVEL ??
+        (process.env.NODE_ENV === "test" || process.env.VITEST
+          ? "silent"
+          : "info"),
+      base: {
+        service: "allstats-desk",
+      },
+      timestamp: pino.stdTimeFunctions.isoTime,
+      redact: {
+        paths: [
+          "req.headers.authorization",
+          "req.headers.cookie",
+          "headers.authorization",
+          "headers.cookie",
+          "*.authorization",
+          "*.cookie",
+          "*.apiKey",
+          "*.api_key",
+          "*.key",
+          "*.token",
+          "*.historyToken",
+          "*.secret",
+          "*.password",
+        ],
+        censor: "[REDACTED]",
+      },
+    });
+  } catch {
+    return createFallbackLogger();
+  }
+}
+
 /**
  * Structured JSON logger writing directly to stdout (no worker transport)
  * for CloudLinux/Phusion Passenger and Next.js server compatibility.
  */
-export const logger: Logger = pino({
-  level:
-    process.env.LOG_LEVEL ??
-    (process.env.NODE_ENV === "test" || process.env.VITEST ? "silent" : "info"),
-  base: {
-    service: "allstats-desk",
-  },
-  timestamp: pino.stdTimeFunctions.isoTime,
-  redact: {
-    paths: [
-      "req.headers.authorization",
-      "req.headers.cookie",
-      "headers.authorization",
-      "headers.cookie",
-      "*.authorization",
-      "*.cookie",
-      "*.apiKey",
-      "*.api_key",
-      "*.key",
-      "*.token",
-      "*.historyToken",
-      "*.secret",
-      "*.password",
-    ],
-    censor: "[REDACTED]",
-  },
-});
+export const logger: Logger = initLogger();
 
 /**
  * Produces a daily-rotated HMAC-SHA256 pseudonymized hash of a client IP

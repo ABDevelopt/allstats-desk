@@ -149,17 +149,44 @@ jobs:
           rm -rf .deploy-stage .deploy-bundle.tar.gz
 
           NEW_LOCK_HASH="$(sha256sum package-lock.json | awk '{print $1}')"
-          if [ "$OLD_LOCK_HASH" != "$NEW_LOCK_HASH" ] || [ ! -e node_modules ]; then
+          if [ "$OLD_LOCK_HASH" != "$NEW_LOCK_HASH" ] || [ ! -e node_modules ] || [ ! -d node_modules/pino ]; then
             APP_NAME="$(basename "$APP_DIR")"
             VENV_ACTIVATE="$HOME/nodevenv/${APP_NAME}/24/bin/activate"
             if [ -f "$VENV_ACTIVATE" ]; then
               # shellcheck disable=SC1090
               source "$VENV_ACTIVATE"
             fi
-            echo "package-lock.json changed; running npm install --omit=dev inside CloudLinux nodevenv..."
+            echo "Installing production dependencies inside CloudLinux nodevenv..."
             npm install --omit=dev --no-audit --no-fund
           else
-            echo "package-lock.json unchanged; skipping npm install."
+            echo "package-lock.json unchanged and core deps present; skipping npm install."
+          fi
+
+          # Repair Next.js 16 Turbopack serverExternalPackages symlinks (.next/node_modules/*)
+          # which point to the GitHub Actions runner workspace path instead of APP_DIR/node_modules.
+          ABS_APP_DIR="$(pwd)"
+          if [ -d .next/node_modules ]; then
+            while IFS= read -r -d '' link; do
+              target="$(readlink "$link" || true)"
+              pkg=""
+              case "$target" in
+                */node_modules/*)
+                  candidate="${target#*/node_modules/}"
+                  if [ -e "$ABS_APP_DIR/node_modules/$candidate" ]; then
+                    pkg="$candidate"
+                  else
+                    fallback="${target##*/node_modules/}"
+                    if [ -e "$ABS_APP_DIR/node_modules/$fallback" ]; then
+                      pkg="$fallback"
+                    fi
+                  fi
+                  ;;
+              esac
+              if [ -n "$pkg" ]; then
+                ln -sfn "$ABS_APP_DIR/node_modules/$pkg" "$link"
+                echo "Relinked $link -> $ABS_APP_DIR/node_modules/$pkg"
+              fi
+            done < <(find .next/node_modules -type l -print0)
           fi
 
           # Trigger Phusion Passenger restart on cPanel
