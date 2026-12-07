@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const generateContentMock = vi.fn();
+const extractCatalogMock = vi.fn();
 
 vi.mock("@google/genai", async () => {
   const actual = await vi.importActual<typeof import("@google/genai")>("@google/genai");
@@ -14,6 +15,17 @@ vi.mock("@google/genai", async () => {
   };
 });
 
+vi.mock("@/lib/bps/pdf-extractor", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/bps/pdf-extractor")>(
+    "@/lib/bps/pdf-extractor",
+  );
+  return {
+    ...actual,
+    extractPublicationCatalogAndPrimaryTables: (...args: unknown[]) =>
+      extractCatalogMock(...args),
+  };
+});
+
 import { resetGeminiKeyCooldowns, runBpsDataAgent } from "../orchestrator";
 
 describe("Direct publication matching & cover hydration", () => {
@@ -22,6 +34,7 @@ describe("Direct publication matching & cover hydration", () => {
   afterEach(() => {
     process.env = { ...origEnv };
     generateContentMock.mockReset();
+    extractCatalogMock.mockReset();
     resetGeminiKeyCooldowns();
     vi.restoreAllMocks();
   });
@@ -355,5 +368,118 @@ describe("Direct publication matching & cover hydration", () => {
       "https://webapi.bps.go.id/download.php?f=fresh-list-pdf",
     );
     expect(result.featuredPublication?.katNo).toBe("4103021");
+  });
+
+  it("automatically extracts primary PDF tables and table catalog when a matched publication has a PDF", async () => {
+    process.env.GEMINI_API_KEY = "AIzaTestKeyForAutoPdfTables123";
+    process.env.BPS_API_KEY = "bps-test-key";
+
+    generateContentMock
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            id: "fc-pub-pdf-1",
+            name: "get_publications",
+            args: { keyword: "Profil Anak Usia Dini 2026" },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        text:
+          "Publikasi [Profil Anak Usia Dini 2026](https://www.bps.go.id/id/publication/2026/12/04/b75dfd9dc6b3e0f2fffc1996/profil-anak-usia-dini-2026.html) telah dirilis oleh BPS.",
+        functionCalls: [],
+      });
+
+    extractCatalogMock.mockResolvedValueOnce({
+      summary: "Berhasil mengekstrak 2 tabel dari publikasi PDF.",
+      matchedPageNumbers: [45, 58],
+      totalPages: 218,
+      excerpts: [],
+      catalog: [
+        {
+          number: "2.1",
+          title: "Persentase Penduduk Menurut Provinsi dan Kelompok Umur, 2026",
+          section: "DEMOGRAFI",
+          printedPage: 15,
+          pdfPage: 45,
+          extracted: true,
+        },
+        {
+          number: "3.1",
+          title: "Persentase Anak Usia Dini yang Mengalami Keluhan Kesehatan, 2026",
+          section: "KESEHATAN",
+          printedPage: 28,
+          pdfPage: 58,
+          extracted: true,
+        },
+      ],
+      tables: [
+        {
+          id: "pdf-aud-1",
+          title: "Tabel 2.1 Persentase Penduduk Menurut Provinsi dan Kelompok Umur, 2026 (Hal. PDF 45)",
+          domain: "0000",
+          domainName: "Indonesia",
+          source: "publication-pdf",
+          unit: "Persen",
+          headers: ["Provinsi", "0–6 Tahun", ">6 Tahun", "Jumlah"],
+          rows: [["Indonesia", "11,00", "89,00", "100,00"]],
+        },
+        {
+          id: "pdf-aud-2",
+          title: "Tabel 3.1 Persentase Anak Usia Dini yang Mengalami Keluhan Kesehatan, 2026 (Hal. PDF 58)",
+          domain: "0000",
+          domainName: "Indonesia",
+          source: "publication-pdf",
+          unit: "Persen",
+          headers: ["Karakteristik", "Mengalami Keluhan Kesehatan", "Angka Kesakitan"],
+          rows: [["Total", "38,28", "18,99"]],
+        },
+      ],
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const u = String(input);
+        if (u.includes("/list/model/publication/")) {
+          return new Response(
+            JSON.stringify({
+              status: "OK",
+              "data-availability": "available",
+              data: [
+                { page: 1, pages: 1, total: 1 },
+                [
+                  {
+                    pub_id: "b75dfd9dc6b3e0f2fffc1996",
+                    title: "Profil Anak Usia Dini 2026",
+                    kat_no: "4103021",
+                    issn: "3089-4344",
+                    rl_date: "2026-12-04",
+                    size: "24.36 MB",
+                    cover: "https://webapi.bps.go.id/cover.php?f=aud-cover",
+                    pdf: "https://webapi.bps.go.id/download.php?f=aud-pdf",
+                  },
+                ],
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ status: "OK", "data-availability": "list-not-available", data: "" }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    const result = await runBpsDataAgent("Profil Anak Usia Dini 2026");
+
+    expect(extractCatalogMock).toHaveBeenCalledTimes(1);
+    expect(result.featuredPublication?.title).toBe("Profil Anak Usia Dini 2026");
+    expect(result.tables).toHaveLength(2);
+    expect(result.tables[0].source).toBe("publication-pdf");
+    expect(result.pdfTableCatalog).toHaveLength(2);
+    expect(result.preferredTab).toBe("tables");
+    expect(result.toolsCalled).toContain("read_publication_pdf");
   });
 });

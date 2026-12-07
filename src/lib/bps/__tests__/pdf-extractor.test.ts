@@ -3,10 +3,14 @@ import {
   detectPdfPageOffset,
   expandQuerySynonyms,
   extractPdfRelevantPages,
+  extractPublicationCatalogAndPrimaryTables,
   extractTableFromPublicationPdf,
   findTocReferencedPages,
   isAllowedBpsPdfUrl,
+  parseBpsTableFromPageText,
+  parsePdfTableCatalog,
   scorePageForQuery,
+  selectPrimaryCatalogPages,
   selectRelevantPages,
   tokenizeQuery,
 } from "../pdf-extractor";
@@ -174,5 +178,317 @@ describe("pdf-extractor", () => {
       query: "PDRB",
     });
     expect(extracted.matchedPageNumbers).toHaveLength(6);
+  });
+
+  it("parses Daftar Tabel catalog and calibrates exact PDF page numbers", () => {
+    const pages = [
+      "PROFIL ANAK USIA DINI 2026",
+      `xiii
+Daftar Tabel
+DEMOGRAFI
+Tabel 2.1 Persentase Penduduk Menurut Provinsi dan Kelompok
+Umur, 2026 ............................................................................... 15
+KESEHATAN
+Tabel 3.1 Persentase Anak Usia Dini yang Mengalami Keluhan
+Kesehatan, 2026 ....................................................................... 28
+Tabel 3.18 Sampling Error Persentase Anak Usia Dini Menurut
+Provinsi, 2026 ........................................................................... 45
+PERLINDUNGAN DAN KESEJAHTERAAN
+Tabel 5.1 Persentase Anak Usia Dini Menurut Karakteristik dan
+Kepemilikan Akta Kelahiran, 2026 ......................................... 88`,
+      "Pendahuluan",
+      `15
+Tabel 2.1 Persentase Penduduk Menurut Provinsi dan Kelompok Umur, 2026
+Provinsi
+Kelompok Umur
+Jumlah
+0–6 Tahun >6 Tahun
+(1) (2) (3) (4)
+Aceh 12,43 87,57 100,00
+Indonesia 11,00 89,00 100,00
+Sumber: Badan Pusat Statistik`,
+      "Penjelasan kesehatan",
+    ];
+
+    const catalog = parsePdfTableCatalog(pages);
+    expect(catalog.length).toBe(4);
+    expect(catalog[0]).toMatchObject({
+      number: "2.1",
+      section: "DEMOGRAFI",
+      printedPage: 15,
+      pdfPage: 4,
+    });
+    expect(catalog[1]).toMatchObject({
+      number: "3.1",
+      section: "KESEHATAN",
+      printedPage: 28,
+    });
+
+    const primary = selectPrimaryCatalogPages(catalog, "Profil Anak Usia Dini 2026", 3);
+    expect(primary.map((p) => p.number)).toEqual(["2.1", "3.1", "5.1"]);
+    expect(primary.some((p) => p.title.includes("Sampling Error"))).toBe(false);
+  });
+
+  it("deterministically parses BPS statistical tables including wrapped stub labels", () => {
+    const pageText = `88
+Tabel 5.1 Persentase Anak Usia Dini Menurut Karakteristik dan Kepemilikan
+Akta Kelahiran, 2026
+Karakteristik
+Kepemilikan Akta Kelahiran
+Jumlah
+Memiliki Tidak Memiliki
+(1) (2) (3) (4)
+Total 90,53 9,47 100,00
+Tingkat Pendidikan Tertinggi yang
+Ditamatkan Kepala Rumah Tangga
+Pendidikan Tinggi 95,42 4,58 100,00
+Tidak/Belum Pernah Sekolah/Tidak
+Tamat SD 80,82 19,18 100,00
+Sumber: Badan Pusat Statistik, Survei Sosial Ekonomi Nasional (Susenas) Maret 2026
+https://www.bps.go.id`;
+
+    const parsed = parseBpsTableFromPageText({
+      pageText,
+      pageNumber: 118,
+      pubTitle: "Profil Anak Usia Dini 2026",
+      domain: "0000",
+      domainName: "Indonesia",
+      officialUrl: "https://www.bps.go.id/files/aud-2026.pdf",
+      totalPages: 218,
+    });
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.source).toBe("publication-pdf");
+    expect(parsed?.unit).toBe("Persen");
+    expect(parsed?.headers).toHaveLength(4);
+    expect(parsed?.rows).toContainEqual(["Total", "90,53", "9,47", "100,00"]);
+    expect(parsed?.rows).toContainEqual([
+      "Tidak/Belum Pernah Sekolah/Tidak Tamat SD",
+      "80,82",
+      "19,18",
+      "100,00",
+    ]);
+    expect(parsed?.notes).toContain("Susenas");
+  });
+
+  it("extracts catalog and primary tables via extractPublicationCatalogAndPrimaryTables without Gemini", async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+
+    const pages = [
+      `Daftar Tabel
+DEMOGRAFI
+Tabel 2.1 Persentase Penduduk Menurut Provinsi, 2026 ............ 1
+KESEHATAN
+Tabel 3.1 Persentase Keluhan Kesehatan Anak, 2026 .............. 2`,
+      `1
+Tabel 2.1 Persentase Penduduk Menurut Provinsi, 2026
+Provinsi
+0–6 Tahun >6 Tahun Jumlah
+(1) (2) (3) (4)
+Aceh 12,43 87,57 100,00
+Indonesia 11,00 89,00 100,00
+Sumber: BPS`,
+      `2
+Tabel 3.1 Persentase Keluhan Kesehatan Anak, 2026
+Karakteristik Mengalami Keluhan Angka Kesakitan
+(1) (2) (3)
+Total 38,28 18,99
+Laki-Laki 38,76 19,14
+Sumber: BPS`,
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]), {
+          status: 200,
+          headers: { "content-length": "5" },
+        }),
+      ),
+    );
+    mockExtractText.mockResolvedValue({ text: pages });
+
+    try {
+      const out = await extractPublicationCatalogAndPrimaryTables({
+        pdfUrl: "https://www.bps.go.id/files/aud-2026-test.pdf",
+        pubTitle: "Profil Anak Usia Dini 2026",
+        query: "Profil Anak Usia Dini 2026",
+        maxTables: 2,
+      });
+
+      expect(out.catalog).toHaveLength(2);
+      expect(out.tables).toHaveLength(2);
+      expect(out.tables[0].title).toContain("Tabel 2.1");
+      expect(out.tables[1].title).toContain("Tabel 3.1");
+      expect(out.catalog.every((c) => c.extracted)).toBe(true);
+    } finally {
+      if (prevKey !== undefined) {
+        process.env.GEMINI_API_KEY = prevKey;
+      }
+    }
+  });
+
+  it("parses bilingual BPS tables with multi-line labels, footnote suffixes, and Sumber/Source footers cleanly", () => {
+    const pageText = `21Health and Nutrition
+Kesehatan dan Gizi
+Tabel 2.5 Balita yang Mendapatkan ASI dan Imunisasi (persen), 2023–2025
+Table 2.5 Under-Fives with Exclusive Breastfeeding an Immunization (percent), 2023–2025
+Indikator/Indicators Perkotaan
+Urban
+Perdesaan
+Rural
+Perkotaan +
+Perdesaan
+Urban + Rural
+2023 2024 2025 2023 2024 2025 2023 2024 2025
+(1) (2) (3) (4) (5) (6) (7) (8) (9) (10)
+Anak kurang dari 6 bulan yang
+mendapat ASI ekskusif (%)/
+Children under 6 month with
+eksklusif breastfed (%)
+73,42 74,91 72,35a 74,61 74,50 71,79a 73,97 74,73 72,13a
+Anak usia kurang dari 2 tahun/Children under 2 years
+Anak usia kurang dari 2 tahun
+yang pernah disusui (%)/Chil-
+dren under 2 years who were
+breastfed (%)
+92,78 93,37 94,57 93,32 93,96 95,39 93,02 93,63 94,91
+BCG 90,02 91,71 87,76 87,40 88,95 85,09 88,90 90,55 86,66
+Sumber/Source: Badan Pusat Statistik, Survei Sosial Ekonomi Nasional (Susenas)
+BPS-Statistics Indonesia, National Socioeconomic Survey
+hepatitis B. Pada 2025, sekitar 63,88 persen anak telah diimunisasi.`;
+
+    const parsed = parseBpsTableFromPageText({
+      pageText,
+      pageNumber: 41,
+      pubTitle: "INDIKATOR KESEJAHTERAAN RAKYAT 2025",
+      domain: "0000",
+      domainName: "BPS RI",
+      officialUrl: "https://www.bps.go.id/id/publication/example.html",
+      totalPages: 140,
+    });
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.title).toBe(
+      "Tabel 2.5 Balita yang Mendapatkan ASI dan Imunisasi (persen), 2023–2025 (Hal. PDF 41)",
+    );
+    expect(parsed?.headers).toEqual([
+      "Indikator",
+      "Perkotaan (2023)",
+      "Perkotaan (2024)",
+      "Perkotaan (2025)",
+      "Perdesaan (2023)",
+      "Perdesaan (2024)",
+      "Perdesaan (2025)",
+      "Perkotaan + Perdesaan (2023)",
+      "Perkotaan + Perdesaan (2024)",
+      "Perkotaan + Perdesaan (2025)",
+    ]);
+    expect(parsed?.rows).toHaveLength(4);
+    expect(parsed?.rows[0]).toEqual([
+      "Anak kurang dari 6 bulan yang mendapat ASI ekskusif (%)/Children under 6 month with eksklusif breastfed (%)",
+      "73,42",
+      "74,91",
+      "72,35a",
+      "74,61",
+      "74,50",
+      "71,79a",
+      "73,97",
+      "74,73",
+      "72,13a",
+    ]);
+    expect(parsed?.rows[1]).toEqual([
+      "Anak usia kurang dari 2 tahun/Children under 2 years",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(parsed?.rows[2][0]).toContain("Children under 2 years who were breastfed (%)");
+    expect(parsed?.rows[2].slice(1)).toEqual([
+      "92,78",
+      "93,37",
+      "94,57",
+      "93,32",
+      "93,96",
+      "95,39",
+      "93,02",
+      "93,63",
+      "94,91",
+    ]);
+    expect(parsed?.rows.some((r) => String(r[0]).includes("BPS-Statistics") || String(r[0]).includes("Pada 2025"))).toBe(false);
+  });
+
+  it("parses BRS InDesign tables with detached (1) markers and combined No. + Label columns", () => {
+    const page9 = `Tabel 2 Tingkat Inflasi Month to Month (M-to-M), Year to Date (Y-to-D), dan Year on Year
+(Y-on-y) Provinsi Bali bulan November (Persen), 2023–2026
+(2) (3) (4) (5)
+1. Month to month (m-to-m) 0,41 0,50 0,40 -0,04
+2. Year to date (y-to-d) 2,28 2,03 2,20 2,69
+3. Year on year (y-on-y) 2,77 2,50 2,51 3,41
+2026Tingkat Inflasi 2025
+(1)
+2023 2024`;
+
+    const parsed2 = parseBpsTableFromPageText({
+      pageText: page9,
+      pageNumber: 9,
+      pubTitle: "Perkembangan Indeks Harga Konsumen November 2026 Provinsi Bali",
+      domain: "5100",
+      domainName: "Bali",
+      officialUrl: "https://bali.bps.go.id/id/pressrelease/2026/12/01/170399/test.html",
+      totalPages: 12,
+    });
+
+    expect(parsed2).not.toBeNull();
+    expect(parsed2?.headers).toEqual(["Tingkat Inflasi", "2023", "2024", "2025", "2026"]);
+    expect(parsed2?.rows).toHaveLength(3);
+    expect(parsed2?.rows[2]).toEqual([
+      "3. Year on year (y-on-y)",
+      "2,77",
+      "2,50",
+      "2,51",
+      "3,41",
+    ]);
+
+    const page10 = `Tabel 3 Perbandingan Indeks Harga Konsumen dan Tingkat Inflasi November 2026
+Kabupaten/Kota Wilayah Cakupan IHK di Provinsi Bali (2022=100)
+IHK Inflasi y-on-y (%) Inflasi m-t-m (%)
+(2) (3) (4)
+1 Kab. Tabanan 1) 115,89 3,45 -0,20
+2 Kab. Badung 1) 110,93 3,35 -0,14
+3 Singaraja 3) 112,99 3,06 -0,13
+4 Kota Denpasar 2) 115,44 3,56 0,09
+(1)
+Kabupaten/Kota
+No
+Keterangan:
+1) Sampel baru SBH2022.`;
+
+    const parsed3 = parseBpsTableFromPageText({
+      pageText: page10,
+      pageNumber: 10,
+      pubTitle: "Perkembangan Indeks Harga Konsumen November 2026 Provinsi Bali",
+      domain: "5100",
+      domainName: "Bali",
+      officialUrl: "https://bali.bps.go.id/id/pressrelease/2026/12/01/170399/test.html",
+      totalPages: 12,
+    });
+
+    expect(parsed3).not.toBeNull();
+    expect(parsed3?.headers).toEqual([
+      "Kabupaten/Kota",
+      "IHK",
+      "Inflasi y-on-y (%)",
+      "Inflasi m-t-m (%)",
+    ]);
+    expect(parsed3?.rows).toHaveLength(4);
+    expect(parsed3?.rows[3]).toEqual(["4 Kota Denpasar 2)", "115,44", "3,56", "0,09"]);
   });
 });

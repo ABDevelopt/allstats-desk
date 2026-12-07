@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  isAbortError,
   runBpsDataAgent,
   sanitizeErrorMessage,
 } from "@/lib/agent/orchestrator";
 import type { AgentResponsePayload, ChatMessage } from "@/lib/bps/types";
 import {
   signHistoryToken,
-  verifyHistoryToken,
+  verifyHistorySession,
   type SignedHistoryTurn,
 } from "@/lib/security/history-token";
 import { createRequestLogger } from "@/lib/security/logger";
@@ -100,8 +101,11 @@ function sanitizePayloadForHttp(
     featuredPublication = rest;
   }
 
+  const { workingMemory: _omitMemory, ...restPayload } = payload;
+  void _omitMemory;
+
   return {
-    ...payload,
+    ...restPayload,
     tables,
     resources,
     sources,
@@ -141,15 +145,18 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
-  const verifiedTurns = await verifyHistoryToken(parsed.data.historyToken);
+  const verifiedSession = await verifyHistorySession(parsed.data.historyToken);
   const history =
-    verifiedTurns !== null
-      ? toChatMessagesFromSigned(verifiedTurns)
+    verifiedSession !== null
+      ? toChatMessagesFromSigned(verifiedSession.turns)
       : normalizeUntrustedUserHistory(parsed.data.history);
 
   try {
     const payload = await chatConcurrencyLimit(() =>
-      runBpsDataAgent(message, history),
+      runBpsDataAgent(message, history, {
+        signal: req.signal,
+        memory: verifiedSession?.memory,
+      }),
     );
     const sanitizedPayload = sanitizePayloadForHttp(payload);
     const nextTurns: Array<{ role: string; content: string }> = [
@@ -159,7 +166,7 @@ export async function POST(req: Request): Promise<NextResponse> {
         ? [{ role: "assistant", content: sanitizedPayload.answer }]
         : []),
     ];
-    const historyToken = await signHistoryToken(nextTurns);
+    const historyToken = await signHistoryToken(nextTurns, payload.workingMemory);
 
     return NextResponse.json(
       {
@@ -169,6 +176,12 @@ export async function POST(req: Request): Promise<NextResponse> {
       { status: 200 },
     );
   } catch (err) {
+    if (isAbortError(err) || req.signal.aborted) {
+      return NextResponse.json(
+        { error: "Permintaan dibatalkan." },
+        { status: 499 },
+      );
+    }
     const log = createRequestLogger({
       requestId: req.headers.get("x-request-id"),
       route: "/api/chat",

@@ -138,19 +138,49 @@ function pushUniqueResource(acc: AgentAccumulator, item: BpsResourceItem): void 
   acc.resources.push(item);
 }
 
+function normalizeSourceTitleKey(title: string): string {
+  return title.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
 function pushUniqueSource(
   acc: AgentAccumulator,
   citation: AgentSourceCitation,
 ): void {
-  const exists = acc.sources.some(
+  const cleanTitle = citation.title?.trim();
+  if (!cleanTitle) return;
+  const normalizedTitle = normalizeSourceTitleKey(cleanTitle);
+  const cleanUrl = pickSpecificBpsUrl(citation.url);
+
+  const existingIdx = acc.sources.findIndex(
     (s) =>
-      s.sourceType === citation.sourceType &&
-      s.resourceType === citation.resourceType &&
-      (citation.id ? s.id === citation.id : s.title === citation.title),
+      (cleanUrl && s.url && s.url === cleanUrl) ||
+      (s.resourceType === citation.resourceType &&
+        Boolean(citation.id) &&
+        s.id === citation.id) ||
+      (s.resourceType === citation.resourceType &&
+        normalizeSourceTitleKey(s.title) === normalizedTitle),
   );
-  if (!exists) {
-    acc.sources.push(citation);
+
+  if (existingIdx >= 0) {
+    const existing = acc.sources[existingIdx];
+    acc.sources[existingIdx] = {
+      ...existing,
+      id: existing.id || citation.id,
+      domain: existing.domain || citation.domain,
+      domainName: existing.domainName || citation.domainName,
+      period: existing.period || citation.period,
+      url: existing.url || cleanUrl,
+      apiEndpoint: existing.apiEndpoint || citation.apiEndpoint,
+      toolUsed: existing.toolUsed || citation.toolUsed,
+    };
+    return;
   }
+
+  acc.sources.push({
+    ...citation,
+    title: cleanTitle,
+    ...(cleanUrl ? { url: cleanUrl } : { url: undefined }),
+  });
 }
 
 export function extractYearScore(
@@ -881,14 +911,26 @@ export async function executeAgentTool(
       }
 
       const results = await globalSearchBps(query, content, page, domain, false);
-      results.slice(0, 8).forEach((hit, idx) => {
-        pushUniqueResource(accumulator, searchHitToResource(hit, idx));
+      results.slice(0, 15).forEach((hit, idx) => {
+        if (idx < 8) {
+          pushUniqueResource(accumulator, searchHitToResource(hit, idx));
+        }
         const cleanHitUrl = pickSpecificBpsUrl(hit.url);
+        const mappedResourceType: AgentSourceCitation["resourceType"] =
+          hit.category === "publication"
+            ? "publication"
+            : hit.category === "pressrelease"
+              ? "pressrelease"
+              : hit.category === "infographic"
+                ? "infographic"
+                : hit.category === "table"
+                  ? "table"
+                  : "search";
         pushUniqueSource(accumulator, {
           id: hit.id,
           title: hit.title,
           sourceType: "scraper",
-          resourceType: "search",
+          resourceType: mappedResourceType,
           domain: hit.domain ?? domain,
           domainName:
             hit.domainName ?? accumulator.resolvedDomain?.domain_name ?? "Semua Domain BPS",
@@ -939,7 +981,7 @@ export async function executeAgentTool(
 
       const deepEndpoint = `https://webapi.bps.go.id/v1/searching/content/domain/${domain}/model/${model}/`;
       const enrichedItems: Array<Record<string, unknown>> = [];
-      for (const [idx, hit] of results.slice(0, 8).entries()) {
+      for (const [idx, hit] of results.slice(0, 10).entries()) {
         let pdfUrl: string | undefined;
         let pubDetailUrl: string | undefined;
         let coverUrl: string | undefined = hit.coverUrl;
@@ -1065,6 +1107,27 @@ export async function executeAgentTool(
       const subject = asOptionalBoundedInt(args.subject, 1, 999_999);
       const page = asPositiveInt(args.page, 1, 50);
       const items = await listCsaTables(domain, subject, page, 20);
+      for (const item of items.slice(0, 15)) {
+        const tableSrc: "1" | "2" | "3" =
+          item.tablesource === "2" ? "2" : item.tablesource === "1" ? "1" : "3";
+        const csaUrl = buildBpsTableUrl({
+          id: item.id,
+          title: item.title,
+          tablesource: tableSrc,
+          domain,
+          domainUrl: accumulator.resolvedDomain?.domain_url,
+        });
+        pushUniqueSource(accumulator, {
+          id: item.id,
+          title: item.title,
+          sourceType: "webapi",
+          resourceType: tableSrc === "2" ? "dynamic" : "table",
+          domain,
+          domainName: accumulator.resolvedDomain?.domain_name,
+          ...(csaUrl ? { url: csaUrl } : {}),
+          toolUsed: name,
+        });
+      }
       return {
         domain,
         total: items.length,
@@ -1136,6 +1199,28 @@ export async function executeAgentTool(
 
       const webApiResult = await searchStaticTables(domain, keyword, page);
       if (webApiResult.items.length > 0) {
+        for (const item of webApiResult.items.slice(0, 15)) {
+          const tableUrl =
+            pickSpecificBpsUrl((item as { officialUrl?: string }).officialUrl) ??
+            buildBpsTableUrl({
+              id: item.table_id,
+              title: item.title,
+              tablesource: "1",
+              domain,
+              domainUrl: accumulator.resolvedDomain?.domain_url,
+            });
+          pushUniqueSource(accumulator, {
+            id: item.table_id,
+            title: item.title,
+            sourceType: "webapi",
+            resourceType: "table",
+            domain,
+            domainName: accumulator.resolvedDomain?.domain_name,
+            period: item.updt_date,
+            ...(tableUrl ? { url: tableUrl } : {}),
+            toolUsed: name,
+          });
+        }
         return {
           source: "webapi",
           domain,
@@ -1147,6 +1232,30 @@ export async function executeAgentTool(
       // Complementary portal discovery when querying all domains or national Web API returns empty
       if ((domain === "all" || domain === "0000") && keyword) {
         const scraped = await scrapeStatisticsTables(keyword);
+        for (const item of scraped.slice(0, 15)) {
+          const tableUrl =
+            pickSpecificBpsUrl((item as { url?: string }).url) ??
+            buildBpsTableUrl({
+              id: item.id,
+              title: item.title,
+              tablesource: "1",
+              domain: "0000",
+            });
+          pushUniqueSource(accumulator, {
+            id: item.id,
+            title: item.title,
+            sourceType: "scraper",
+            resourceType: "table",
+            domain: "0000",
+            domainName: "BPS RI (Nasional)",
+            period:
+              item.oldest_period && item.latest_period
+                ? `${item.oldest_period}-${item.latest_period}`
+                : item.last_update,
+            ...(tableUrl ? { url: tableUrl } : {}),
+            toolUsed: name,
+          });
+        }
         return {
           source: "scraper",
           domain,
@@ -1219,6 +1328,31 @@ export async function executeAgentTool(
       const page = asPositiveInt(args.page, 1);
 
       const res = await searchRankedDynamicVars(domain, keyword, page);
+      const hasPositiveScore = res.items.some((item) => (item.score ?? 0) > 0);
+      const relevantVars = (
+        hasPositiveScore
+          ? res.items.filter((item) => (item.score ?? 0) > 0)
+          : res.items
+      ).slice(0, 15);
+      for (const item of relevantVars) {
+        const dynUrl = buildBpsTableUrl({
+          id: String(item.var_id),
+          title: item.title,
+          tablesource: "2",
+          domain,
+          domainUrl: accumulator.resolvedDomain?.domain_url,
+        });
+        pushUniqueSource(accumulator, {
+          id: String(item.var_id),
+          title: item.title,
+          sourceType: "webapi",
+          resourceType: "dynamic",
+          domain,
+          domainName: accumulator.resolvedDomain?.domain_name,
+          ...(dynUrl ? { url: dynUrl } : {}),
+          toolUsed: name,
+        });
+      }
       return {
         domain,
         total: res.total,
@@ -1325,11 +1459,13 @@ export async function executeAgentTool(
 
       pubs = sortByNewestYear(pubs, (p) => [p.rl_date, p.sch_date, p.title]);
 
-      pubs.slice(0, 8).forEach((pub) => {
-        pushUniqueResource(
-          accumulator,
-          publicationToResource(pub, accumulator.resolvedDomain),
-        );
+      pubs.slice(0, 12).forEach((pub, idx) => {
+        if (idx < 8) {
+          pushUniqueResource(
+            accumulator,
+            publicationToResource(pub, accumulator.resolvedDomain),
+          );
+        }
         const pubUrl =
           pickSpecificBpsUrl(pub.officialUrl) ?? pickSpecificBpsUrl(pub.pdf);
         pushUniqueSource(accumulator, {
@@ -1367,11 +1503,13 @@ export async function executeAgentTool(
         sourceType = "scraper";
       }
 
-      releases.slice(0, 8).forEach((brs) => {
-        pushUniqueResource(
-          accumulator,
-          pressReleaseToResource(brs, accumulator.resolvedDomain),
-        );
+      releases.slice(0, 12).forEach((brs, idx) => {
+        if (idx < 8) {
+          pushUniqueResource(
+            accumulator,
+            pressReleaseToResource(brs, accumulator.resolvedDomain),
+          );
+        }
         const brsUrl =
           pickSpecificBpsUrl(brs.officialUrl) ??
           pickSpecificBpsUrl(brs.pdf) ??
@@ -1412,8 +1550,10 @@ export async function executeAgentTool(
         pushUniqueTable(accumulator, indicatorTable);
       }
 
-      indicators.slice(0, 12).forEach((ind) => {
-        pushUniqueResource(accumulator, indicatorToResource(ind));
+      indicators.slice(0, 15).forEach((ind, idx) => {
+        if (idx < 12) {
+          pushUniqueResource(accumulator, indicatorToResource(ind));
+        }
         const indUrl = pickSpecificBpsUrl(ind.officialUrl);
         pushUniqueSource(accumulator, {
           id: ind.id,

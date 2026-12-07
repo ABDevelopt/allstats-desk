@@ -11,7 +11,9 @@ import {
   Copy,
   ExternalLink,
   MapPin,
+  Pencil,
   RotateCcw,
+  Square,
 } from "lucide-react";
 import { filterSlashSkills, type SlashSkillDef } from "@/lib/agent/slash-skills";
 import { formatRegionLabel } from "@/lib/bps/region-label";
@@ -21,6 +23,7 @@ import { EMIL_ENTER } from "@/lib/motion";
 import { sanitizeBpsHref } from "@/lib/security/client-url";
 import { AllstatsSendIcon } from "./AllstatsBrandIcons";
 import { AgentThinkingLoader } from "./AgentThinkingLoader";
+import { InlinePdfTables } from "./InlinePdfTables";
 import { InlinePublicationCard } from "./InlinePublicationCard";
 
 function getSlashQueryPrefix(value: string): string | null {
@@ -229,8 +232,12 @@ interface ChatPanelProps {
   onExternalDraftConsumed?: () => void;
   onTypingComplete?: (messageId: string) => void;
   onSendMessage: (text: string) => void;
+  onStopGeneration?: () => void;
+  onEditMessage?: (messageId: string, content: string) => void;
+  onRegenerateMessage?: (assistantMessageId: string) => void;
   onSelectMessage: (messageId: string) => void;
   onSelectCitation?: (messageId: string) => void;
+  onSelectTables?: (messageId: string) => void;
 }
 
 export const STARTER_PROMPTS = [
@@ -621,8 +628,12 @@ export function ChatPanel({
   onExternalDraftConsumed,
   onTypingComplete,
   onSendMessage,
+  onStopGeneration,
+  onEditMessage,
+  onRegenerateMessage,
   onSelectMessage,
   onSelectCitation,
+  onSelectTables,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -737,6 +748,7 @@ export function ChatPanel({
           const isActive = !isUser && msg.id === activeMessageId && !!msg.payload;
           const hasPayload = !isUser && !!msg.payload;
           const isCurrentlyTyping = !isUser && !msg.isError && msg.id === typingMessageId;
+          const isLastMessage = msgIdx === messages.length - 1;
           const prevUserQuery =
             msg.isError && msgIdx > 0 && messages[msgIdx - 1]?.role === "user"
               ? messages[msgIdx - 1].content
@@ -749,13 +761,24 @@ export function ChatPanel({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={EMIL_ENTER}
-                className="flex justify-end"
+                className="group flex flex-col items-end gap-1"
               >
                 <div className="max-w-[90%] rounded-[16px] rounded-tr-[6px] bg-[#002b6a] px-3.5 py-2.5 text-white dark:bg-[#003c80] sm:max-w-[85%] sm:px-5 sm:py-3.5">
                   <p className="whitespace-pre-wrap text-xs leading-relaxed sm:text-[16px]">
                     {msg.content}
                   </p>
                 </div>
+                {onEditMessage && !isLoading && (
+                  <button
+                    type="button"
+                    onClick={() => onEditMessage(msg.id, msg.content)}
+                    aria-label="Edit pertanyaan ini"
+                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-medium text-[var(--text-secondary)] opacity-80 transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:opacity-0 sm:group-hover:opacity-100"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Edit</span>
+                  </button>
+                )}
               </motion.div>
             );
           }
@@ -833,16 +856,32 @@ export function ChatPanel({
                         )}
                       </button>
 
+                      {isLastMessage && !isLoading && !isCurrentlyTyping && onRegenerateMessage && (
+                        <button
+                          type="button"
+                          onClick={() => onRegenerateMessage(msg.id)}
+                          aria-label="Buat ulang jawaban ini"
+                          className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] px-3 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Buat Ulang</span>
+                        </button>
+                      )}
+
                       {isActive ? (
-                        <span className="inline-flex min-h-[44px] items-center gap-1.5 px-2 font-semibold text-[var(--text-primary)]">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
-                          Aktif di Panel
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onSelectMessage(msg.id)}
+                          className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-semibold text-[#003c80] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Aktif di Panel</span>
+                        </button>
                       ) : hasPayload ? (
                         <button
                           type="button"
                           onClick={() => onSelectMessage(msg.id)}
-                          className="inline-flex min-h-[44px] items-center rounded-[10px] px-3 text-xs font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-4 transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300"
+                          className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[10px] px-3 text-xs font-semibold text-[#003c80] underline decoration-[#003c80]/40 underline-offset-4 transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300"
                         >
                           Lihat Hasil
                         </button>
@@ -863,6 +902,17 @@ export function ChatPanel({
                     onComplete={() => onTypingComplete?.(msg.id)}
                   />
                 </div>
+
+                {!isCurrentlyTyping && msg.payload && (
+                  <InlinePdfTables
+                    tables={msg.payload.tables}
+                    catalog={msg.payload.pdfTableCatalog}
+                    onOpenTablesTab={() => {
+                      onSelectMessage(msg.id);
+                      onSelectTables?.(msg.id);
+                    }}
+                  />
+                )}
 
                 {msg.isError && prevUserQuery && (
                   <div className="mt-4">
@@ -1029,15 +1079,28 @@ export function ChatPanel({
               aria-label="Ketik pertanyaan statistik BPS"
               className="min-h-[44px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none sm:text-[15.5px]"
             />
-            <button
-              type="submit"
-              disabled={isLoading || !input.trim()}
-              aria-label="Kirim pertanyaan"
-              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#003c80] text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-700 dark:disabled:text-slate-300 sm:w-auto sm:rounded-[12px] sm:px-4"
-            >
-              <AllstatsSendIcon className="h-[18px] w-[18px]" />
-              <span className="hidden sm:inline">Kirim</span>
-            </button>
+            {isLoading && onStopGeneration ? (
+              <button
+                type="button"
+                onClick={onStopGeneration}
+                aria-label="Hentikan pencarian"
+                title="Hentikan pencarian"
+                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-slate-800 text-xs font-semibold text-white transition hover:bg-slate-900 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white sm:w-auto sm:rounded-[12px] sm:px-4"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span className="hidden sm:inline">Hentikan</span>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={isLoading || !input.trim()}
+                aria-label="Kirim pertanyaan"
+                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#003c80] text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-700 dark:disabled:text-slate-300 sm:w-auto sm:rounded-[12px] sm:px-4"
+              >
+                <AllstatsSendIcon className="h-[18px] w-[18px]" />
+                <span className="hidden sm:inline">Kirim</span>
+              </button>
+            )}
           </div>
         </div>
       </form>

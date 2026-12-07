@@ -238,6 +238,16 @@ export interface AgentSourceCitation {
 /** Preferred workspace tab for presenting the primary agent output. */
 export type AgentPreferredTab = "tables" | "charts" | "resources" | "sources";
 
+/** Entry discovered in a BPS publication PDF's table list or table pages. */
+export interface BpsPdfTableCatalogItem {
+  number?: string;
+  title: string;
+  section?: string;
+  printedPage?: number;
+  pdfPage: number;
+  extracted?: boolean;
+}
+
 /** Structured response payload returned by `POST /api/chat` and the Agent Orchestrator. */
 export interface AgentResponsePayload {
   /** Concise grounded answer synthesized from retrieved BPS data (with citations). */
@@ -264,8 +274,20 @@ export interface AgentResponsePayload {
   activeSkill?: string;
   /** Single high-confidence publication match rendered directly in chat with its cover. */
   featuredPublication?: BpsResourceItem;
+  /** Catalog of statistical tables discovered inside a matched publication PDF. */
+  pdfTableCatalog?: BpsPdfTableCatalogItem[];
   /** Server-signed token certifying recent conversation history turns. */
   historyToken?: string;
+  /** Internal structured working memory persisted inside signed historyToken (stripped from HTTP JSON). */
+  workingMemory?: {
+    activeDomainId?: string;
+    activeDomainName?: string;
+    activeYears?: string[];
+    activeTopic?: string;
+    activeIndicators?: string[];
+    recentTableIds?: string[];
+    topicSummary?: string;
+  };
 }
 
 /** Single message item stored in client chat history and sent to `POST /api/chat`. */

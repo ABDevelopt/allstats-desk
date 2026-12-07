@@ -290,27 +290,98 @@ const RANK_STOPWORDS = new Set([
   "kota",
 ]);
 
-function extractItemBestYear(item: Pick<BpsSearchResult, "title" | "date">): number | null {
+const MONTH_NUMBER_MAP: Record<string, number> = {
+  januari: 1,
+  january: 1,
+  jan: 1,
+  februari: 2,
+  february: 2,
+  feb: 2,
+  maret: 3,
+  march: 3,
+  mar: 3,
+  april: 4,
+  apr: 4,
+  mei: 5,
+  may: 5,
+  juni: 6,
+  june: 6,
+  jun: 6,
+  juli: 7,
+  july: 7,
+  jul: 7,
+  agustus: 8,
+  august: 8,
+  ags: 8,
+  aug: 8,
+  september: 9,
+  sep: 9,
+  sept: 9,
+  oktober: 10,
+  october: 10,
+  okt: 10,
+  oct: 10,
+  november: 11,
+  nov: 11,
+  desember: 12,
+  december: 12,
+  des: 12,
+  dec: 12,
+};
+
+/**
+ * Extracts a comparable numeric date key (`YYYYMMDD`) from an item's `date` and/or `title`
+ * so monthly/daily releases (e.g. November 2026 vs Oktober 2026) sort accurately newest-first.
+ */
+export function extractItemRecencyTimestamp(
+  item: { title?: string; date?: string },
+): number {
   let best = 0;
+
+  const updateBest = (year: number, month = 0, day = 0) => {
+    if (year < 1970 || year > 2035) return;
+    const key = year * 10000 + month * 100 + day;
+    if (key > best) best = key;
+  };
+
   const inspect = (text?: string) => {
     if (!text) return;
-    // Strip base-year patterns like "(2018=100)" or "Seri 2010" before reading publication year
     const cleaned = text
       .replace(/\b(?:19|20)\d{2}\s*=\s*100\b/gi, " ")
       .replace(/\bseri\s*(?:19|20)\d{2}\b/gi, " ");
-    const matches = cleaned.match(/\b(19\d{2}|20\d{2})\b/g);
-    if (!matches) return;
-    for (const raw of matches) {
-      const y = Number(raw);
-      if (y >= 1970 && y <= 2035 && y > best) {
-        best = y;
-      }
+
+    // ISO date: YYYY-MM-DD
+    for (const m of cleaned.matchAll(/\b(19\d{2}|20\d{2})-(\d{2})-(\d{2})\b/g)) {
+      updateBest(Number(m[1]), Number(m[2]), Number(m[3]));
+    }
+    // Day Month Year: "4 Desember 2026"
+    for (const m of cleaned.matchAll(
+      /\b(\d{1,2})\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|january|february|march|may|june|july|august|october|december|jan|feb|mar|apr|jun|jul|ags|aug|sep|sept|okt|oct|nov|des|dec)\.?\s+(19\d{2}|20\d{2})\b/gi,
+    )) {
+      const month = MONTH_NUMBER_MAP[m[2].toLowerCase()] ?? 0;
+      updateBest(Number(m[3]), month, Number(m[1]));
+    }
+    // Month Year: "November 2026"
+    for (const m of cleaned.matchAll(
+      /\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|january|february|march|may|june|july|august|october|december|jan|feb|mar|apr|jun|jul|ags|aug|sep|sept|okt|oct|nov|des|dec)\.?\s+(19\d{2}|20\d{2})\b/gi,
+    )) {
+      const month = MONTH_NUMBER_MAP[m[1].toLowerCase()] ?? 0;
+      updateBest(Number(m[2]), month, 0);
+    }
+    // Standalone year
+    for (const m of cleaned.matchAll(/\b(19\d{2}|20\d{2})\b/g)) {
+      updateBest(Number(m[1]), 0, 0);
     }
   };
 
   inspect(item.date);
   inspect(item.title);
-  return best > 0 ? best : null;
+  return best;
+}
+
+function extractItemBestYear(item: Pick<BpsSearchResult, "title" | "date">): number | null {
+  const ts = extractItemRecencyTimestamp(item);
+  return ts > 0 ? Math.floor(ts / 10000) : null;
 }
 
 function computeLexicalScore(query: string, title: string, snippet?: string): number {
@@ -408,12 +479,13 @@ export function scoreSearchResultStage1(
   } else if (detectedYear !== null) {
     const refYear = options.referenceYear ?? Math.max(2026, new Date().getFullYear());
     const age = refYear - detectedYear;
-    if (age <= 1) recencyScore = 1.0; // 2025-2026+
-    else if (age === 2) recencyScore = 0.85; // 2024
-    else if (age <= 4) recencyScore = 0.65; // 2022-2023
-    else if (age <= 6) recencyScore = 0.45; // 2020-2021
-    else if (age <= 8) recencyScore = 0.28; // 2018-2019
-    else recencyScore = 0.1; // < 2018 (stale)
+    if (age <= 0) recencyScore = 1.0; // Current year (2026+)
+    else if (age === 1) recencyScore = 0.9; // Previous year (2025)
+    else if (age === 2) recencyScore = 0.78; // 2024
+    else if (age <= 4) recencyScore = 0.58; // 2022-2023
+    else if (age <= 6) recencyScore = 0.38; // 2020-2021
+    else if (age <= 8) recencyScore = 0.22; // 2018-2019
+    else recencyScore = 0.08; // < 2018 (stale)
   }
 
   // Domain-tier boost ONLY when searching across all domains ("all")
@@ -426,9 +498,15 @@ export function scoreSearchResultStage1(
     else if (/^\d{4}$/.test(d)) domainTierScore = 0.35;
   }
 
+  // When the user does NOT specify a year, give recency higher weight so latest data surfaces first
+  const hasExplicitYear = yearFilter.explicitYears.length > 0;
+  const wHeuristic = hasExplicitYear ? 0.62 : 0.54;
+  const wRecency = hasExplicitYear ? 0.26 : 0.36;
+  const wDomain = hasExplicitYear ? 0.12 : 0.1;
+
   const combinedScore =
     Math.round(
-      (0.62 * heuristicScore + 0.26 * recencyScore + 0.12 * domainTierScore) * 1000,
+      (wHeuristic * heuristicScore + wRecency * recencyScore + wDomain * domainTierScore) * 1000,
     ) / 1000;
 
   return {
@@ -442,6 +520,7 @@ export function scoreSearchResultStage1(
 
 /**
  * Stably sorts search results using Stage-1 Hybrid Relevance + Recency + Domain-Tier scoring.
+ * When the user omits a year, near-tied relevant candidates prefer the newest release date.
  */
 export function rankSearchResults<
   T extends Pick<BpsSearchResult, "title" | "snippet" | "category" | "date" | "domain">,
@@ -452,10 +531,12 @@ export function rankSearchResults<
   const yearFilter = options.explicitYears
     ? { cleanedQuery: options.query, explicitYears: options.explicitYears }
     : extractQueryYearFilter(options.query);
+  const hasExplicitYear = yearFilter.explicitYears.length > 0;
 
   const scored = items.map((item, idx) => ({
     item,
     idx,
+    recencyTs: extractItemRecencyTimestamp(item),
     breakdown: scoreSearchResultStage1(item, {
       ...options,
       ontology,
@@ -466,6 +547,10 @@ export function rankSearchResults<
   return scored
     .sort((a, b) => {
       const diff = b.breakdown.combinedScore - a.breakdown.combinedScore;
+      if (!hasExplicitYear && Math.abs(diff) <= 0.03) {
+        const tsDiff = b.recencyTs - a.recencyTs;
+        if (tsDiff !== 0) return tsDiff;
+      }
       if (Math.abs(diff) > 0.001) return diff;
       return a.idx - b.idx;
     })

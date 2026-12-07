@@ -7,20 +7,35 @@ import {
   AlertTriangle,
   BarChart3,
   BookOpen,
+  Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   ExternalLink,
-  Globe,
+  History,
   Link2,
   MapPin,
+  Search,
   Table2,
   Wrench,
+  X,
 } from "lucide-react";
 import { formatRegionLabel } from "@/lib/bps/region-label";
 import type { AgentResponsePayload, AgentSourceCitation, BpsChartSeries } from "@/lib/bps/types";
 import { EMIL_SPRING, EMIL_STAGE_TRANSITION } from "@/lib/motion";
 import { sanitizeBpsHref } from "@/lib/security/client-url";
+import {
+  BTN_NEUTRAL,
+  BTN_PRIMARY,
+  CHIP,
+  CHIP_OFF,
+  CHIP_ON,
+  INPUT,
+  PANEL,
+  PANEL_LIST,
+} from "@/lib/ui/styles";
 import { DataTableView, type DynamicTableSliceUpdate } from "./DataTableView";
 import { ResourceCards } from "./ResourceCards";
 import { deriveChartsFromTables, TrendChart } from "./TrendChart";
@@ -28,11 +43,22 @@ import { AgentThinkingLoader } from "./AgentThinkingLoader";
 
 export type ResultTab = "tables" | "charts" | "resources" | "sources";
 
+export interface ResultTurnOption {
+  messageId: string;
+  turnIndex: number;
+  question: string;
+  summary: string;
+}
+
 interface ResultPanelProps {
   payload: AgentResponsePayload | null;
   isLoading: boolean;
   activeTab?: ResultTab;
   onTabChange?: (tab: ResultTab) => void;
+  resultTurns?: ResultTurnOption[];
+  activeMessageId?: string | null;
+  onSelectResultTurn?: (messageId: string) => void;
+  preserveActiveTab?: boolean;
 }
 
 const RESOURCE_TYPE_LABELS: Record<AgentSourceCitation["resourceType"], string> = {
@@ -45,23 +71,80 @@ const RESOURCE_TYPE_LABELS: Record<AgentSourceCitation["resourceType"], string> 
   search: "Pencarian Portal",
 };
 
+const RESOURCE_TYPE_ORDER: AgentSourceCitation["resourceType"][] = [
+  "table",
+  "dynamic",
+  "publication",
+  "pressrelease",
+  "indicator",
+  "infographic",
+  "search",
+];
+
 export function ResultPanel({
   payload,
   isLoading,
   activeTab: controlledTab,
   onTabChange,
+  resultTurns = [],
+  activeMessageId = null,
+  onSelectResultTurn,
+  preserveActiveTab = false,
 }: ResultPanelProps) {
   const [internalTab, setInternalTab] = useState<ResultTab>("tables");
   const [citationMenuOpen, setCitationMenuOpen] = useState(false);
+  const [turnMenuOpen, setTurnMenuOpen] = useState(false);
+  const [sourceTypeFilter, setSourceTypeFilter] = useState<
+    "all" | AgentSourceCitation["resourceType"]
+  >("all");
+  const [sourceQuery, setSourceQuery] = useState("");
   const [slicedChartsByTableId, setSlicedChartsByTableId] = useState<
     Record<string, BpsChartSeries>
   >({});
   const citationMenuRef = useRef<HTMLDivElement>(null);
+  const turnMenuRef = useRef<HTMLDivElement>(null);
   const activeTab = controlledTab ?? internalTab;
 
   useEffect(() => {
     setSlicedChartsByTableId({});
+    setSourceTypeFilter("all");
+    setSourceQuery("");
+    setCitationMenuOpen(false);
+    setTurnMenuOpen(false);
   }, [payload]);
+
+  const availableSourceTypes = useMemo(() => {
+    const sources = payload?.sources ?? [];
+    const countsByType = new Map<AgentSourceCitation["resourceType"], number>();
+    for (const src of sources) {
+      countsByType.set(src.resourceType, (countsByType.get(src.resourceType) ?? 0) + 1);
+    }
+    return RESOURCE_TYPE_ORDER.filter((type) => (countsByType.get(type) ?? 0) > 0).map((type) => ({
+      type,
+      label: RESOURCE_TYPE_LABELS[type] ?? type,
+      count: countsByType.get(type) ?? 0,
+    }));
+  }, [payload]);
+
+  const filteredSources = useMemo(() => {
+    const sources = payload?.sources ?? [];
+    const q = sourceQuery.trim().toLowerCase();
+    return sources.filter((src) => {
+      if (sourceTypeFilter !== "all" && src.resourceType !== sourceTypeFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const typeLabel = RESOURCE_TYPE_LABELS[src.resourceType] ?? src.resourceType;
+      const region = formatRegionLabel(src.domain, src.domainName);
+      const haystack = [src.title, typeLabel, region, src.domain, src.domainName, src.period]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [payload, sourceTypeFilter, sourceQuery]);
+
+  const isSourceFiltered = sourceTypeFilter !== "all" || sourceQuery.trim().length > 0;
 
   const handleActiveSliceChange = useCallback((slice: DynamicTableSliceUpdate) => {
     setSlicedChartsByTableId((prev) => {
@@ -77,8 +160,12 @@ export function ResultPanel({
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (citationMenuRef.current && !citationMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (citationMenuRef.current && !citationMenuRef.current.contains(target)) {
         setCitationMenuOpen(false);
+      }
+      if (turnMenuRef.current && !turnMenuRef.current.contains(target)) {
+        setTurnMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -137,22 +224,22 @@ export function ResultPanel({
   };
 
   const handleDownloadCitations = (format: "txt" | "bib" | "json") => {
-    if (!payload || payload.sources.length === 0) return;
+    if (!payload || filteredSources.length === 0) return;
     setCitationMenuOpen(false);
 
     if (format === "txt") {
-      triggerDownloadText(buildCitationsText(payload.sources), "sitasi-bps.txt", "text/plain");
+      triggerDownloadText(buildCitationsText(filteredSources), "sitasi-bps.txt", "text/plain");
       toast.success("Daftar sitasi (.txt) berhasil diunduh.");
       return;
     }
 
     if (format === "bib") {
-      triggerDownloadText(buildCitationsBibtex(payload.sources), "sitasi-bps.bib", "application/x-bibtex");
+      triggerDownloadText(buildCitationsBibtex(filteredSources), "sitasi-bps.bib", "application/x-bibtex");
       toast.success("Daftar sitasi BibTeX (.bib) berhasil diunduh.");
       return;
     }
 
-    const cleanSources = payload.sources.map((src) => {
+    const cleanSources = filteredSources.map((src) => {
       const safeUrl = sanitizeBpsHref(src.url);
       return {
         title: src.title,
@@ -167,9 +254,9 @@ export function ResultPanel({
   };
 
   const handleCopyCitations = async () => {
-    if (!payload || payload.sources.length === 0) return;
+    if (!payload || filteredSources.length === 0) return;
     try {
-      await navigator.clipboard.writeText(buildCitationsText(payload.sources));
+      await navigator.clipboard.writeText(buildCitationsText(filteredSources));
       toast.success("Daftar sitasi berhasil disalin.");
     } catch {
       toast.error("Gagal menyalin daftar sitasi.");
@@ -214,7 +301,7 @@ export function ResultPanel({
     return deriveChartsFromTables(payload.tables).length;
   }, [payload, syncedCharts]);
 
-  // Honor preferredTab when non-empty, otherwise pick the most useful non-empty tab
+  // Honor restored/explicit tab if non-empty, else preferredTab, else first non-empty tab
   useEffect(() => {
     if (!payload) return;
 
@@ -224,6 +311,10 @@ export function ResultPanel({
       resources: payload.resources.length > 0,
       sources: payload.sources.length > 0,
     };
+
+    if (preserveActiveTab && tabHasItems[activeTab]) {
+      return;
+    }
 
     if (payload.preferredTab && tabHasItems[payload.preferredTab]) {
       setActiveTab(payload.preferredTab);
@@ -241,6 +332,22 @@ export function ResultPanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payload, effectiveChartCount]);
+
+  const activeTurnIdx = useMemo(() => {
+    if (resultTurns.length === 0) return -1;
+    if (activeMessageId) {
+      const idx = resultTurns.findIndex((t) => t.messageId === activeMessageId);
+      if (idx >= 0) return idx;
+    }
+    return resultTurns.length - 1;
+  }, [resultTurns, activeMessageId]);
+
+  const activeTurn = activeTurnIdx >= 0 ? resultTurns[activeTurnIdx] : null;
+  const prevTurn = activeTurnIdx > 0 ? resultTurns[activeTurnIdx - 1] : null;
+  const nextTurn =
+    activeTurnIdx >= 0 && activeTurnIdx < resultTurns.length - 1
+      ? resultTurns[activeTurnIdx + 1]
+      : null;
 
   const counts = {
     tables: payload?.tables.length ?? 0,
@@ -266,6 +373,105 @@ export function ResultPanel({
       aria-label="Panel Hasil Analisis Statistik BPS"
       className="flex h-full min-h-0 flex-col bg-[var(--bg-app)]"
     >
+      {/* Multi-turn Result Switcher: lets users jump back to any prior chat turn's result panel */}
+      {resultTurns.length > 1 && activeTurn && onSelectResultTurn && (
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] px-3 py-1.5 dark:border-slate-800 sm:px-7">
+          <div className="relative min-w-0 flex-1" ref={turnMenuRef}>
+            <button
+              type="button"
+              onClick={() => setTurnMenuOpen((prev) => !prev)}
+              aria-expanded={turnMenuOpen}
+              aria-haspopup="listbox"
+              className="inline-flex min-h-[44px] max-w-full cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1.5 text-left text-xs transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+            >
+              <History
+                className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300"
+                aria-hidden="true"
+              />
+              <span className="shrink-0 font-semibold tabular-nums text-[#003c80] dark:text-sky-300">
+                Hasil #{activeTurn.turnIndex}/{resultTurns.length}
+              </span>
+              <span className="min-w-0 truncate text-[var(--text-secondary)]">
+                {activeTurn.question}
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)] transition-transform ${
+                  turnMenuOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {turnMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Pilih hasil dari giliran percakapan"
+                className="absolute top-full left-0 z-30 mt-1 max-h-[300px] w-[min(92vw,420px)] overflow-y-auto rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-lg"
+              >
+                {resultTurns.map((turn) => {
+                  const selected = turn.messageId === activeTurn.messageId;
+                  return (
+                    <button
+                      key={turn.messageId}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => {
+                        onSelectResultTurn(turn.messageId);
+                        setTurnMenuOpen(false);
+                      }}
+                      className={`flex min-h-[44px] w-full cursor-pointer items-start justify-between gap-2.5 rounded-[8px] px-3 py-2 text-left transition ${
+                        selected
+                          ? "bg-[#003c80]/10 text-[#003c80] dark:bg-sky-400/15 dark:text-sky-200"
+                          : "text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-semibold">
+                          <span className="mr-1.5 tabular-nums opacity-75">
+                            {turn.turnIndex}.
+                          </span>
+                          {turn.question}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] text-[var(--text-secondary)]">
+                          {turn.summary}
+                        </span>
+                      </span>
+                      {selected && (
+                        <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              disabled={!prevTurn}
+              onClick={() => prevTurn && onSelectResultTurn(prevTurn.messageId)}
+              aria-label="Hasil giliran sebelumnya"
+              title="Hasil sebelumnya"
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              disabled={!nextTurn}
+              onClick={() => nextTurn && onSelectResultTurn(nextTurn.messageId)}
+              aria-label="Hasil giliran berikutnya"
+              title="Hasil berikutnya"
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Compact single-row horizontal swipeable underline tabs on mobile, wrapped row on desktop */}
       <div className="bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-7">
         <div
@@ -403,129 +609,222 @@ export function ResultPanel({
                   <div className="flex flex-col items-center justify-center rounded-[16px] bg-[var(--bg-surface)] px-7 py-16 text-center shadow-[var(--surface-shadow)]">
                     <Link2 className="mb-3.5 h-9 w-9 text-[var(--text-secondary)] opacity-60" aria-hidden="true" />
                     <p className="text-sm font-semibold text-[var(--text-primary)]">
-                      Tidak ada daftar sitasi sumber
+                      Tidak ada daftar hasil pencarian atau sitasi
                     </p>
                     <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                      Ajukan pertanyaan statistik baru untuk melihat daftar sumber resmi yang digunakan.
+                      Ajukan pertanyaan statistik baru untuk melihat seluruh hasil relevan dan sumber bps.go.id.
                     </p>
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--surface-shadow)] sm:px-5">
-                      <p className="text-xs font-semibold text-[var(--text-primary)]">
-                        {payload.sources.length} Sumber Resmi BPS
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleCopyCitations}
-                          className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
-                        >
-                          <Copy className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
-                          Salin
-                        </button>
-                        <div className="relative" ref={citationMenuRef}>
+                    <div className={`${PANEL} space-y-3 p-4 sm:p-5`}>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-xs font-semibold tabular-nums text-[var(--text-primary)] sm:text-sm">
+                          {isSourceFiltered
+                            ? `${filteredSources.length} dari ${payload.sources.length} Hasil Relevan & Sumber`
+                            : `${payload.sources.length} Hasil Relevan & Sumber`}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => setCitationMenuOpen((prev) => !prev)}
-                            aria-expanded={citationMenuOpen}
-                            aria-haspopup="menu"
-                            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                            onClick={handleCopyCitations}
+                            disabled={filteredSources.length === 0}
+                            className={BTN_NEUTRAL}
                           >
-                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Unduh Sitasi</span>
-                            <ChevronDown className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+                            <Copy className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                            Salin
                           </button>
-                          {citationMenuOpen && (
-                            <div
-                              role="menu"
-                              className="absolute right-0 z-20 mt-1.5 w-40 overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-lg"
+                          <div className="relative" ref={citationMenuRef}>
+                            <button
+                              type="button"
+                              onClick={() => setCitationMenuOpen((prev) => !prev)}
+                              disabled={filteredSources.length === 0}
+                              aria-expanded={citationMenuOpen}
+                              aria-haspopup="menu"
+                              className={BTN_PRIMARY}
                             >
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => handleDownloadCitations("txt")}
-                                className="flex min-h-[40px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Unduh Sitasi</span>
+                              <ChevronDown className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+                            </button>
+                            {citationMenuOpen && (
+                              <div
+                                role="menu"
+                                className="absolute right-0 z-20 mt-1.5 w-40 overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-lg"
                               >
-                                Teks (.txt)
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => handleDownloadCitations("bib")}
-                                className="flex min-h-[40px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
-                              >
-                                BibTeX (.bib)
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => handleDownloadCitations("json")}
-                                className="flex min-h-[40px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
-                              >
-                                JSON (.json)
-                              </button>
-                            </div>
-                          )}
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => handleDownloadCitations("txt")}
+                                  className="flex min-h-[44px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                                >
+                                  Teks (.txt)
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => handleDownloadCitations("bib")}
+                                  className="flex min-h-[44px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                                >
+                                  BibTeX (.bib)
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => handleDownloadCitations("json")}
+                                  className="flex min-h-[44px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                                >
+                                  JSON (.json)
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    {payload.sources.map((src, idx) => {
-                      const isPortal = src.sourceType !== "webapi";
-                      const safeUrl = sanitizeBpsHref(src.url);
-                      return (
-                        <div
-                          key={`${src.id ?? src.title}-${idx}`}
-                          className="flex flex-wrap items-start justify-between gap-4 rounded-[16px] bg-[var(--bg-surface)] p-5 shadow-[var(--surface-shadow)] sm:p-6"
-                        >
-                          <div className="min-w-0 flex-1 space-y-2.5">
-                            <h3 className="text-xs font-semibold leading-snug text-[var(--text-primary)] sm:text-sm">
-                              {src.title}
-                            </h3>
-
-                            <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
-                              {isPortal && (
-                                <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-semibold text-[var(--text-primary)]">
-                                  <Globe className="h-3.5 w-3.5 text-[#27630a] dark:text-lime-300" aria-hidden="true" />
-                                  Portal bps.go.id
-                                </span>
-                              )}
-
-                              <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-primary)]">
-                                {RESOURCE_TYPE_LABELS[src.resourceType] ?? src.resourceType}
-                              </span>
-
-                              {(src.domainName || src.domain) && (
-                                <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[var(--text-secondary)]">
-                                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                                  Wilayah: {formatRegionLabel(src.domain, src.domainName)}
-                                </span>
-                              )}
-
-                              {src.period && (
-                                <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-primary)]">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-[#e27303]" aria-hidden="true" />
-                                  Periode: {src.period}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {safeUrl && (
-                            <a
-                              href={safeUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                      {payload.sources.length > 6 && (
+                        <div className="relative">
+                          <Search
+                            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
+                            aria-hidden="true"
+                          />
+                          <input
+                            type="search"
+                            value={sourceQuery}
+                            onChange={(e) => setSourceQuery(e.target.value)}
+                            placeholder="Saring daftar hasil berdasarkan judul, wilayah, atau periode..."
+                            aria-label="Saring daftar hasil relevan dan sumber"
+                            className={`${INPUT} pr-10 pl-10`}
+                          />
+                          {sourceQuery && (
+                            <button
+                              type="button"
+                              onClick={() => setSourceQuery("")}
+                              aria-label="Hapus kata kunci filter"
+                              className="absolute top-1/2 right-0.5 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                             >
-                              <ExternalLink className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
-                              Halaman Konten
-                            </a>
+                              <X className="h-4 w-4" aria-hidden="true" />
+                            </button>
                           )}
                         </div>
-                      );
-                    })}
+                      )}
+
+                      {availableSourceTypes.length >= 2 && (
+                        <div
+                          role="group"
+                          aria-label="Filter jenis sumber"
+                          className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSourceTypeFilter("all")}
+                            aria-pressed={sourceTypeFilter === "all"}
+                            className={`${CHIP} ${sourceTypeFilter === "all" ? CHIP_ON : CHIP_OFF}`}
+                          >
+                            <span>Semua</span>
+                            <span className="tabular-nums opacity-80">{payload.sources.length}</span>
+                          </button>
+                          {availableSourceTypes.map((item) => {
+                            const active = sourceTypeFilter === item.type;
+                            return (
+                              <button
+                                key={item.type}
+                                type="button"
+                                onClick={() => setSourceTypeFilter(item.type)}
+                                aria-pressed={active}
+                                className={`${CHIP} ${active ? CHIP_ON : CHIP_OFF}`}
+                              >
+                                <span>{item.label}</span>
+                                <span className="tabular-nums opacity-80">{item.count}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {filteredSources.length === 0 ? (
+                      <div className={`${PANEL} flex flex-col items-center justify-center px-6 py-12 text-center`}>
+                        <p className="text-sm font-semibold text-[var(--text-primary)]">
+                          Tidak ada hasil yang cocok dengan filter
+                        </p>
+                        <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                          Ubah kata kunci atau pilih kategori lain untuk melihat seluruh daftar hasil.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSourceTypeFilter("all");
+                            setSourceQuery("");
+                          }}
+                          className={`${BTN_NEUTRAL} mt-4`}
+                        >
+                          Reset Filter
+                        </button>
+                      </div>
+                    ) : (
+                      <ol className={PANEL_LIST}>
+                        {filteredSources.map((src, idx) => {
+                          const safeUrl = sanitizeBpsHref(src.url);
+                          const regionLabel =
+                            src.domainName || src.domain
+                              ? formatRegionLabel(src.domain, src.domainName)
+                              : "";
+                          return (
+                            <li
+                              key={`${src.resourceType}-${src.id ?? src.title}-${idx}`}
+                              className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:flex-nowrap sm:gap-4 sm:px-5"
+                            >
+                              <div className="flex min-w-0 flex-1 items-start gap-3">
+                                <span
+                                  aria-hidden="true"
+                                  className="mt-0.5 w-6 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--text-secondary)]"
+                                >
+                                  {idx + 1}.
+                                </span>
+                                <div className="min-w-0 flex-1 space-y-2">
+                                  <h3 className="text-xs font-semibold leading-snug text-[var(--text-primary)] sm:text-sm">
+                                    {src.title}
+                                  </h3>
+
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+                                    <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 font-medium text-[var(--text-primary)]">
+                                      {RESOURCE_TYPE_LABELS[src.resourceType] ?? src.resourceType}
+                                    </span>
+
+                                    {regionLabel && (
+                                      <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
+                                        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        <span>{regionLabel}</span>
+                                      </span>
+                                    )}
+
+                                    {src.period && (
+                                      <span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-[var(--text-secondary)]">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-[#e27303]" aria-hidden="true" />
+                                        <span>{src.period}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {safeUrl && (
+                                <a
+                                  href={safeUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={`${BTN_NEUTRAL} shrink-0`}
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                                  <span>Buka</span>
+                                </a>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    )}
                   </div>
                 )}
 

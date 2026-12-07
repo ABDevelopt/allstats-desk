@@ -166,6 +166,36 @@ describe("Layer 1: search-utils (Hygiene, Year Extraction, Hybrid Ranker, Resili
       });
       expect(rankedScoped[0].id).toBe("kab");
     });
+
+    it("prioritizes latest year and latest month when the user omits a year", () => {
+      const items = [
+        {
+          id: "jan2026",
+          title: "Perkembangan Indeks Harga Konsumen Januari 2026 Provinsi Bali",
+          date: "2026-02-02",
+          domain: "5100",
+        },
+        {
+          id: "nov2025",
+          title: "Perkembangan Indeks Harga Konsumen November 2025 Provinsi Bali",
+          date: "2025-12-01",
+          domain: "5100",
+        },
+        {
+          id: "nov2026",
+          title: "Perkembangan Indeks Harga Konsumen November 2026 Provinsi Bali",
+          date: "2026-12-01",
+          domain: "5100",
+        },
+      ];
+
+      const ranked = rankSearchResults(items, {
+        query: "perkembangan indeks harga konsumen provinsi bali",
+        requestedDomain: "5100",
+        referenceYear: 2026,
+      });
+      expect(ranked.map((r) => r.id)).toEqual(["nov2026", "jan2026", "nov2025"]);
+    });
   });
 
   describe("fetchWithDedupAndRetry (Zero TTL Cache + In-Flight Dedup + Transient Retry)", () => {

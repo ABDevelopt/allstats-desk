@@ -7,6 +7,8 @@ const mockRunBpsDataAgent = vi.fn();
 
 vi.mock("@/lib/agent/orchestrator", () => ({
   runBpsDataAgent: (...args: unknown[]) => mockRunBpsDataAgent(...args),
+  isAbortError: (err: unknown) =>
+    Boolean(err && typeof err === "object" && (err as { name?: unknown }).name === "AbortError"),
   sanitizeErrorMessage: (err: unknown) =>
     err instanceof Error ? err.message.replace(/secret/gi, "[REDACTED]") : "error",
 }));

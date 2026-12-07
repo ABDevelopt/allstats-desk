@@ -4,6 +4,7 @@
  */
 
 import { FALLBACK_DOMAINS } from "./domain-resolver";
+import { extractItemRecencyTimestamp } from "./search-utils";
 import type { BpsDomain, BpsResourceItem } from "./types";
 import { isSafeBpsHttpsUrl, sanitizeClientImageUrl } from "@/lib/security/client-url";
 
@@ -161,6 +162,16 @@ export function isPublicationResource(item: BpsResourceItem): boolean {
   return false;
 }
 
+export function isPressReleasePdfResource(item: BpsResourceItem): boolean {
+  if (item.kind === "pressrelease") {
+    return Boolean(item.pdfUrl) || /\/(?:id|en)\/pressrelease\//i.test(item.officialUrl ?? "");
+  }
+  if (item.officialUrl && /\/(?:id|en)\/pressrelease\//i.test(item.officialUrl)) {
+    return true;
+  }
+  return false;
+}
+
 function normalizePhrase(text: string): string {
   return text
     .toLowerCase()
@@ -225,6 +236,7 @@ export interface PublicationMatchScore {
   exactTitleMatch: boolean;
   yearStatus: "exact" | "none" | "mismatch";
   bestYear: number;
+  bestDateKey: number;
   seriesKey: string;
 }
 
@@ -256,6 +268,7 @@ export function scorePublicationMatch(
   const dateYears = extractYears(item.date ?? "");
   const pubYears = Array.from(new Set([...titleYears, ...dateYears])).sort((a, b) => b - a);
   const bestYear = pubYears[0] ?? 0;
+  const bestDateKey = extractItemRecencyTimestamp({ title: item.title, date: item.date });
 
   let yearStatus: "exact" | "none" | "mismatch" = "none";
   if (queryYears.length > 0) {
@@ -275,6 +288,7 @@ export function scorePublicationMatch(
       exactTitleMatch: false,
       yearStatus,
       bestYear,
+      bestDateKey,
       seriesKey,
     };
   }
@@ -337,6 +351,7 @@ export function scorePublicationMatch(
     exactTitleMatch,
     yearStatus,
     bestYear,
+    bestDateKey,
     seriesKey,
   };
 }
@@ -354,7 +369,7 @@ export function findDirectPublicationMatch(
   const { skillCommand } = options;
   if (
     skillCommand &&
-    ["/table", "/dinamis", "/brs", "/infographic", "/indikator"].includes(skillCommand)
+    ["/table", "/dinamis", "/infographic", "/indikator"].includes(skillCommand)
   ) {
     return null;
   }
@@ -372,13 +387,18 @@ export function findDirectPublicationMatch(
     return null;
   }
 
-  const pubCandidates = resources.filter(isPublicationResource);
+  const pubCandidates = resources.filter((item) => {
+    if (skillCommand === "/publikasi") return isPublicationResource(item);
+    if (skillCommand === "/brs") return isPressReleasePdfResource(item);
+    return isPublicationResource(item) || isPressReleasePdfResource(item);
+  });
   if (pubCandidates.length === 0) return null;
 
   const isQuantitativeLead =
     QUANTITATIVE_INTENT_RE.test(cleanQuery) &&
     !EXPLICIT_PUBLICATION_INTENT_RE.test(cleanQuery) &&
-    skillCommand !== "/publikasi";
+    skillCommand !== "/publikasi" &&
+    skillCommand !== "/brs";
 
   const scored = pubCandidates
     .map((item) => scorePublicationMatch(cleanQuery, item, options))
@@ -387,14 +407,16 @@ export function findDirectPublicationMatch(
   if (scored.length === 0) return null;
 
   scored.sort((a, b) => {
-    // Primary: higher match score (with tolerance for same-series year editions)
+    // Primary: higher match score (with tolerance for same-series year/month editions)
     const sameSeries = a.seriesKey && a.seriesKey === b.seriesKey;
     if (sameSeries) {
       if (a.yearStatus === "exact" && b.yearStatus !== "exact") return -1;
       if (b.yearStatus === "exact" && a.yearStatus !== "exact") return 1;
+      if (b.bestDateKey !== a.bestDateKey) return b.bestDateKey - a.bestDateKey;
       if (b.bestYear !== a.bestYear) return b.bestYear - a.bestYear;
     }
     if (Math.abs(b.score - a.score) > 0.015) return b.score - a.score;
+    if (b.bestDateKey !== a.bestDateKey) return b.bestDateKey - a.bestDateKey;
     if (b.bestYear !== a.bestYear) return b.bestYear - a.bestYear;
     // Tie-breaker: richer publication metadata (cover + pdf)
     const richA = Number(Boolean(a.item.coverUrl)) + Number(Boolean(a.item.pdfUrl));

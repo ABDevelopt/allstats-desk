@@ -19,6 +19,7 @@ import {
 } from "./ontology";
 import {
   cleanSearchResultTitle,
+  extractItemRecencyTimestamp,
   extractQueryYearFilter,
   fetchWithDedupAndRetry,
   rankSearchResults,
@@ -510,8 +511,22 @@ export async function globalSearchBps(
     }
   }
 
-  // 2. Recency rescue: if `sort=relevansi` returned only stale pre-2020 docs, supplement with `sort=terbaru`
-  if (page === 1 && areAllDatedResultsStale(merged, yearFilter.explicitYears)) {
+  // 2. Recency supplement: when user did NOT specify a year and `sort=relevansi` lacks
+  // fresh current/prior-year hits (or all dated results are stale), supplement with `sort=terbaru`.
+  const currentRefYear = Math.max(2026, new Date().getFullYear());
+  const recentHitCount =
+    yearFilter.explicitYears.length === 0
+      ? merged.filter((item) => {
+          const ts = extractItemRecencyTimestamp(item);
+          return ts > 0 && Math.floor(ts / 10000) >= currentRefYear - 1;
+        }).length
+      : 0;
+  const needsRecencySupplement =
+    page === 1 &&
+    (areAllDatedResultsStale(merged, yearFilter.explicitYears) ||
+      (yearFilter.explicitYears.length === 0 && merged.length > 0 && recentHitCount === 0));
+
+  if (needsRecencySupplement) {
     const newestHits = await fetchGlobalSearchPage(
       effectiveQ,
       content,
