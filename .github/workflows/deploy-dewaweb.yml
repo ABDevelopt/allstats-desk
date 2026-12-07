@@ -60,7 +60,7 @@ jobs:
             .next \
             public \
             server.js \
-            next.config.ts \
+            next.config.mjs \
             package.json \
             package-lock.json \
             $EXTRA_PATHS
@@ -142,7 +142,8 @@ jobs:
 
           # Update runtime entrypoints and manifests (keeps .env / .env.local untouched)
           cp -f .deploy-stage/server.js server.js
-          cp -f .deploy-stage/next.config.ts next.config.ts
+          cp -f .deploy-stage/next.config.mjs next.config.mjs
+          rm -f next.config.ts
           cp -f .deploy-stage/package.json package.json
           cp -f .deploy-stage/package-lock.json package-lock.json
 

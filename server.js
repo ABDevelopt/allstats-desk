@@ -49,8 +49,11 @@ app
 
       const forceExitTimer = setTimeout(() => {
         console.error("> Graceful shutdown timed out, forcing exit.");
+        if (typeof server.closeAllConnections === "function") {
+          server.closeAllConnections();
+        }
         process.exit(1);
-      }, 10_000);
+      }, 5_000);
       if (typeof forceExitTimer.unref === "function") {
         forceExitTimer.unref();
       }

@@ -162,6 +162,11 @@ async function loadLocalOnnxCrossEncoder(
   if (localOnly) {
     transformers.env.allowRemoteModels = false;
   }
+  const onnxWasm = transformers.env.backends?.onnx?.wasm;
+  if (onnxWasm) {
+    onnxWasm.numThreads = 1;
+    onnxWasm.proxy = false;
+  }
 
   const [tokenizer, model] = await Promise.all([
     transformers.AutoTokenizer.from_pretrained(modelId, {
