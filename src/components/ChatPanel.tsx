@@ -1,26 +1,34 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import {
   AlertCircle,
+  BarChart3,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Copy,
   ExternalLink,
   MapPin,
+  Network,
   Pencil,
   RotateCcw,
   Square,
+  Table2,
 } from "lucide-react";
 import { filterSlashSkills, type SlashSkillDef } from "@/lib/agent/slash-skills";
 import { formatRegionLabel } from "@/lib/bps/region-label";
-import type { ChatMessage } from "@/lib/bps/types";
+import type { AgentPreferredTab, AgentProgressEvent, AgentResponsePayload, ChatMessage } from "@/lib/bps/types";
 import { getTypingStepMs, tokenizeMarkdownForTyping } from "@/lib/chat/typing";
 import { EMIL_ENTER } from "@/lib/motion";
 import { sanitizeBpsHref } from "@/lib/security/client-url";
+import { openCommandPalette } from "@/lib/ui/command-palette-events";
+import { ARTIFACT_CARD, KBD_HINT, THOUGHT_RAIL } from "@/lib/ui/styles";
 import { AllstatsSendIcon } from "./AllstatsBrandIcons";
 import { AgentThinkingLoader } from "./AgentThinkingLoader";
 import { InlinePdfTables } from "./InlinePdfTables";
@@ -223,11 +231,72 @@ function formatHumanSteps(toolsCalled: string[] | undefined): string[] {
   return unique;
 }
 
+interface PrimaryArtifactSummary {
+  tab: AgentPreferredTab;
+  title: string;
+  meta: string;
+}
+
+function stripPlainTitle(value: string): string {
+  return value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+export function describePrimaryArtifact(payload: AgentResponsePayload): PrimaryArtifactSummary | null {
+  const pref = payload.preferredTab;
+  const hasTables = payload.tables.length > 0;
+  const hasCharts = payload.charts.length > 0;
+  const hasResources = payload.resources.length > 0;
+
+  if (!hasTables && !hasCharts && !hasResources) return null;
+
+  const targetTab: AgentPreferredTab =
+    pref === "charts" && hasCharts
+      ? "charts"
+      : pref === "resources" && hasResources
+        ? "resources"
+        : hasTables
+          ? "tables"
+          : hasCharts
+            ? "charts"
+            : "resources";
+
+  if (targetTab === "tables") {
+    const first = payload.tables[0]!;
+    const extras: string[] = [`${first.rows.length} baris`];
+    if (payload.tables.length > 1) extras.push(`${payload.tables.length} tabel`);
+    if (hasCharts) extras.push(`${payload.charts.length} grafik`);
+    return {
+      tab: "tables",
+      title: stripPlainTitle(first.title) || "Tabel Statistik BPS",
+      meta: extras.join(" · "),
+    };
+  }
+
+  if (targetTab === "charts") {
+    const first = payload.charts[0]!;
+    const extras: string[] = [`${first.data.length} titik data`];
+    if (payload.charts.length > 1) extras.push(`${payload.charts.length} grafik`);
+    return {
+      tab: "charts",
+      title: stripPlainTitle(first.title) || "Grafik Statistik BPS",
+      meta: extras.join(" · "),
+    };
+  }
+
+  const first = payload.resources[0]!;
+  return {
+    tab: "resources",
+    title: stripPlainTitle(first.title) || "Publikasi & Rujukan BPS",
+    meta: `${payload.resources.length} dokumen`,
+  };
+}
+
 interface ChatPanelProps {
   threadKey?: string;
   messages: ChatMessage[];
   activeMessageId: string | null;
   isLoading: boolean;
+  progressEvents?: AgentProgressEvent[];
   typingMessageId?: string | null;
   externalDraft?: string | null;
   onExternalDraftConsumed?: () => void;
@@ -239,6 +308,7 @@ interface ChatPanelProps {
   onSelectMessage: (messageId: string) => void;
   onSelectCitation?: (messageId: string) => void;
   onSelectTables?: (messageId: string) => void;
+  onOpenResultTab?: (messageId: string, tab: AgentPreferredTab) => void;
   hasFloatingSidebarToggle?: boolean;
   hasFloatingResultToggle?: boolean;
 }
@@ -627,6 +697,7 @@ export function ChatPanel({
   messages,
   activeMessageId,
   isLoading,
+  progressEvents,
   typingMessageId,
   externalDraft,
   onExternalDraftConsumed,
@@ -638,6 +709,7 @@ export function ChatPanel({
   onSelectMessage,
   onSelectCitation,
   onSelectTables,
+  onOpenResultTab,
   hasFloatingSidebarToggle = false,
   hasFloatingResultToggle = false,
 }: ChatPanelProps) {
@@ -952,19 +1024,62 @@ export function ChatPanel({
                   </div>
                 )}
 
-                {/* Completed Chain-of-Thought Trace (vertical checklist stepper) */}
+                {!isCurrentlyTyping && msg.payload && (() => {
+                  const primaryArtifact = describePrimaryArtifact(msg.payload);
+                  if (!primaryArtifact) return null;
+                  const ArtifactIcon =
+                    primaryArtifact.tab === "charts"
+                      ? BarChart3
+                      : primaryArtifact.tab === "resources"
+                        ? BookOpen
+                        : Table2;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectMessage(msg.id);
+                        if (onOpenResultTab) {
+                          onOpenResultTab(msg.id, primaryArtifact.tab);
+                        } else if (primaryArtifact.tab === "tables") {
+                          onSelectTables?.(msg.id);
+                        }
+                      }}
+                      className={`mt-4 ${ARTIFACT_CARD}`}
+                    >
+                      <span className="flex min-w-0 flex-1 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-slate-200/80 bg-[var(--bg-surface)] text-[#003c80] dark:border-slate-800 dark:text-sky-300">
+                          <ArtifactIcon className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-xs font-semibold text-[var(--text-primary)] sm:text-[13px]">
+                            {primaryArtifact.title}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[11px] tabular-nums text-[var(--text-secondary)]">
+                            {primaryArtifact.meta}
+                          </span>
+                        </span>
+                      </span>
+                      <ChevronRight
+                        className="h-4 w-4 shrink-0 text-[var(--text-secondary)]"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })()}
+
+                {/* Completed Chain-of-Thought Trace (unified Antigravity vertical rail) */}
                 {!isCurrentlyTyping && (() => {
                   const steps = msg.payload ? formatHumanSteps(msg.payload.toolsCalled) : [];
                   if (steps.length === 0) return null;
                   return (
-                    <details className="group mt-4 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-1 text-xs transition-colors">
+                    <details className={`${THOUGHT_RAIL} group mt-3.5 px-3.5 py-1 text-xs transition-colors`}>
                       <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
                         <span className="inline-flex items-center gap-2">
                           <CheckCircle2
                             className="h-4 w-4 shrink-0 text-[#1f630e] dark:text-lime-400"
                             aria-hidden="true"
                           />
-                          <span>Lihat {steps.length} langkah penelusuran</span>
+                          <span>Ditelusuri dalam {steps.length} langkah</span>
                         </span>
                         <ChevronDown
                           className="h-4 w-4 shrink-0 opacity-70 transition-transform duration-200 group-open:rotate-180"
@@ -981,10 +1096,10 @@ export function ChatPanel({
                                   <Check className="h-3 w-3 stroke-[2.5]" />
                                 </span>
                                 {!isLast && (
-                                  <span className="my-1 w-[1.5px] flex-1 min-h-[12px] rounded-full bg-gradient-to-b from-[#1f630e]/35 to-[var(--border-subtle)] dark:from-lime-400/35" />
+                                  <span className="my-1 w-[1.5px] flex-1 min-h-[12px] rounded-full bg-[#1f630e]/35 dark:bg-lime-400/35" />
                                 )}
                               </div>
-                              <div className={`min-w-0 flex-1 pt-0.5 ${isLast ? "pb-0.5" : "pb-3"}`}>
+                              <div className={`min-w-0 flex-1 pt-0.5 ${isLast ? "pb-0.5" : "pb-2.5"}`}>
                                 <p className="text-[13px] leading-snug text-[var(--text-primary)]">
                                   {stepLabel}
                                 </p>
@@ -1050,6 +1165,26 @@ export function ChatPanel({
                     )}
                   </div>
                 )}
+
+                {/* Contextual links to related BPS statistical ontology concepts */}
+                {!isCurrentlyTyping &&
+                  msg.payload?.relatedConcepts &&
+                  msg.payload.relatedConcepts.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      {msg.payload.relatedConcepts.slice(0, 2).map((concept) => (
+                        <Link
+                          key={concept.id}
+                          href={`/ontology?concept=${encodeURIComponent(concept.id)}`}
+                          transitionTypes={["to-ontology"]}
+                          title={concept.summary || `Lihat definisi ${concept.label} di Ontologi BPS`}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[#003c80]/30 hover:text-[#003c80] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:hover:border-sky-400/35 dark:hover:text-sky-300"
+                        >
+                          <Network className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                          <span>Konsep: {concept.label}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
               </div>
             </motion.div>
           );
@@ -1058,6 +1193,7 @@ export function ChatPanel({
         {isLoading && (
           <AgentThinkingLoader
             query={messages.filter((m) => m.role === "user").at(-1)?.content}
+            progressEvents={progressEvents}
           />
         )}
             </motion.div>
@@ -1136,6 +1272,15 @@ export function ChatPanel({
                 <span className="hidden truncate text-[11px] text-[var(--text-secondary)]/80 md:inline">
                   Enter kirim · Shift+Enter baris baru
                 </span>
+                <button
+                  type="button"
+                  onClick={openCommandPalette}
+                  aria-label="Buka palet perintah cepat (Ctrl+K)"
+                  title="Buka palet perintah cepat (Ctrl+K)"
+                  className="hidden min-h-[32px] cursor-pointer items-center gap-1 rounded-[8px] px-1.5 text-[11px] text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:inline-flex"
+                >
+                  <kbd className={KBD_HINT}>Ctrl+K</kbd>
+                </button>
               </div>
 
               {isLoading && onStopGeneration ? (

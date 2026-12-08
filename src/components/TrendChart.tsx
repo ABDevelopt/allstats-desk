@@ -9,6 +9,7 @@ import {
   Download,
   Layers,
   LineChart as LineChartIcon,
+  Map as MapIcon,
   RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
@@ -39,6 +40,10 @@ import {
   PANEL,
 } from "@/lib/ui/styles";
 import { parseNumericValue } from "./DataTableView";
+import {
+  extractProvinceMapData,
+  IndonesiaChoroplethMap,
+} from "./IndonesiaChoroplethMap";
 import {
   formatAxisTickValue,
   formatChartCsv,
@@ -370,11 +375,26 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
   };
 
   const manyPoints = displayData.length > 8;
-  const supportsStacking = visibleSeries.length >= 2 && chartType !== "line";
+  const primarySeries = visibleSeries[0] ?? activeChart.seriesKeys[0];
+  const provinceMapData = useMemo(() => {
+    if (!activeChart || !primarySeries) return new Map();
+    return extractProvinceMapData(
+      activeChart.data,
+      activeChart.xAxisKey,
+      primarySeries.key,
+    );
+  }, [activeChart, primarySeries]);
+  const supportsProvinceMap = provinceMapData.size >= 4;
+  const effectiveChartType: ChartViewType =
+    chartType === "map" && !supportsProvinceMap ? "bar" : chartType;
+  const supportsStacking =
+    visibleSeries.length >= 2 &&
+    effectiveChartType !== "line" &&
+    effectiveChartType !== "map";
   const yAxisDomain: [number | "auto", number | "auto"] =
     yScaleMode === "zero" ? [0, "auto"] : ["auto", "auto"];
   const horizontalHeight =
-    chartType === "horizontal"
+    effectiveChartType === "horizontal"
       ? Math.min(560, Math.max(300, displayData.length * 34 + 78))
       : undefined;
 
@@ -617,6 +637,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     { id: "area", label: "Area", Icon: AreaChartIcon },
     { id: "bar", label: "Batang", Icon: BarChart3 },
     { id: "horizontal", label: "Horizontal", Icon: BarChartHorizontal },
+    ...(supportsProvinceMap ? [{ id: "map" as const, label: "Peta", Icon: MapIcon }] : []),
   ];
 
   const getSeriesColor = (seriesKey: string, fallbackIdx: number) => {
@@ -708,7 +729,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
               className="inline-flex gap-1 rounded-[12px] bg-[var(--bg-elevated)] p-1"
             >
               {chartTypeOptions.map(({ id, label, Icon }) => {
-                const active = chartType === id;
+                const active = effectiveChartType === id;
                 return (
                   <button
                     key={id}
@@ -944,11 +965,28 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
 
         <div
           ref={chartContainerRef}
-          className={horizontalHeight ? "w-full" : "h-[290px] w-full sm:h-[360px]"}
-          style={horizontalHeight ? { height: `${horizontalHeight}px` } : undefined}
+          className={
+            effectiveChartType === "map"
+              ? "w-full"
+              : horizontalHeight
+                ? "w-full"
+                : "h-[290px] w-full sm:h-[360px]"
+          }
+          style={
+            effectiveChartType !== "map" && horizontalHeight
+              ? { height: `${horizontalHeight}px` }
+              : undefined
+          }
         >
+          {effectiveChartType === "map" && supportsProvinceMap ? (
+            <IndonesiaChoroplethMap
+              dataByCode={provinceMapData}
+              seriesLabel={primarySeries?.label ?? activeChart.title}
+              unit={activeChart.unit}
+            />
+          ) : (
           <ResponsiveContainer width="100%" height="100%" debounce={120}>
-            {chartType === "line" ? (
+            {effectiveChartType === "line" ? (
               <LineChart
                 data={displayData}
                 margin={{ top: showInlineValueLabels ? 20 : 10, right: 14, left: 0, bottom: manyPoints ? 28 : 8 }}
@@ -998,7 +1036,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
                   </Line>
                 ))}
               </LineChart>
-            ) : chartType === "area" ? (
+            ) : effectiveChartType === "area" ? (
               <AreaChart
                 data={displayData}
                 margin={{ top: showInlineValueLabels ? 20 : 10, right: 14, left: 0, bottom: manyPoints ? 28 : 8 }}
@@ -1049,7 +1087,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
                   );
                 })}
               </AreaChart>
-            ) : chartType === "horizontal" ? (
+            ) : effectiveChartType === "horizontal" ? (
               <BarChart
                 data={displayData}
                 layout="vertical"
@@ -1140,6 +1178,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
               </BarChart>
             )}
           </ResponsiveContainer>
+          )}
         </div>
 
         {renderInteractiveLegend()}

@@ -407,3 +407,72 @@ export async function resolveDomainFromQuery(
   // 4. Default to all BPS domains without matchedTerm
   return { domain: ALL_DOMAIN };
 }
+
+/**
+ * Extracts all distinct regional BPS domains mentioned in a comparative query
+ * (e.g. "bandingkan kemiskinan Kalimantan Timur dan Indonesia" -> [6400, 0000]).
+ * Preserves specificity (longer/more specific matches take precedence on overlapping phrases).
+ */
+export function resolveAllLocalDomainsFromQuery(
+  query: string,
+  maxDomains = 4,
+): Array<{ domain: BpsDomain; matchedTerm: string }> {
+  const normalizedQuery = normalizeText(query);
+  if (!normalizedQuery) return [];
+
+  const candidates: Array<{ domain: BpsDomain; term: string; pos: number; score: number }> = [];
+
+  for (const entry of DOMAIN_ALIASES) {
+    if (entry.domainId === "all") continue;
+    const domain = FALLBACK_DOMAINS.find((d) => d.domain_id === entry.domainId);
+    if (!domain) continue;
+    for (const term of entry.terms) {
+      if (containsWholePhrase(normalizedQuery, term)) {
+        const idx = normalizedQuery.indexOf(term);
+        candidates.push({
+          domain,
+          term,
+          pos: idx >= 0 ? idx : 9999,
+          score: levelWeight(domain.level) * 1000 + term.length,
+        });
+      }
+    }
+  }
+
+  for (const domain of FALLBACK_DOMAINS) {
+    const fullNormalized = normalizeText(domain.domain_name);
+    const stripped = stripRegionPrefix(domain.domain_name);
+    for (const candidateTerm of [fullNormalized, stripped]) {
+      if (candidateTerm.length >= 4 && containsWholePhrase(normalizedQuery, candidateTerm)) {
+        const idx = normalizedQuery.indexOf(candidateTerm);
+        candidates.push({
+          domain,
+          term: candidateTerm,
+          pos: idx >= 0 ? idx : 9999,
+          score: levelWeight(domain.level) * 1000 + candidateTerm.length,
+        });
+      }
+    }
+  }
+
+  // Sort by specificity first to drop overlapping parent aliases (e.g. "kalimantan timur" inside "kutai timur" won't collide, or "jawa barat" vs "bandung"), then by position in query
+  candidates.sort((a, b) => b.score - a.score || a.pos - b.pos);
+  const picked: Array<{ domain: BpsDomain; matchedTerm: string; pos: number }> = [];
+  const seenIds = new Set<string>();
+  const usedTerms: string[] = [];
+
+  for (const c of candidates) {
+    if (seenIds.has(c.domain.domain_id)) continue;
+    const overlapsUsed = usedTerms.some(
+      (t) => t.includes(c.term) || c.term.includes(t),
+    );
+    if (overlapsUsed) continue;
+    seenIds.add(c.domain.domain_id);
+    usedTerms.push(c.term);
+    picked.push({ domain: c.domain, matchedTerm: c.term, pos: c.pos });
+    if (picked.length >= maxDomains) break;
+  }
+
+  picked.sort((a, b) => a.pos - b.pos);
+  return picked.map(({ domain, matchedTerm }) => ({ domain, matchedTerm }));
+}

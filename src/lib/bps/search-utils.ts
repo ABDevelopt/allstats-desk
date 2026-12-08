@@ -463,7 +463,7 @@ export function scoreSearchResultStage1(
   const detectedYear = extractItemBestYear(item);
 
   // Recency score with Relevance Gate (irrelevant recent docs cannot hijack ranking)
-  let recencyScore = 0.5;
+  let recencyScore = 0.35;
   if (heuristicScore < 0.25) {
     recencyScore = 0;
   } else if (yearFilter.explicitYears.length > 0) {
@@ -480,12 +480,12 @@ export function scoreSearchResultStage1(
     const refYear = options.referenceYear ?? Math.max(2026, new Date().getFullYear());
     const age = refYear - detectedYear;
     if (age <= 0) recencyScore = 1.0; // Current year (2026+)
-    else if (age === 1) recencyScore = 0.9; // Previous year (2025)
-    else if (age === 2) recencyScore = 0.78; // 2024
-    else if (age <= 4) recencyScore = 0.58; // 2022-2023
-    else if (age <= 6) recencyScore = 0.38; // 2020-2021
-    else if (age <= 8) recencyScore = 0.22; // 2018-2019
-    else recencyScore = 0.08; // < 2018 (stale)
+    else if (age === 1) recencyScore = 0.85; // Previous year (2025)
+    else if (age === 2) recencyScore = 0.64; // 2024
+    else if (age <= 4) recencyScore = 0.4; // 2022-2023
+    else if (age <= 6) recencyScore = 0.22; // 2020-2021
+    else if (age <= 8) recencyScore = 0.1; // 2018-2019
+    else recencyScore = 0.04; // < 2018 (stale)
   }
 
   // Domain-tier boost ONLY when searching across all domains ("all")
@@ -498,11 +498,11 @@ export function scoreSearchResultStage1(
     else if (/^\d{4}$/.test(d)) domainTierScore = 0.35;
   }
 
-  // When the user does NOT specify a year, give recency higher weight so latest data surfaces first
+  // When the user does NOT specify a year, give recency strong weight so latest data surfaces first
   const hasExplicitYear = yearFilter.explicitYears.length > 0;
-  const wHeuristic = hasExplicitYear ? 0.62 : 0.54;
-  const wRecency = hasExplicitYear ? 0.26 : 0.36;
-  const wDomain = hasExplicitYear ? 0.12 : 0.1;
+  const wHeuristic = hasExplicitYear ? 0.62 : 0.48;
+  const wRecency = hasExplicitYear ? 0.26 : 0.44;
+  const wDomain = hasExplicitYear ? 0.12 : 0.08;
 
   const combinedScore =
     Math.round(
@@ -520,7 +520,7 @@ export function scoreSearchResultStage1(
 
 /**
  * Stably sorts search results using Stage-1 Hybrid Relevance + Recency + Domain-Tier scoring.
- * When the user omits a year, near-tied relevant candidates prefer the newest release date.
+ * When the user omits a year, relevant candidates within a close relevance band prefer the newest release date.
  */
 export function rankSearchResults<
   T extends Pick<BpsSearchResult, "title" | "snippet" | "category" | "date" | "domain">,
@@ -547,7 +547,7 @@ export function rankSearchResults<
   return scored
     .sort((a, b) => {
       const diff = b.breakdown.combinedScore - a.breakdown.combinedScore;
-      if (!hasExplicitYear && Math.abs(diff) <= 0.03) {
+      if (!hasExplicitYear && Math.abs(diff) <= 0.08) {
         const tsDiff = b.recencyTs - a.recencyTs;
         if (tsDiff !== 0) return tsDiff;
       }

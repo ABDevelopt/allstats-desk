@@ -25,7 +25,7 @@ describe("POST /api/export", () => {
   });
 
   it("returns 400 for unsupported format values", async () => {
-    for (const badFormat of ["xml", "xlsx", "", undefined, 123]) {
+    for (const badFormat of ["xml", "parquet", "", undefined, 123]) {
       const req = new Request("http://localhost/api/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -156,5 +156,46 @@ describe("POST /api/export", () => {
       { Bulan: "November 2026", Nilai: 3.01 },
       { Bulan: "Desember 2026", Nilai: null },
     ]);
+  });
+
+  it("exports multi-sheet OOXML .xlsx with Data and Metadata sheets", async () => {
+    const req = new Request("http://localhost/api/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        format: "xlsx",
+        title: "Kemiskinan Kalimantan Timur 2026",
+        headers: ["Wilayah", "2025", "2026"],
+        rows: [
+          ["Kalimantan Timur", 5.78, 5.42],
+          ["Indonesia", 8.57, 8.25],
+        ],
+        metadata: {
+          source: "Badan Pusat Statistik (BPS)",
+          domain: "Kalimantan Timur",
+          unit: "Persen",
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    expect(res.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="kemiskinan-kalimantan-timur-2026.xlsx"',
+    );
+
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    // Standard ZIP local file header signature PK\x03\x04
+    expect(bytes[0]).toBe(0x50);
+    expect(bytes[1]).toBe(0x4b);
+    expect(bytes[2]).toBe(0x03);
+    expect(bytes[3]).toBe(0x04);
+    const ascii = new TextDecoder("latin1").decode(bytes);
+    expect(ascii).toContain("xl/worksheets/sheet1.xml");
+    expect(ascii).toContain("xl/worksheets/sheet2.xml");
+    expect(ascii).toContain("xl/workbook.xml");
   });
 });

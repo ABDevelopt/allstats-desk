@@ -1,6 +1,6 @@
 import type { BpsChartSeries } from "@/lib/bps/types";
 
-export type ChartViewType = "line" | "area" | "bar" | "horizontal";
+export type ChartViewType = "line" | "area" | "bar" | "horizontal" | "map";
 export type ChartSortOrder = "default" | "desc" | "asc";
 export type ChartLimitOption = "all" | 5 | 10;
 export type ChartYScaleMode = "auto" | "zero";

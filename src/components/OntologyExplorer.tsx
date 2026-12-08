@@ -13,7 +13,9 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { ArrowLeft, ChevronDown, Download, Loader2, RotateCcw, Search } from "lucide-react";
+import { markInternalQueryNavigation } from "@/lib/security/client-url";
 import { AppHeader } from "@/components/AppHeader";
+import { LatexFormula } from "@/components/LatexFormula";
 import {
   CONCEPT_READING_GUIDES,
   KBLI_2025_MIGRATION_HIGHLIGHTS,
@@ -137,6 +139,11 @@ interface OntologyExplorerProps {
   stats: ExplorerStats;
   kbli2025Categories: ExplorerKbliCat[];
   kbji2026Groups: ExplorerKbjiGroup[];
+  initialTab?: ActiveTab;
+  initialConceptId?: string;
+  initialQuery?: string;
+  initialKbliCat?: string;
+  initialKbjiGroup?: string;
 }
 
 const GROUPS = {
@@ -296,9 +303,23 @@ function DrillPanel({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className={TEXT.h2}>{title}</h2>
-        <p className={`mt-1 ${TEXT.meta}`}>{middleHint}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className={TEXT.h2}>{title}</h2>
+          <p className={`mt-1 ${TEXT.meta}`}>{middleHint}</p>
+        </div>
+        <Link
+          href={`/?q=${encodeURIComponent(title.replace(/^Kategori\s+[A-Z]:\s*|^Golongan pokok\s+\d+:\s*/i, ""))}`}
+          onClick={() =>
+            markInternalQueryNavigation(
+              title.replace(/^Kategori\s+[A-Z]:\s*|^Golongan pokok\s+\d+:\s*/i, ""),
+            )
+          }
+          className={`${BTN_NEUTRAL} shrink-0`}
+        >
+          <Search className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Cari data terkait</span>
+        </Link>
       </div>
 
       {middleError && (
@@ -401,22 +422,31 @@ export function OntologyExplorer({
   stats,
   kbli2025Categories,
   kbji2026Groups,
+  initialTab,
+  initialConceptId,
+  initialQuery,
+  initialKbliCat,
+  initialKbjiGroup,
 }: OntologyExplorerProps) {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("graph");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab ?? "graph");
   const [downloadOpen, setDownloadOpen] = useState(false);
 
   // Graf 3D
-  const [graphSearch, setGraphSearch] = useState("");
+  const [graphSearch, setGraphSearch] = useState(
+    initialTab === "graph" || !initialTab ? (initialQuery ?? "") : "",
+  );
   const [activeGroup, setActiveGroup] = useState<GroupFilter>("all");
   const [relFilter, setRelFilter] = useState<RelFilter>("all");
-  const [selectedId, setSelectedId] = useState<string>("bps:ipm");
+  const [selectedId, setSelectedId] = useState<string>(initialConceptId ?? "bps:ipm");
   const [graphSummary, setGraphSummary] = useState<string>(
     `${rawNodes.length} konsep · ${rawEdges.length} relasi`,
   );
   const [fitSignal, setFitSignal] = useState(0);
 
   // Pencarian standar
-  const [liveQuery, setLiveQuery] = useState("");
+  const [liveQuery, setLiveQuery] = useState(
+    initialTab === "search" ? (initialQuery ?? "") : "",
+  );
   const [liveScheme, setLiveScheme] = useState("all");
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState(false);
@@ -427,13 +457,15 @@ export function OntologyExplorer({
   const liveRequestRef = useRef(0);
 
   // KBLI / KBJI
-  const [kbliFilter, setKbliFilter] = useState("");
+  const [kbliFilter, setKbliFilter] = useState(
+    initialTab === "kbli" ? (initialQuery ?? "") : "",
+  );
   const [showKbliMigration, setShowKbliMigration] = useState(false);
   const [selectedKbliCat, setSelectedKbliCat] = useState<string | null>(
-    kbli2025Categories[0]?.code ?? null,
+    initialKbliCat ?? kbli2025Categories[0]?.code ?? null,
   );
   const [selectedKbjiGp, setSelectedKbjiGp] = useState<string | null>(
-    kbji2026Groups[0]?.code ?? null,
+    initialKbjiGroup ?? kbji2026Groups[0]?.code ?? null,
   );
   const kbliPanelRef = useRef<HTMLDivElement | null>(null);
   const kbjiPanelRef = useRef<HTMLDivElement | null>(null);
@@ -444,6 +476,41 @@ export function OntologyExplorer({
     () => new Map<string, ExplorerNode>(rawNodes.map((n) => [n.id, n])),
     [rawNodes],
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams();
+    if (activeTab !== "graph") {
+      params.set("tab", activeTab);
+    }
+    if (activeTab === "graph" && selectedId && selectedId !== "bps:ipm") {
+      params.set("concept", selectedId);
+    }
+    if (activeTab === "graph" && graphSearch.trim()) {
+      params.set("q", graphSearch.trim());
+    } else if (activeTab === "search" && (liveSearched ?? liveQuery).trim()) {
+      params.set("q", (liveSearched ?? liveQuery).trim());
+    } else if (activeTab === "kbli") {
+      if (selectedKbliCat) params.set("kbli", selectedKbliCat);
+      if (kbliFilter.trim()) params.set("q", kbliFilter.trim());
+    } else if (activeTab === "kbji" && selectedKbjiGp) {
+      params.set("kbji", selectedKbjiGp);
+    }
+    const qs = params.toString();
+    const nextUrl = qs ? `/ontology?${qs}` : "/ontology";
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [
+    activeTab,
+    selectedId,
+    graphSearch,
+    liveSearched,
+    liveQuery,
+    selectedKbliCat,
+    kbliFilter,
+    selectedKbjiGp,
+  ]);
 
   useEffect(() => {
     if (!downloadOpen) return;
@@ -527,6 +594,15 @@ export function OntologyExplorer({
       if (requestId === liveRequestRef.current) setLiveLoading(false);
     }
   }, []);
+
+  const didAutoLiveSearchRef = useRef(false);
+  useEffect(() => {
+    if (didAutoLiveSearchRef.current) return;
+    if (initialTab === "search" && initialQuery) {
+      didAutoLiveSearchRef.current = true;
+      void runLiveSearch(initialQuery, "all");
+    }
+  }, [initialTab, initialQuery, runLiveSearch]);
 
   const scrollPanelIntoView = (ref: { current: HTMLDivElement | null }) => {
     if (typeof window === "undefined" || window.innerWidth >= 1024) return;
@@ -881,6 +957,12 @@ export function OntologyExplorer({
                           Cara membaca angka
                         </span>
                         <p>{selectedGuide.howToRead}</p>
+                        {selectedGuide.formulaLatex && (
+                          <LatexFormula
+                            formula={selectedGuide.formulaLatex}
+                            displayMode
+                          />
+                        )}
                         {selectedGuide.formula && (
                           <p>
                             <span className="font-medium text-[var(--text-primary)]">Rumus: </span>
@@ -972,6 +1054,7 @@ export function OntologyExplorer({
 
                     <Link
                       href={`/?q=${encodeURIComponent(selectedNode.label)}`}
+                      onClick={() => markInternalQueryNavigation(selectedNode.label)}
                       className={`${BTN_PRIMARY} w-full`}
                     >
                       Cari data{" "}
@@ -991,6 +1074,7 @@ export function OntologyExplorer({
                             <li key={prompt}>
                               <Link
                                 href={`/?q=${encodeURIComponent(prompt)}`}
+                                onClick={() => markInternalQueryNavigation(prompt)}
                                 className={`${LIST_ROW} text-xs`}
                               >
                                 <Search
@@ -1168,6 +1252,16 @@ export function OntologyExplorer({
                               {cl.description}
                             </p>
                           )}
+                          <div className="mt-3">
+                            <Link
+                              href={`/?q=${encodeURIComponent(cl.label)}`}
+                              onClick={() => markInternalQueryNavigation(cl.label)}
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] bg-[var(--bg-elevated)] px-3 py-1 text-xs font-medium text-[#003c80] transition hover:bg-[var(--bg-app)] dark:text-sky-300"
+                            >
+                              <Search className="h-3 w-3" aria-hidden="true" />
+                              <span>Cari data terkait</span>
+                            </Link>
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -1194,6 +1288,16 @@ export function OntologyExplorer({
                           <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
                             {m.plainDefinition}
                           </p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Link
+                              href={`/?q=${encodeURIComponent(m.prefLabel)}`}
+                              onClick={() => markInternalQueryNavigation(m.prefLabel)}
+                              className={BTN_NEUTRAL}
+                            >
+                              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Cari data di Allstats Desk</span>
+                            </Link>
+                          </div>
                         </li>
                       ))}
                       {liveKnowledge.map((rec) => (
@@ -1213,6 +1317,16 @@ export function OntologyExplorer({
                           <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
                             {rec.definition}
                           </p>
+                          <div className="mt-3">
+                            <Link
+                              href={`/?q=${encodeURIComponent(rec.prefLabel)}`}
+                              onClick={() => markInternalQueryNavigation(rec.prefLabel)}
+                              className={BTN_NEUTRAL}
+                            >
+                              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Cari data di Allstats Desk</span>
+                            </Link>
+                          </div>
                         </li>
                       ))}
                     </ul>

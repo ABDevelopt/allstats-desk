@@ -17,6 +17,7 @@ import {
 import { parseSlashCommand } from "@/lib/agent/slash-skills";
 import { parseDynamicViewHash } from "@/lib/bps/dynamic-url-state";
 import type {
+  AgentProgressEvent,
   AgentResponsePayload,
   BpsChartSeries,
   BpsTableResult,
@@ -35,6 +36,7 @@ import {
   SIDEBAR_HIDDEN_STORAGE_KEY,
   subscribeChatHistoryChanges,
   summarizePayloadCompact,
+  togglePinThread,
   updateThreadResultView,
   type ChatThreadRecord,
 } from "@/lib/chat/history-db";
@@ -60,6 +62,13 @@ import {
   type ResultTurnOption,
 } from "@/components/ResultPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import {
+  openCommandPalette,
+  PENDING_COMMAND_DRAFT_KEY,
+  WORKSPACE_PALETTE_ACTION_EVENT,
+  type WorkspacePaletteAction,
+} from "@/lib/ui/command-palette-events";
+import { KBD_HINT } from "@/lib/ui/styles";
 
 const MAX_THREAD_MESSAGES = 60;
 const MAX_HISTORY_MESSAGES = 6;
@@ -91,6 +100,7 @@ const LANDING_MODE_CHIPS: Array<{
 }> = [
   { command: "/table", label: "Tabel" },
   { command: "/dinamis", label: "Dinamis" },
+  { command: "/banding", label: "Bandingkan" },
   { command: "/infographic", label: "Infografis" },
   { command: "/pdf", label: "PDF" },
   { command: "/brs", label: "BRS" },
@@ -138,6 +148,7 @@ export default function HomePage() {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [isSidebarHiddenDesktop, setIsSidebarHiddenDesktop] = useState(false);
   const [isResultPanelHiddenDesktop, setIsResultPanelHiddenDesktop] = useState(false);
+  const [isResultPanelMaximized, setIsResultPanelMaximized] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
@@ -145,6 +156,7 @@ export default function HomePage() {
   const [typingMessageId, setTypingMessageId] = useState<string | null>(null);
   const [hasHydratedStorage, setHasHydratedStorage] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [liveProgressEvents, setLiveProgressEvents] = useState<AgentProgressEvent[]>([]);
   const [heroInput, setHeroInput] = useState("");
   const [pendingChatDraft, setPendingChatDraft] = useState<string | null>(null);
   const heroInputRef = useRef<HTMLTextAreaElement>(null);
@@ -274,33 +286,45 @@ export default function HomePage() {
     };
   }, [refreshThreadsList]);
 
-  const handleToggleDesktopSidebar = (hide: boolean) => {
+  const handleToggleDesktopSidebar = useCallback((hide: boolean) => {
     setIsSidebarHiddenDesktop(hide);
     try {
       localStorage.setItem(SIDEBAR_HIDDEN_STORAGE_KEY, hide ? "1" : "0");
     } catch {
       // Ignore storage access errors
     }
-  };
+  }, []);
 
-  const handleToggleDesktopResultPanel = (hide: boolean) => {
+  const handleToggleDesktopResultPanel = useCallback((hide: boolean) => {
     setIsResultPanelHiddenDesktop(hide);
+    if (hide) {
+      setIsResultPanelMaximized(false);
+    }
     try {
       localStorage.setItem(RESULT_PANEL_HIDDEN_STORAGE_KEY, hide ? "1" : "0");
     } catch {
       // Ignore storage access errors
     }
-  };
+  }, []);
 
   const didRunQueryParamRef = useRef(false);
   useEffect(() => {
     if (!hasHydratedStorage || didRunQueryParamRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const rawQ = params.get("q")?.trim();
+    const rawTab = params.get("tab")?.trim();
+    const validTab: ResultTab | null =
+      rawTab === "tables" || rawTab === "charts" || rawTab === "resources" || rawTab === "sources"
+        ? rawTab
+        : null;
     if (rawQ) {
       const q = rawQ.slice(0, MAX_QUERY_PARAM_CHARS);
       didRunQueryParamRef.current = true;
       window.history.replaceState({}, "", "/");
+      if (validTab) {
+        setPreserveResultTab(true);
+        setActiveResultTab(validTab);
+      }
       if (consumeInternalQueryNavigation(q)) {
         void handleSendMessage(q);
       } else if (messages.length > 0) {
@@ -316,6 +340,29 @@ export default function HomePage() {
         });
       }
       return;
+    }
+
+    try {
+      const pendingDraft = sessionStorage.getItem(PENDING_COMMAND_DRAFT_KEY);
+      if (pendingDraft) {
+        sessionStorage.removeItem(PENDING_COMMAND_DRAFT_KEY);
+        didRunQueryParamRef.current = true;
+        if (messages.length > 0) {
+          setPendingChatDraft(pendingDraft);
+        } else {
+          setHeroInput(pendingDraft);
+          requestAnimationFrame(() => {
+            const el = heroInputRef.current;
+            if (el) {
+              el.focus();
+              resizeHeroTextarea(el);
+            }
+          });
+        }
+        return;
+      }
+    } catch {
+      // Ignore sessionStorage restrictions
     }
 
     const dynHash = parseDynamicViewHash(window.location.hash);
@@ -526,6 +573,7 @@ export default function HomePage() {
     setMessages(messagesWithUser);
     setTypingMessageId(null);
     setPreserveResultTab(false);
+    setLiveProgressEvents([]);
     setIsLoading(true);
 
     const controller = new AbortController();
@@ -534,7 +582,10 @@ export default function HomePage() {
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream, application/json",
+        },
         signal: controller.signal,
         body: JSON.stringify({
           message: trimmed,
@@ -543,7 +594,60 @@ export default function HomePage() {
         }),
       });
 
-      const data = await response.json().catch(() => null);
+      const contentType = response.headers.get("content-type") ?? "";
+      let data: (AgentResponsePayload & { historyToken?: unknown; error?: unknown }) | null = null;
+
+      if (response.ok && contentType.includes("text/event-stream") && response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let streamErr: string | null = null;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() ?? "";
+
+          for (const frame of frames) {
+            if (!frame.trim()) continue;
+            let eventName = "message";
+            const dataLines: string[] = [];
+            for (const line of frame.split(/\r?\n/)) {
+              if (line.startsWith("event:")) {
+                eventName = line.slice(6).trim();
+              } else if (line.startsWith("data:")) {
+                dataLines.push(line.slice(5).trim());
+              }
+            }
+            if (dataLines.length === 0) continue;
+            const rawData = dataLines.join("\n");
+            let parsedEvt: Record<string, unknown> | null = null;
+            try {
+              parsedEvt = JSON.parse(rawData) as Record<string, unknown>;
+            } catch {
+              parsedEvt = null;
+            }
+            if (!parsedEvt) continue;
+            if (eventName === "progress" && typeof parsedEvt.stage === "string") {
+              const evt = parsedEvt as unknown as AgentProgressEvent;
+              setLiveProgressEvents((prev) =>
+                prev.at(-1)?.stage === evt.stage ? prev : [...prev, evt],
+              );
+            } else if (eventName === "done") {
+              data = parsedEvt as unknown as AgentResponsePayload & { historyToken?: unknown };
+            } else if (eventName === "error" && typeof parsedEvt.error === "string") {
+              streamErr = parsedEvt.error;
+            }
+          }
+        }
+        if (streamErr && !data) {
+          throw new Error(streamErr);
+        }
+      } else {
+        data = await response.json().catch(() => null);
+      }
 
       if (!response.ok || !data || typeof data.answer !== "string") {
         const errText =
@@ -637,6 +741,7 @@ export default function HomePage() {
         abortControllerRef.current = null;
       }
       setIsLoading(false);
+      setLiveProgressEvents([]);
     }
   };
 
@@ -763,34 +868,27 @@ export default function HomePage() {
     }
   };
 
-  const handleSelectCitation = (messageId: string) => {
+  const handleOpenResultTab = (messageId: string, tab: ResultTab) => {
     setPreserveResultTab(true);
     setActiveMessageId(messageId);
-    setActiveResultTab("sources");
+    setActiveResultTab(tab);
     if (isResultPanelHiddenDesktop) {
       handleToggleDesktopResultPanel(false);
     }
     if (activeThreadId) {
-      void updateThreadResultView(activeThreadId, messageId, "sources");
+      void updateThreadResultView(activeThreadId, messageId, tab);
     }
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
       setMobilePane("result");
     }
   };
 
+  const handleSelectCitation = (messageId: string) => {
+    handleOpenResultTab(messageId, "sources");
+  };
+
   const handleSelectTables = (messageId: string) => {
-    setPreserveResultTab(true);
-    setActiveMessageId(messageId);
-    setActiveResultTab("tables");
-    if (isResultPanelHiddenDesktop) {
-      handleToggleDesktopResultPanel(false);
-    }
-    if (activeThreadId) {
-      void updateThreadResultView(activeThreadId, messageId, "tables");
-    }
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-      setMobilePane("result");
-    }
+    handleOpenResultTab(messageId, "tables");
   };
 
   const handleClearChat = () => {
@@ -808,6 +906,7 @@ export default function HomePage() {
     setHistoryToken(null);
     setTypingMessageId(null);
     setPreserveResultTab(false);
+    setIsResultPanelMaximized(false);
     setMobilePane("chat");
   };
 
@@ -853,9 +952,123 @@ export default function HomePage() {
     toast.info("Percakapan dihapus dari riwayat.");
   };
 
+  const handleTogglePinThread = async (threadId: string) => {
+    if (isLoading) return;
+    const pinned = await togglePinThread(threadId);
+    if (pinned === null) return;
+    await refreshThreadsList();
+    toast.info(pinned ? "Percakapan disematkan." : "Sematan percakapan dilepas.");
+  };
+
   const preloadOntologyChunk = useCallback(() => {
     void import("@/components/OntologyGraph3D").catch(() => {});
   }, []);
+
+  const paletteHandlersRef = useRef({
+    newChat: handleClearChat,
+    selectThread: handleSelectThread,
+    applyCommand: (command: string) => {
+      const nextDraft = `${command} `;
+      if (messages.length > 0 || isLoading) {
+        setPendingChatDraft(nextDraft);
+        setIsResultPanelMaximized(false);
+        setMobilePane("chat");
+      } else {
+        setHeroInput(nextDraft);
+        requestAnimationFrame(() => {
+          const el = heroInputRef.current;
+          if (el) {
+            el.focus();
+            resizeHeroTextarea(el);
+          }
+        });
+      }
+    },
+    toggleSidebar: () => handleToggleDesktopSidebar(!isSidebarHiddenDesktop),
+    toggleResultPanel: () => handleToggleDesktopResultPanel(!isResultPanelHiddenDesktop),
+    toggleMaximizeResult: () => {
+      if (isResultPanelHiddenDesktop) {
+        handleToggleDesktopResultPanel(false);
+      }
+      setIsResultPanelMaximized((prev) => !prev);
+    },
+  });
+  paletteHandlersRef.current = {
+    newChat: handleClearChat,
+    selectThread: handleSelectThread,
+    applyCommand: (command: string) => {
+      const nextDraft = `${command} `;
+      if (messages.length > 0 || isLoading) {
+        setPendingChatDraft(nextDraft);
+        setIsResultPanelMaximized(false);
+        setMobilePane("chat");
+      } else {
+        setHeroInput(nextDraft);
+        requestAnimationFrame(() => {
+          const el = heroInputRef.current;
+          if (el) {
+            el.focus();
+            resizeHeroTextarea(el);
+          }
+        });
+      }
+    },
+    toggleSidebar: () => handleToggleDesktopSidebar(!isSidebarHiddenDesktop),
+    toggleResultPanel: () => handleToggleDesktopResultPanel(!isResultPanelHiddenDesktop),
+    toggleMaximizeResult: () => {
+      if (isResultPanelHiddenDesktop) {
+        handleToggleDesktopResultPanel(false);
+      }
+      setIsResultPanelMaximized((prev) => !prev);
+    },
+  };
+
+  useEffect(() => {
+    const onPaletteAction = (event: Event) => {
+      const custom = event as CustomEvent<WorkspacePaletteAction>;
+      const action = custom.detail;
+      if (!action) return;
+      if (action.type === "new-chat") {
+        paletteHandlersRef.current.newChat();
+      } else if (action.type === "select-thread") {
+        void paletteHandlersRef.current.selectThread(action.threadId);
+      } else if (action.type === "apply-command") {
+        paletteHandlersRef.current.applyCommand(action.command);
+      } else if (action.type === "toggle-sidebar") {
+        paletteHandlersRef.current.toggleSidebar();
+      } else if (action.type === "toggle-result-panel") {
+        paletteHandlersRef.current.toggleResultPanel();
+      } else if (action.type === "toggle-maximize-result") {
+        paletteHandlersRef.current.toggleMaximizeResult();
+      }
+    };
+
+    const onWorkspaceShortcuts = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        paletteHandlersRef.current.toggleSidebar();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === ".") {
+        if (messages.length > 0 || isLoading) {
+          e.preventDefault();
+          paletteHandlersRef.current.toggleResultPanel();
+        }
+        return;
+      }
+      if (e.key === "Escape" && isResultPanelMaximized) {
+        e.preventDefault();
+        setIsResultPanelMaximized(false);
+      }
+    };
+
+    window.addEventListener(WORKSPACE_PALETTE_ACTION_EVENT, onPaletteAction);
+    window.addEventListener("keydown", onWorkspaceShortcuts);
+    return () => {
+      window.removeEventListener(WORKSPACE_PALETTE_ACTION_EVENT, onPaletteAction);
+      window.removeEventListener("keydown", onWorkspaceShortcuts);
+    };
+  }, [isLoading, isResultPanelMaximized, messages.length]);
 
   const isLanding = messages.length === 0 && !isLoading;
   const shouldAnimate = animateStage && !prefersReducedMotion;
@@ -1129,6 +1342,7 @@ export default function HomePage() {
           onNewChat={handleClearChat}
           onSelectThread={(id) => void handleSelectThread(id)}
           onDeleteThread={(id) => void handleDeleteThread(id)}
+          onTogglePinThread={(id) => void handleTogglePinThread(id)}
         />
 
         <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -1243,6 +1457,16 @@ export default function HomePage() {
                     </div>
 
                     <button
+                      type="button"
+                      onClick={openCommandPalette}
+                      aria-label="Buka palet perintah cepat (Ctrl+K)"
+                      title="Buka palet perintah cepat (Ctrl+K)"
+                      className="hidden min-h-[44px] shrink-0 cursor-pointer items-center gap-1 rounded-[10px] px-2 text-xs text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:inline-flex"
+                    >
+                      <kbd className={KBD_HINT}>Ctrl+K</kbd>
+                    </button>
+
+                    <button
                       type="submit"
                       disabled={!heroInput.trim()}
                       aria-label="Kirim pertanyaan"
@@ -1352,12 +1576,14 @@ export default function HomePage() {
               }}
               className={`min-h-0 flex-1 lg:flex lg:flex-none ${
                 !isResizingPane
-                  ? "lg:transition-[width] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:lg:transition-none"
+                  ? "lg:transition-[width,opacity] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:lg:transition-none"
                   : ""
               } ${
-                isResultPanelHiddenDesktop
-                  ? "lg:w-full"
-                  : "lg:w-[var(--chat-pane-width)] lg:min-w-[280px]"
+                isResultPanelMaximized
+                  ? "lg:pointer-events-none lg:w-0 lg:min-w-0 lg:overflow-hidden lg:opacity-0"
+                  : isResultPanelHiddenDesktop
+                    ? "lg:w-full"
+                    : "lg:w-[var(--chat-pane-width)] lg:min-w-[280px]"
               } ${mobilePane === "chat" ? "flex" : "hidden"}`}
             >
               <div className="h-full w-full">
@@ -1366,6 +1592,7 @@ export default function HomePage() {
                   messages={messages}
                   activeMessageId={activeMessageId}
                   isLoading={isLoading}
+                  progressEvents={liveProgressEvents}
                   typingMessageId={typingMessageId}
                   externalDraft={pendingChatDraft}
                   onExternalDraftConsumed={() => setPendingChatDraft(null)}
@@ -1379,13 +1606,14 @@ export default function HomePage() {
                   onSelectMessage={handleSelectMessage}
                   onSelectCitation={handleSelectCitation}
                   onSelectTables={handleSelectTables}
+                  onOpenResultTab={handleOpenResultTab}
                   hasFloatingSidebarToggle={isSidebarHiddenDesktop}
                   hasFloatingResultToggle={isResultPanelHiddenDesktop}
                 />
               </div>
             </motion.div>
 
-            {/* Desktop Pane Divider & Drag Handle (smoothly collapses when ResultPanel is hidden) */}
+            {/* Desktop Pane Divider & Drag Handle (smoothly collapses when ResultPanel is hidden or maximized) */}
             <motion.div
               initial={shouldAnimate ? { opacity: 0 } : false}
               animate={{ opacity: 1 }}
@@ -1396,21 +1624,21 @@ export default function HomePage() {
               }}
               role="separator"
               aria-orientation="vertical"
-              aria-hidden={isResultPanelHiddenDesktop}
+              aria-hidden={isResultPanelHiddenDesktop || isResultPanelMaximized}
               aria-label="Atur lebar panel chat dan panel hasil"
               aria-valuemin={28}
               aria-valuemax={65}
               aria-valuenow={Math.round(chatPaneWidth)}
-              tabIndex={isResultPanelHiddenDesktop ? -1 : 0}
+              tabIndex={isResultPanelHiddenDesktop || isResultPanelMaximized ? -1 : 0}
               title="Seret untuk mengatur lebar panel (klik ganda untuk reset 42%)"
               onPointerDown={(event) => {
-                if (isResultPanelHiddenDesktop) return;
+                if (isResultPanelHiddenDesktop || isResultPanelMaximized) return;
                 event.preventDefault();
                 setIsResizingPane(true);
               }}
               onDoubleClick={() => setChatPaneWidth(42)}
               onKeyDown={(event) => {
-                if (isResultPanelHiddenDesktop) return;
+                if (isResultPanelHiddenDesktop || isResultPanelMaximized) return;
                 const step = event.shiftKey ? 5 : 2;
                 if (event.key === "ArrowLeft") {
                   event.preventDefault();
@@ -1428,7 +1656,7 @@ export default function HomePage() {
                   ? "lg:transition-[width,opacity] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:lg:transition-none"
                   : ""
               } ${
-                isResultPanelHiddenDesktop
+                isResultPanelHiddenDesktop || isResultPanelMaximized
                   ? "pointer-events-none w-0 cursor-default opacity-0"
                   : "w-4 cursor-col-resize opacity-100"
               }`}
@@ -1467,7 +1695,9 @@ export default function HomePage() {
               } ${
                 isResultPanelHiddenDesktop
                   ? "lg:pointer-events-none lg:w-0 lg:opacity-0"
-                  : "lg:w-[calc(100%-var(--chat-pane-width)-1rem)] lg:opacity-100"
+                  : isResultPanelMaximized
+                    ? "lg:w-full lg:opacity-100"
+                    : "lg:w-[calc(100%-var(--chat-pane-width)-1rem)] lg:opacity-100"
               } ${mobilePane === "result" ? "flex" : "hidden"}`}
             >
               <div
@@ -1490,6 +1720,8 @@ export default function HomePage() {
                   onToggleResultPanelDesktop={() =>
                     handleToggleDesktopResultPanel(!isResultPanelHiddenDesktop)
                   }
+                  isMaximized={isResultPanelMaximized}
+                  onToggleMaximize={() => setIsResultPanelMaximized((prev) => !prev)}
                 />
               </div>
             </motion.div>

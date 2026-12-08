@@ -4,19 +4,21 @@ import type { ReactNode } from "react";
 import { MotionConfig } from "motion/react";
 import { Toaster } from "sonner";
 import { AlertTriangle, CheckCircle2, Info, Loader2 } from "lucide-react";
+import { CommandPalette } from "./CommandPalette";
 
 interface AppProvidersProps {
   children: ReactNode;
 }
 
 /**
- * Root client providers configuring reduced-motion-safe Framer Motion defaults
- * and neutral monochrome Sonner toast notifications.
+ * Root client providers configuring reduced-motion-safe Framer Motion defaults,
+ * the global Command Palette (Ctrl+K), and neutral monochrome Sonner toast notifications.
  */
 export function AppProviders({ children }: AppProvidersProps) {
   return (
     <MotionConfig reducedMotion="user">
       {children}
+      <CommandPalette />
       <Toaster
         position="bottom-right"
         gap={12}

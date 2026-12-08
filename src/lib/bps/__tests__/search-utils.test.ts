@@ -196,6 +196,31 @@ describe("Layer 1: search-utils (Hygiene, Year Extraction, Hybrid Ranker, Resili
       });
       expect(ranked.map((r) => r.id)).toEqual(["nov2026", "jan2026", "nov2025"]);
     });
+
+    it("strongly favors 2026 data over older 2022/2023 editions when user omits year", () => {
+      const items = [
+        {
+          id: "old2022",
+          title: "Kemiskinan Provinsi Kalimantan Timur Tahun 2022",
+          snippet: "Data penduduk miskin Kalimantan Timur 2022",
+          date: "2022-07-15",
+          domain: "6400",
+        },
+        {
+          id: "new2026",
+          title: "Profil Kemiskinan Kalimantan Timur 2026",
+          snippet: "Rilis terbaru kemiskinan Kalimantan Timur",
+          date: "2026-07-15",
+          domain: "6400",
+        },
+      ];
+      const ranked = rankSearchResults(items, {
+        query: "kemiskinan kalimantan timur",
+        requestedDomain: "6400",
+        referenceYear: 2026,
+      });
+      expect(ranked[0].id).toBe("new2026");
+    });
   });
 
   describe("fetchWithDedupAndRetry (Zero TTL Cache + In-Flight Dedup + Transient Retry)", () => {

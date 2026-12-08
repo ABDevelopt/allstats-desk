@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   MessageSquare,
   PanelLeftClose,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Trash2,
@@ -23,11 +25,13 @@ interface ChatHistorySidebarProps {
   onNewChat: () => void;
   onSelectThread: (threadId: string) => void;
   onDeleteThread: (threadId: string) => void;
+  onTogglePinThread?: (threadId: string) => void;
 }
 
-type ThreadGroupKey = "today" | "week" | "older";
+type ThreadGroupKey = "pinned" | "today" | "week" | "older";
 
 const GROUP_LABELS: Record<ThreadGroupKey, string> = {
+  pinned: "Disematkan",
   today: "Hari ini",
   week: "7 hari terakhir",
   older: "Lebih lama",
@@ -69,6 +73,7 @@ export function ChatHistorySidebar({
   onNewChat,
   onSelectThread,
   onDeleteThread,
+  onTogglePinThread,
 }: ChatHistorySidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -95,12 +100,17 @@ export function ChatHistorySidebar({
   const groupedThreads = useMemo(() => {
     const now = Date.now();
     const groups: Record<ThreadGroupKey, ChatThreadRecord[]> = {
+      pinned: [],
       today: [],
       week: [],
       older: [],
     };
     for (const thread of filteredThreads) {
-      groups[getThreadGroup(thread.updatedAt, now)].push(thread);
+      if (thread.isPinned) {
+        groups.pinned.push(thread);
+      } else {
+        groups[getThreadGroup(thread.updatedAt, now)].push(thread);
+      }
     }
     return { now, groups };
   }, [filteredThreads]);
@@ -190,7 +200,7 @@ export function ChatHistorySidebar({
             </p>
           </div>
         ) : (
-          (["today", "week", "older"] as ThreadGroupKey[]).map((groupKey) => {
+          (["pinned", "today", "week", "older"] as ThreadGroupKey[]).map((groupKey) => {
             const items = groupedThreads.groups[groupKey];
             if (items.length === 0) return null;
             return (
@@ -220,7 +230,13 @@ export function ChatHistorySidebar({
                             if (mode === "mobile") onCloseMobile();
                           }}
                           aria-current={isActive ? "page" : undefined}
-                          className={`flex min-h-[44px] w-full min-w-0 cursor-pointer flex-col justify-center rounded-[10px] py-2 pr-11 pl-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS} ${
+                          className={`flex min-h-[44px] w-full min-w-0 cursor-pointer flex-col justify-center rounded-[10px] py-2 pl-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS} ${
+                            onTogglePinThread
+                              ? thread.isPinned
+                                ? "pr-20"
+                                : "pr-11 group-hover:pr-20 focus-within:pr-20"
+                              : "pr-11"
+                          } ${
                             isActive
                               ? "bg-[#003c80]/10 text-[#003c80] dark:bg-sky-400/15 dark:text-sky-200"
                               : "text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
@@ -233,6 +249,34 @@ export function ChatHistorySidebar({
                             {metaParts.join(" · ")}
                           </span>
                         </button>
+                        {onTogglePinThread && (
+                          <button
+                            type="button"
+                            disabled={isLoading}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onTogglePinThread(thread.id);
+                            }}
+                            aria-label={
+                              thread.isPinned
+                                ? `Lepas sematan ${thread.title}`
+                                : `Sematkan percakapan ${thread.title}`
+                            }
+                            aria-pressed={Boolean(thread.isPinned)}
+                            title={thread.isPinned ? "Lepas sematan" : "Sematkan percakapan"}
+                            className={`absolute right-10 inline-flex h-11 w-9 cursor-pointer items-center justify-center rounded-[8px] transition focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS} ${
+                              thread.isPinned
+                                ? "text-[#003c80] opacity-85 hover:bg-[#003c80]/10 dark:text-sky-300 dark:hover:bg-sky-400/15"
+                                : "text-[var(--text-secondary)] opacity-75 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] lg:opacity-0 lg:group-hover:opacity-100"
+                            }`}
+                          >
+                            {thread.isPinned ? (
+                              <PinOff className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={isLoading}
@@ -242,7 +286,7 @@ export function ChatHistorySidebar({
                           }}
                           aria-label={`Hapus percakapan ${thread.title}`}
                           title="Hapus percakapan"
-                          className={`absolute right-0.5 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] text-[var(--text-secondary)] opacity-75 transition hover:bg-red-50 hover:text-red-700 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-red-950/50 dark:hover:text-red-300 lg:opacity-0 lg:group-hover:opacity-100 ${FOCUS}`}
+                          className={`absolute right-0.5 inline-flex h-11 w-9 cursor-pointer items-center justify-center rounded-[8px] text-[var(--text-secondary)] opacity-75 transition hover:bg-red-50 hover:text-red-700 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-red-950/50 dark:hover:text-red-300 lg:opacity-0 lg:group-hover:opacity-100 ${FOCUS}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>

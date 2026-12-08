@@ -122,3 +122,18 @@ export const TEXT = {
   meta: "text-xs text-[var(--text-secondary)]",
   code: "font-sans text-xs font-semibold tabular-nums",
 } as const;
+
+/* ---------- Elemen Antigravity (Hairline Artifacts, Rail & Kbd) ---------- */
+
+/** Kartu artefak ramping berbingkai hairline di dalam alur percakapan. */
+export const ARTIFACT_CARD =
+  "flex w-full cursor-pointer items-center justify-between gap-3 rounded-[12px] border border-slate-200/90 bg-[var(--bg-app)]/70 px-3.5 py-3 text-left transition hover:border-[#003c80]/35 hover:bg-[var(--bg-surface)] active:scale-[0.99] motion-reduce:transition-none dark:border-slate-800 dark:hover:border-sky-400/40 " +
+  FOCUS;
+
+/** Kontainer rel proses penelusuran agen yang seragam saat aktif maupun terlipat. */
+export const THOUGHT_RAIL =
+  "rounded-[12px] border border-slate-200/80 bg-[var(--bg-app)]/65 dark:border-slate-800";
+
+/** Lencana tombol pintasan keyboard (Cmd/Ctrl+K, Esc, dll.). */
+export const KBD_HINT =
+  "inline-flex shrink-0 items-center justify-center rounded-[6px] border border-slate-200/90 bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[var(--text-secondary)] dark:border-slate-700/80";

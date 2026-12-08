@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { buildXlsxBuffer } from "@/lib/export/xlsx";
 import {
   createSafeRecord,
   isUnsafePrototypeKey,
@@ -24,7 +25,17 @@ const exportRowSchema = z.union([
   z.record(z.string(), exportCellSchema),
 ]);
 
-const exportFormatSchema = z.enum(["csv", "json"]);
+const exportFormatSchema = z.enum(["csv", "json", "xlsx"]);
+const exportMetadataSchema = z
+  .object({
+    source: z.string().max(300).optional(),
+    domain: z.string().max(200).optional(),
+    unit: z.string().max(150).optional(),
+    updatedAt: z.string().max(150).optional(),
+    notes: z.string().max(2000).optional(),
+    officialUrl: z.string().max(1000).optional(),
+  })
+  .optional();
 const exportHeadersSchema = z
   .array(z.string().max(200))
   .min(1)
@@ -50,7 +61,7 @@ export function escapeCsvCell(value: ExportCell): string {
   return str;
 }
 
-function buildSafeFilename(title: unknown, ext: "csv" | "json"): string {
+function buildSafeFilename(title: unknown, ext: "csv" | "json" | "xlsx"): string {
   const base =
     typeof title === "string" && title.trim()
       ? title
@@ -111,7 +122,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   const formatParsed = exportFormatSchema.safeParse(safeObjectGet(bodyObj, "format"));
   if (!formatParsed.success) {
     return NextResponse.json(
-      { error: "Parameter 'format' harus bernilai 'csv' atau 'json'." },
+      { error: "Parameter 'format' harus bernilai 'csv', 'json', atau 'xlsx'." },
       { status: 400 },
     );
   }
@@ -154,11 +165,43 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const titleParsed = exportTitleSchema.safeParse(safeObjectGet(bodyObj, "title"));
   const safeTitle = titleParsed.success ? titleParsed.data : undefined;
+  const metaParsed = exportMetadataSchema.safeParse(safeObjectGet(bodyObj, "metadata"));
+  const safeMeta = metaParsed.success ? metaParsed.data : undefined;
 
   const format = formatParsed.data;
   const headers = headersParsed.data;
   const rows = rowsParsed.data;
   const filename = buildSafeFilename(safeTitle, format);
+
+  if (format === "xlsx") {
+    const matrix = rows.map((row) => {
+      if (Array.isArray(row)) {
+        return headers.map((_, idx) => row[idx] ?? null);
+      }
+      const rec = row && typeof row === "object" ? row : null;
+      return headers.map((h) => safeObjectGet(rec, h) ?? null);
+    });
+    const xlsxBuf = buildXlsxBuffer(headers, matrix, {
+      title: safeTitle,
+      source: safeMeta?.source,
+      domain: safeMeta?.domain,
+      unit: safeMeta?.unit,
+      updatedAt: safeMeta?.updatedAt,
+      notes: safeMeta?.notes,
+      officialUrl: safeMeta?.officialUrl,
+      exportedAt: new Date().toISOString(),
+    });
+    return new NextResponse(new Uint8Array(xlsxBuf), {
+      status: 200,
+      headers: {
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
 
   if (format === "csv") {
     const headerLine = headers.map((h) => escapeCsvCell(h)).join(",");

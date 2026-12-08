@@ -216,3 +216,53 @@ export function cleanBpsText(raw: unknown): string {
 
   return text;
 }
+
+/**
+ * Parses numeric strings (including Indonesian/international thousands and decimal
+ * formatting such as "1.234,56", "8,45", or "8.45%") while ignoring non-numeric text.
+ */
+export function parseBpsNumericValue(cell: string | number | null | undefined): number | null {
+  if (typeof cell === "number") {
+    return Number.isFinite(cell) ? cell : null;
+  }
+  if (cell === null || cell === undefined) return null;
+
+  const trimmed = String(cell).trim();
+  if (!trimmed || trimmed === "-" || trimmed === "–" || trimmed.toLowerCase() === "n/a") {
+    return null;
+  }
+
+  const cleaned = trimmed.replace(/\s*%$/, "").trim();
+  if (!/^-?[\d.,]+$/.test(cleaned)) {
+    return null;
+  }
+
+  const hasDot = cleaned.includes(".");
+  const hasComma = cleaned.includes(",");
+
+  let normalized = cleaned;
+  if (hasDot && hasComma) {
+    if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
+      normalized = cleaned.replace(/\./g, "").replace(",", ".");
+    } else {
+      normalized = cleaned.replace(/,/g, "");
+    }
+  } else if (hasComma) {
+    const parts = cleaned.split(",");
+    if (parts.length === 2 && parts[1].length !== 3) {
+      normalized = cleaned.replace(",", ".");
+    } else if (parts.length === 2 && parts[1].length === 3 && parts[0].length <= 3) {
+      normalized = parts[0] === "0" ? cleaned.replace(",", ".") : cleaned.replace(",", "");
+    } else {
+      normalized = cleaned.replace(/,/g, "");
+    }
+  } else if (hasDot) {
+    const parts = cleaned.split(".");
+    if (parts.length > 2) {
+      normalized = cleaned.replace(/\./g, "");
+    }
+  }
+
+  const num = Number(normalized);
+  return Number.isFinite(num) ? num : null;
+}

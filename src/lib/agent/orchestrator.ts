@@ -19,6 +19,8 @@ if (typeof net.setDefaultAutoSelectFamily === "function") {
 }
 import {
   ALL_DOMAIN,
+  FALLBACK_DOMAINS,
+  resolveAllLocalDomainsFromQuery,
   resolveDomainFromQuery,
   resolveLocalDomainFromQuery,
 } from "@/lib/bps/domain-resolver";
@@ -39,9 +41,12 @@ import {
   scrapeStatisticsTables,
 } from "@/lib/bps/scraper";
 import type {
+  AgentOntologyLink,
   AgentPreferredTab,
+  AgentProgressEvent,
   AgentResponsePayload,
   AgentSourceCitation,
+  BpsChartSeries,
   BpsDomain,
   BpsPdfTableCatalogItem,
   BpsPressRelease,
@@ -54,6 +59,7 @@ import {
   dynamicDataToTableAndChart,
   getCsaTableDetail,
   getDynamicData,
+  getDynamicDimensions,
   getStaticTableDetail,
   getStrategicIndicators,
   indicatorsToTable,
@@ -77,6 +83,17 @@ import {
   extractQueryYearFilter,
 } from "@/lib/bps/search-utils";
 import { buildBpsTableUrl, parseBpsTableUrl, pickSpecificBpsUrl } from "@/lib/bps/url";
+import { parseBpsNumericValue } from "@/lib/bps/text";
+import {
+  buildPeriodComparisonArtifacts,
+  buildRegionComparisonArtifacts,
+  extractComparisonSpec,
+  extractMultiRegionFromTable,
+  findMatchingRowForRegion,
+  harmonizeRegionCandidates,
+  pickComparisonValueColumns,
+  type RegionComparisonEntry,
+} from "./comparison";
 import { parseSlashCommand, type SlashSkillDef } from "./slash-skills";
 import {
   BPS_TOOL_DECLARATIONS,
@@ -853,11 +870,14 @@ export function scoreTableRelevance(
 function extractTableRecencyKey(table: BpsTableResult): number {
   const fromMeta = extractItemRecencyTimestamp({
     title: table.title,
-    date: table.notes,
+    date: table.updatedAt || table.notes,
   });
+  const fromNotes = table.updatedAt && table.notes
+    ? extractItemRecencyTimestamp({ date: table.notes })
+    : 0;
   const headerSample = (table.headers ?? []).slice(-12).join(" ");
   const fromHeaders = extractItemRecencyTimestamp({ title: headerSample });
-  return Math.max(fromMeta, fromHeaders);
+  return Math.max(fromMeta, fromNotes, fromHeaders);
 }
 
 function sortResourcesForQuery(
@@ -1080,8 +1100,13 @@ export function syncAnswerAndResultPanel(
   skillCommand?: string,
 ): string {
   if (acc.tables.length > 1) {
+    const preferLatest = extractQueryYearFilter(query).explicitYears.length === 0;
     acc.tables.sort((a, b) => {
-      if (skillCommand === "/dinamis") {
+      if (skillCommand === "/banding") {
+        const cmpDiff =
+          Number(b.id.startsWith("banding-")) - Number(a.id.startsWith("banding-"));
+        if (cmpDiff !== 0) return cmpDiff;
+      } else if (skillCommand === "/dinamis") {
         const dynDiff = Number(b.source === "dynamic") - Number(a.source === "dynamic");
         if (dynDiff !== 0) return dynDiff;
       } else if (skillCommand === "/pdf") {
@@ -1092,7 +1117,13 @@ export function syncAnswerAndResultPanel(
       const answerDiff =
         scoreTableMatchInAnswer(b, answerText) - scoreTableMatchInAnswer(a, answerText);
       if (answerDiff !== 0) return answerDiff;
-      return scoreTableRelevance(b, query, keyword) - scoreTableRelevance(a, query, keyword);
+      const relA = scoreTableRelevance(a, query, keyword);
+      const relB = scoreTableRelevance(b, query, keyword);
+      if (preferLatest && Math.abs(relB - relA) <= 0.15) {
+        const recDiff = extractTableRecencyKey(b) - extractTableRecencyKey(a);
+        if (recDiff !== 0) return recDiff;
+      }
+      return relB - relA;
     });
   }
 
@@ -1114,6 +1145,13 @@ export function syncAnswerAndResultPanel(
   const hasMarkdownTable = answerText.includes("|") && answerText.includes("---");
   if (!hasMarkdownTable && CONTRADICTORY_REFUSAL_RE.test(answerText)) {
     return buildFallbackAnswer(query, keyword, acc);
+  }
+
+  if (primaryTable.id.startsWith("banding-") && !hasMarkdownTable) {
+    const preview = formatMarkdownTablePreview(primaryTable, 8, 12);
+    if (preview) {
+      return `${answerText}\n\n### ${primaryTable.title}\n${preview}`;
+    }
   }
 
   return answerText;
@@ -1995,6 +2033,73 @@ function getRecentAssistantDomainCodes(
 export interface AgentRunOptions {
   signal?: AbortSignal;
   memory?: ConversationWorkingMemory | null;
+  onProgress?: (event: AgentProgressEvent) => void;
+}
+
+function emitProgress(
+  options: AgentRunOptions | undefined,
+  stage: string,
+  detail: string,
+  tool?: string,
+): void {
+  if (!options?.onProgress) return;
+  try {
+    options.onProgress({
+      stage,
+      detail,
+      ...(tool ? { tool } : {}),
+      timestamp: Date.now(),
+    });
+  } catch {
+    // Ignore stream sink callback errors
+  }
+}
+
+function buildRelatedOntologyLinks(
+  ontologyRes: OntologyResolutionResult,
+): AgentOntologyLink[] | undefined {
+  if (!ontologyRes.activated || ontologyRes.matches.length === 0) return undefined;
+  const links: AgentOntologyLink[] = ontologyRes.matches.slice(0, 2).map((m) => ({
+    id: m.concept.id,
+    label: m.concept.prefLabel,
+    domain: m.concept.domain,
+    summary: m.concept.plainDefinition,
+    ...(m.concept.confusedWith && m.concept.confusedWith.length > 0
+      ? { confusedWith: m.concept.confusedWith }
+      : {}),
+  }));
+  return links.length > 0 ? links : undefined;
+}
+
+function describeToolBatchProgress(toolNames: string[]): { stage: string; detail: string } {
+  if (toolNames.includes("read_publication_pdf")) {
+    return {
+      stage: "Mengekstrak tabel dari publikasi PDF",
+      detail: "Membaca halaman dokumen resmi BPS untuk mengambil angka terstruktur",
+    };
+  }
+  if (toolNames.includes("get_dynamic_data") || toolNames.includes("get_dynamic_variables")) {
+    return {
+      stage: "Mengambil seri data statistik terbaru",
+      detail: "Menarik tabel multidimensi dan seri periode terkini BPS",
+    };
+  }
+  if (toolNames.includes("get_static_table_detail") || toolNames.includes("get_yearbook_tables")) {
+    return {
+      stage: "Membaca rincian tabel statistik BPS",
+      detail: "Memeriksa kolom, satuan, dan catatan metodologi resmi",
+    };
+  }
+  if (toolNames.includes("get_publications") || toolNames.includes("get_press_releases")) {
+    return {
+      stage: "Menelusuri publikasi & rilis resmi terbaru",
+      detail: "Mengurutkan publikasi dan Berita Resmi Statistik paling mutakhir",
+    };
+  }
+  return {
+    stage: "Menelusuri katalog & portal resmi BPS",
+    detail: "Mencari tabel, indikator makro, dan rujukan yang paling relevan",
+  };
 }
 
 export function isAbortError(err: unknown): boolean {
@@ -2248,6 +2353,494 @@ export async function resolveConversationContext(
   };
 }
 
+async function searchDynamicVarsWithFallback(
+  domainId: string,
+  keywords: string[],
+) {
+  for (const kw of keywords.slice(0, 2)) {
+    try {
+      const ranked = await searchRankedDynamicVars(domainId, kw, 1);
+      if (ranked.items.length > 0) return ranked.items;
+    } catch {
+      // Fallback to listDynamicVars below
+    }
+    try {
+      const raw = await listDynamicVars(domainId, kw, 1);
+      if (raw.items.length > 0) return raw.items;
+    } catch {
+      // Continue trying next keyword
+    }
+  }
+  return [];
+}
+
+async function fetchDynamicTableForExplicitYears(
+  domainId: string,
+  varId: number | string,
+  explicitYears: number[],
+): Promise<{
+  dynData: NonNullable<Awaited<ReturnType<typeof getDynamicData>>>;
+  table: BpsTableResult;
+  chart: BpsChartSeries | null;
+} | null> {
+  const defaultYearCount = explicitYears.length > 1 ? 10 : 5;
+  const initialData = await getDynamicData(domainId, varId, {
+    yearCount: defaultYearCount,
+  }).catch(() => null);
+
+  if (initialData) {
+    const { table, chart } = dynamicDataToTableAndChart(initialData);
+    if (
+      explicitYears.length === 0 ||
+      pickComparisonValueColumns(table.headers, table.rows, explicitYears).length > 0
+    ) {
+      return { dynData: initialData, table, chart: chart ?? null };
+    }
+  }
+
+  if (explicitYears.length === 0) return null;
+
+  // Query available `th` dimension IDs when default recent window missed requested year(s)
+  try {
+    const dims = await getDynamicDimensions(domainId, varId);
+    if (dims && Array.isArray(dims.th) && dims.th.length > 0) {
+      const targetYearSet = new Set(explicitYears.map(String));
+      const matchedThIds = dims.th
+        .filter((item) => {
+          const lbl = String(item.label ?? item.val ?? "");
+          return Array.from(targetYearSet).some((y) => new RegExp(`\\b${y}\\b`).test(lbl));
+        })
+        .map((item) => String(item.val))
+        .filter(Boolean);
+
+      if (matchedThIds.length > 0) {
+        const targetedData = await getDynamicData(domainId, varId, {
+          th: matchedThIds.slice(0, 10).join(";"),
+        }).catch(() => null);
+        if (targetedData) {
+          const { table, chart } = dynamicDataToTableAndChart(targetedData);
+          return { dynData: targetedData, table, chart: chart ?? null };
+        }
+      }
+    }
+  } catch {
+    // Ignore when dynamic dimensions endpoint is unavailable or mocked out
+  }
+
+  return null;
+}
+
+async function tryNationalProvinceComparison(
+  spec: ReturnType<typeof extractComparisonSpec>,
+  acc: AgentAccumulator,
+  groundedChunks?: string[],
+): Promise<boolean> {
+  const allProvinceOrNational = spec.regions.every(
+    (r) => r.domain.level === "province" || r.domain.domain_id === "0000",
+  );
+  if (!allProvinceOrNational || spec.regions.length < 2) return false;
+
+  const domainIds = spec.regions.map((r) => r.domain);
+  const [dynVars, staticRes] = await Promise.all([
+    searchDynamicVarsWithFallback("0000", spec.searchKeywords),
+    searchStaticTables("0000", spec.cleanTopic, 1).catch(() => ({ items: [] })),
+  ]);
+
+  const checkTable = (table: BpsTableResult, citationUrl?: string, idStr?: string, isDynamic = true) => {
+    const rel = scoreTableRelevance(table, spec.cleanTopic, spec.searchKeywords[0] ?? spec.cleanTopic);
+    if (rel < 0.32) return false;
+
+    const entries = extractMultiRegionFromTable(table, domainIds, spec.explicitYears);
+    if (!entries || entries.length < spec.regions.length) return false;
+
+    const { table: compTable, chart: compChart } = buildRegionComparisonArtifacts(
+      spec.cleanTopic,
+      entries,
+      spec.explicitYears,
+    );
+    acc.tables.unshift(compTable);
+    if (compChart) acc.charts.unshift(compChart);
+
+    const resolvedUrl =
+      pickSpecificBpsUrl(citationUrl ?? table.officialUrl) ??
+      buildBpsTableUrl({
+        id: idStr ?? table.id,
+        title: table.title,
+        tablesource: isDynamic ? "2" : "1",
+        domain: "0000",
+      });
+    addCitationUnique(acc, {
+      id: idStr ?? table.id,
+      title: table.title,
+      sourceType: "webapi",
+      resourceType: isDynamic ? "dynamic" : "table",
+      domain: "0000",
+      domainName: "Indonesia (Nasional)",
+      period: compTable.updatedAt,
+      ...(resolvedUrl ? { url: resolvedUrl } : {}),
+      toolUsed: isDynamic ? "get_dynamic_data" : "get_static_table_detail",
+    });
+    if (groundedChunks) {
+      groundedChunks.push(
+        JSON.stringify({
+          title: compTable.title,
+          rows: compTable.rows,
+          unit: compTable.unit,
+          url: resolvedUrl,
+        }),
+      );
+    }
+    return true;
+  };
+
+  for (const item of dynVars.slice(0, 3)) {
+    const res = await fetchDynamicTableForExplicitYears("0000", item.var_id, spec.explicitYears);
+    if (!res) continue;
+    const varUrl = buildBpsTableUrl({
+      id: String(res.dynData.varId),
+      title: res.table.title,
+      tablesource: "2",
+      domain: "0000",
+    });
+    if (checkTable(res.table, varUrl, String(res.dynData.varId), true)) {
+      return true;
+    }
+  }
+
+  for (const st of staticRes.items.slice(0, 2)) {
+    const detail = await getStaticTableDetail("0000", String(st.table_id)).catch(() => null);
+    if (!detail) continue;
+    if (checkTable(detail, detail.officialUrl, String(st.table_id), false)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+async function fetchRegionComparisonCandidates(
+  reg: BpsDomain,
+  spec: ReturnType<typeof extractComparisonSpec>,
+): Promise<{
+  entries: RegionComparisonEntry[];
+  citations: AgentSourceCitation[];
+}> {
+  const webDomain = /^\d{4}$/.test(reg.domain_id) ? reg.domain_id : "0000";
+  const label = formatRegionLabel(webDomain, reg.domain_name);
+  const entries: RegionComparisonEntry[] = [];
+  const citations: AgentSourceCitation[] = [];
+
+  const [dynVars, staticRes] = await Promise.all([
+    searchDynamicVarsWithFallback(webDomain, spec.searchKeywords),
+    searchStaticTables(webDomain, spec.cleanTopic, 1).catch(() => ({ items: [] })),
+  ]);
+
+  // 1. Dynamic variables (up to top 3 candidates, respecting target year & unit diversity)
+  for (const item of dynVars.slice(0, 3)) {
+    const res = await fetchDynamicTableForExplicitYears(
+      webDomain,
+      item.var_id,
+      spec.explicitYears,
+    );
+    if (!res) continue;
+
+    const { dynData, table } = res;
+    if (
+      scoreTableRelevance(table, spec.cleanTopic, spec.searchKeywords[0] ?? spec.cleanTopic) < 0.25
+    ) {
+      continue;
+    }
+
+    const row = findMatchingRowForRegion(table.rows, reg, true);
+    const cols = pickComparisonValueColumns(table.headers, table.rows, spec.explicitYears);
+    if (!row || cols.length === 0) continue;
+
+    const col = cols[cols.length - 1]!;
+    const rawVal = row[col.colIdx] ?? null;
+    const numVal = parseBpsNumericValue(rawVal);
+    if (numVal === null) continue;
+
+    const cleanUrl =
+      pickSpecificBpsUrl(table.officialUrl) ??
+      buildBpsTableUrl({
+        id: String(dynData.varId),
+        title: table.title,
+        tablesource: "2",
+        domain: webDomain,
+        domainUrl: reg.domain_url,
+      });
+
+    const entry: RegionComparisonEntry = {
+      domainId: webDomain,
+      region: label,
+      title: table.title,
+      period: col.header || table.updatedAt || "Terbaru",
+      rawVal,
+      numVal,
+      unit: table.unit ?? dynData.unit ?? "-",
+      url: cleanUrl,
+    };
+    entries.push(entry);
+    citations.push({
+      id: String(dynData.varId),
+      title: table.title,
+      sourceType: "webapi",
+      resourceType: "dynamic",
+      domain: webDomain,
+      domainName: label,
+      period: entry.period,
+      ...(cleanUrl ? { url: cleanUrl } : {}),
+      toolUsed: "get_dynamic_data",
+    });
+  }
+
+  // 2. Static tables (when dynamic vars yielded nothing or missed explicit target year)
+  if (entries.length === 0) {
+    for (const st of staticRes.items.slice(0, 2)) {
+      const detail = await getStaticTableDetail(webDomain, String(st.table_id)).catch(() => null);
+      if (!detail || detail.rows.length === 0) continue;
+      if (
+        scoreTableRelevance(detail, spec.cleanTopic, spec.searchKeywords[0] ?? spec.cleanTopic) <
+        0.25
+      ) {
+        continue;
+      }
+
+      const row = findMatchingRowForRegion(detail.rows, reg, true);
+      const cols = pickComparisonValueColumns(detail.headers, detail.rows, spec.explicitYears);
+      if (!row || cols.length === 0) continue;
+
+      const col = cols[cols.length - 1]!;
+      const rawVal = row[col.colIdx] ?? null;
+      const numVal = parseBpsNumericValue(rawVal);
+      if (numVal === null) continue;
+
+      const cleanUrl = pickSpecificBpsUrl(detail.officialUrl);
+      entries.push({
+        domainId: webDomain,
+        region: label,
+        title: detail.title,
+        period: col.header || detail.updatedAt || "Terbaru",
+        rawVal,
+        numVal,
+        unit: detail.unit ?? "-",
+        url: cleanUrl,
+      });
+      citations.push({
+        id: String(st.table_id),
+        title: detail.title,
+        sourceType: "webapi",
+        resourceType: "table",
+        domain: webDomain,
+        domainName: label,
+        period: col.header || detail.updatedAt,
+        ...(cleanUrl ? { url: cleanUrl } : {}),
+        toolUsed: "get_static_table_detail",
+      });
+      break;
+    }
+  }
+
+  // 3. Strategic indicators fallback (respect explicit target year when requested!)
+  if (entries.length === 0) {
+    try {
+      const inds = await getStrategicIndicators(webDomain);
+      const filtered = filterRelevantIndicators(inds, spec.cleanTopic);
+      for (const ind of filtered.slice(0, 3)) {
+        if (spec.explicitYears.length > 0) {
+          const periodStr = String(ind.period ?? "");
+          const matchesRequestedYear = spec.explicitYears.some((y) =>
+            new RegExp(`\\b${y}\\b`).test(periodStr),
+          );
+          if (!matchesRequestedYear) continue;
+        }
+        const rawVal = ind.value ?? null;
+        const numVal = parseBpsNumericValue(rawVal);
+        if (numVal === null) continue;
+
+        const indUrl = pickSpecificBpsUrl(ind.officialUrl);
+        entries.push({
+          domainId: webDomain,
+          region: label,
+          title: ind.title || ind.name || spec.cleanTopic,
+          period: ind.period ?? "Terbaru",
+          rawVal,
+          numVal,
+          unit: ind.unit ?? "-",
+          url: indUrl,
+        });
+        citations.push({
+          id: ind.id,
+          title: ind.title || ind.name || spec.cleanTopic,
+          sourceType: "webapi",
+          resourceType: "indicator",
+          domain: webDomain,
+          domainName: label,
+          period: ind.period,
+          ...(indUrl ? { url: indUrl } : {}),
+          toolUsed: "get_strategic_indicators",
+        });
+      }
+    } catch {
+      // Ignore single-domain indicator failure
+    }
+  }
+
+  return { entries, citations };
+}
+
+async function trySingleRegionMultiPeriodComparison(
+  spec: ReturnType<typeof extractComparisonSpec>,
+  acc: AgentAccumulator,
+  groundedChunks?: string[],
+): Promise<boolean> {
+  if (spec.explicitYears.length < 2) return false;
+  const targetDomain =
+    spec.regions[0]?.domain ?? acc.resolvedDomain ?? FALLBACK_DOMAINS[0]!;
+  const webDomain = /^\d{4}$/.test(targetDomain.domain_id) ? targetDomain.domain_id : "0000";
+  const label = formatRegionLabel(webDomain, targetDomain.domain_name);
+
+  const [dynVars, staticRes] = await Promise.all([
+    searchDynamicVarsWithFallback(webDomain, spec.searchKeywords),
+    searchStaticTables(webDomain, spec.cleanTopic, 1).catch(() => ({ items: [] })),
+  ]);
+
+  const tryBuildFromTable = (
+    table: BpsTableResult,
+    citationId: string,
+    citationUrl: string | undefined,
+    isDynamic: boolean,
+  ): boolean => {
+    if (
+      scoreTableRelevance(table, spec.cleanTopic, spec.searchKeywords[0] ?? spec.cleanTopic) < 0.25
+    ) {
+      return false;
+    }
+    const row = findMatchingRowForRegion(table.rows, targetDomain, true);
+    const cols = pickComparisonValueColumns(table.headers, table.rows, spec.explicitYears);
+    if (!row || cols.length < 2) return false;
+
+    const built = buildPeriodComparisonArtifacts(
+      spec.cleanTopic,
+      label,
+      webDomain,
+      table,
+      cols,
+      row,
+    );
+    if (!built) return false;
+
+    acc.tables.unshift(built.table);
+    if (built.chart) acc.charts.unshift(built.chart);
+
+    const url = pickSpecificBpsUrl(citationUrl ?? table.officialUrl);
+    addCitationUnique(acc, {
+      id: citationId,
+      title: table.title,
+      sourceType: "webapi",
+      resourceType: isDynamic ? "dynamic" : "table",
+      domain: webDomain,
+      domainName: label,
+      period: built.table.updatedAt,
+      ...(url ? { url } : {}),
+      toolUsed: isDynamic ? "get_dynamic_data" : "get_static_table_detail",
+    });
+    if (groundedChunks) {
+      groundedChunks.push(
+        JSON.stringify({
+          title: built.table.title,
+          rows: built.table.rows,
+          unit: built.table.unit,
+          url,
+        }),
+      );
+    }
+    return true;
+  };
+
+  for (const item of dynVars.slice(0, 3)) {
+    const res = await fetchDynamicTableForExplicitYears(
+      webDomain,
+      item.var_id,
+      spec.explicitYears,
+    );
+    if (!res) continue;
+    const varUrl = buildBpsTableUrl({
+      id: String(res.dynData.varId),
+      title: res.table.title,
+      tablesource: "2",
+      domain: webDomain,
+    });
+    if (tryBuildFromTable(res.table, String(res.dynData.varId), varUrl, true)) {
+      return true;
+    }
+  }
+
+  for (const st of staticRes.items.slice(0, 2)) {
+    const detail = await getStaticTableDetail(webDomain, String(st.table_id)).catch(() => null);
+    if (!detail) continue;
+    if (tryBuildFromTable(detail, String(st.table_id), detail.officialUrl, false)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+async function runMultiRegionComparison(
+  query: string,
+  keywordHint: string,
+  ontologyRes: OntologyResolutionResult,
+  acc: AgentAccumulator,
+  groundedChunks?: string[],
+): Promise<boolean> {
+  const spec = extractComparisonSpec(query, ontologyRes, keywordHint);
+
+  if (spec.regions.length >= 2) {
+    // 1. Try authoritative national comparative table (`0000`) when all targets are provinces/national
+    const builtFromNational = await tryNationalProvinceComparison(spec, acc, groundedChunks);
+    if (builtFromNational) {
+      return true;
+    }
+
+    // 2. Fetch candidates across every region in parallel and harmonize units
+    const perRegion = await Promise.all(
+      spec.regions.map(({ domain: reg }) => fetchRegionComparisonCandidates(reg, spec)),
+    );
+    const harmonized = harmonizeRegionCandidates(perRegion.map((p) => p.entries));
+    if (harmonized.length < 2) {
+      return false;
+    }
+
+    for (const bundle of perRegion) {
+      for (const cit of bundle.citations.slice(0, 1)) {
+        addCitationUnique(acc, cit);
+      }
+    }
+
+    const { table: compTable, chart: compChart } = buildRegionComparisonArtifacts(
+      spec.cleanTopic,
+      harmonized,
+      spec.explicitYears,
+    );
+    acc.tables.unshift(compTable);
+    if (compChart) acc.charts.unshift(compChart);
+    if (groundedChunks) {
+      groundedChunks.push(
+        JSON.stringify({
+          title: compTable.title,
+          rows: compTable.rows,
+          unit: compTable.unit,
+        }),
+      );
+    }
+    return true;
+  }
+
+  // 3. Multi-period single-region comparison (e.g. "/banding kemiskinan jawa barat 2023 dan 2025")
+  return trySingleRegionMultiPeriodComparison(spec, acc, groundedChunks);
+}
+
 async function runFallbackOrchestrator(
   message: string,
   initialWarnings: string[] = [],
@@ -2260,6 +2853,12 @@ async function runFallbackOrchestrator(
 
   const { skill, cleanQuery } = parseSlashCommand(message);
   const effectiveQuery = cleanQuery || message;
+
+  emitProgress(
+    options,
+    "Memahami pertanyaan & cakupan wilayah",
+    "Mendeteksi topik indikator, ontologi BPS, dan kode wilayah terkait",
+  );
 
   if (!process.env.BPS_API_KEY?.trim()) {
     acc.warnings.push(
@@ -2351,6 +2950,21 @@ async function runFallbackOrchestrator(
             ? "table"
             : "all";
 
+  emitProgress(
+    options,
+    "Menelusuri data, publikasi & rilis terbaru BPS",
+    "Mengambil katalog statistik dan mengutamakan periode rilis paling mutakhir",
+  );
+
+  const wantsComparison =
+    skill?.command === "/banding" ||
+    /\b(?:bandingkan|perbandingan|vs)\b/i.test(effectiveQuery);
+  const comparisonPromise = wantsComparison
+    ? runMultiRegionComparison(effectiveQuery, searchKeyword, ontologyRes, acc).catch(
+        () => false,
+      )
+    : Promise.resolve(false);
+
   const [
     staticRes,
     dynRes,
@@ -2362,6 +2976,7 @@ async function runFallbackOrchestrator(
     deepPubRes,
     deepInfographicRes,
     deepBrsRes,
+    _didCompare,
   ] = await Promise.allSettled([
     searchStaticTables(webApiDomain, searchKeyword, 1),
     listDynamicVars(webApiDomain, searchKeyword, 1),
@@ -2377,7 +2992,9 @@ async function runFallbackOrchestrator(
     wantsBrs
       ? searchBpsContent(domainId, "pressrelease", deepKeyword, { page: 1, perpage: 6 })
       : Promise.resolve([]),
+    comparisonPromise,
   ]);
+  void _didCompare;
 
   // Only invoke slower Next.js RSC scrapers when Web API & Deep Search returned empty
   const needPubScrape =
@@ -2397,6 +3014,11 @@ async function runFallbackOrchestrator(
   ]);
 
   // Follow-up detail calls for first static table and first dynamic variable
+  emitProgress(
+    options,
+    "Mengambil rincian tabel & seri data terkini",
+    "Menarik angka periode terbaru serta grafik tren untuk analisis",
+  );
   const detailPromises: Promise<void>[] = [];
 
   if (staticRes.status === "fulfilled" && staticRes.value.items.length > 0) {
@@ -3011,7 +3633,11 @@ async function runFallbackOrchestrator(
   if (acc.tables.length > 1) {
     const preferLatest = extractQueryYearFilter(effectiveQuery).explicitYears.length === 0;
     acc.tables.sort((a, b) => {
-      if (skill?.command === "/dinamis") {
+      if (wantsComparison || skill?.command === "/banding") {
+        const cmpDiff =
+          Number(b.id.startsWith("banding-")) - Number(a.id.startsWith("banding-"));
+        if (cmpDiff !== 0) return cmpDiff;
+      } else if (skill?.command === "/dinamis") {
         const dynDiff = Number(b.source === "dynamic") - Number(a.source === "dynamic");
         if (dynDiff !== 0) return dynDiff;
       } else if (skill?.command === "/pdf") {
@@ -3021,7 +3647,7 @@ async function runFallbackOrchestrator(
       }
       const relA = scoreTableRelevance(a, effectiveQuery, keyword);
       const relB = scoreTableRelevance(b, effectiveQuery, keyword);
-      if (preferLatest && Math.abs(relB - relA) <= 0.12) {
+      if (preferLatest && Math.abs(relB - relA) <= 0.2) {
         const recDiff = extractTableRecencyKey(b) - extractTableRecencyKey(a);
         if (recDiff !== 0) return recDiff;
       }
@@ -3055,6 +3681,12 @@ async function runFallbackOrchestrator(
         ? "resources"
         : undefined);
 
+  emitProgress(
+    options,
+    "Menyusun ringkasan angka & sitasi resmi",
+    "Menormalisasi tabel, grafik tren, dan tautan sumber resmi BPS",
+  );
+
   finalizeRelevantSources(acc, effectiveQuery, keyword, featuredPublication);
   throwIfAborted(options?.signal);
 
@@ -3069,6 +3701,7 @@ async function runFallbackOrchestrator(
     acc,
     { keyword, isFollowUp },
   );
+  const relatedConcepts = buildRelatedOntologyLinks(ontologyRes);
 
   return {
     answer,
@@ -3084,6 +3717,7 @@ async function runFallbackOrchestrator(
     ...(skill ? { activeSkill: skill.command } : {}),
     ...(featuredPublication ? { featuredPublication } : {}),
     ...(pdfTableCatalog ? { pdfTableCatalog } : {}),
+    ...(relatedConcepts ? { relatedConcepts } : {}),
     ...(nextWorkingMemory ? { workingMemory: nextWorkingMemory } : {}),
   };
 }
@@ -3472,14 +4106,22 @@ async function runGeminiOrchestrator(
   const effectiveQuery = cleanQuery || message;
   const ontologyRes = resolveBpsOntology(effectiveQuery);
 
+  const comparisonSpec = extractComparisonSpec(effectiveQuery, ontologyRes);
+  const wantsComparison =
+    skill?.command === "/banding" ||
+    /\b(?:bandingkan|perbandingan|vs|versus)\b/i.test(effectiveQuery);
+  const isMultiRegionComparison = comparisonSpec.regions.length >= 2;
+
   // Pre-Resolved Region Hint: deterministically detect explicit region names locally
   // (0 network calls, <1 ms) so Gemini never misses regional scoping like "indonesia" -> 0000.
   const preRegion = resolveLocalDomainFromQuery(effectiveQuery);
-  const hasExplicitRegion = Boolean(
-    preRegion.matchedTerm && preRegion.domain.domain_id !== "all",
-  );
+  const hasExplicitRegion =
+    !isMultiRegionComparison &&
+    Boolean(preRegion.matchedTerm && preRegion.domain.domain_id !== "all");
   if (hasExplicitRegion) {
     acc.resolvedDomain = preRegion.domain;
+  } else if (isMultiRegionComparison) {
+    acc.resolvedDomain = comparisonSpec.regions[0]!.domain;
   }
 
   const explicitKwForFollowUp = extractExplicitTopicKeyword(
@@ -3490,7 +4132,18 @@ async function runGeminiOrchestrator(
   const queryIsFollowUp = isFollowUpQuery(effectiveQuery, explicitKwForFollowUp);
 
   const systemInstructionParts = [BPS_AGENT_SYSTEM_INSTRUCTION];
-  if (hasExplicitRegion) {
+  if (isMultiRegionComparison) {
+    const regionsHint = comparisonSpec.regions
+      .map((r) => `${r.domain.domain_name} (domain="${r.domain.domain_id}")`)
+      .join(", ");
+    const yearHint =
+      comparisonSpec.explicitYears.length > 0
+        ? ` untuk tahun ${comparisonSpec.explicitYears.join(", ")}`
+        : "";
+    systemInstructionParts.push(
+      `PERBANDINGAN LINTAS WILAYAH TERDETEKSI: Pertanyaan membandingkan beberapa wilayah: ${regionsHint}${yearHint}. Anda WAJIB menelusuri data untuk SETIAP wilayah tersebut (menggunakan masing-masing kode domain atau tabel nasional antarpovinsi di domain="0000") lalu menyajikan tabel perbandingan berdampingan yang konsisten satuannya.`,
+    );
+  } else if (hasExplicitRegion) {
     systemInstructionParts.push(
       `PETUNJUK WILAYAH TERDETEKSI: Pertanyaan pengguna secara eksplisit menyebut wilayah "${preRegion.domain.domain_name}" (gunakan parameter domain="${preRegion.domain.domain_id}" pada panggilan tool BPS; jangan biarkan domain="all" kecuali diminta perbandingan lintas wilayah).`,
     );
@@ -3510,6 +4163,12 @@ async function runGeminiOrchestrator(
   const systemInstruction = systemInstructionParts.join("\n\n");
   const contents = buildGeminiContents(effectiveQuery, history);
   const groundedChunks: string[] = [];
+
+  emitProgress(
+    options,
+    "Memahami pertanyaan & cakupan wilayah",
+    "Mendeteksi indikator statistik, ontologi, dan wilayah BPS terkait",
+  );
 
   let finalText = "";
   const loopStartedAt = Date.now();
@@ -3565,6 +4224,10 @@ async function runGeminiOrchestrator(
       }
       return { fc, blockedResult: null };
     });
+
+    const batchNames = functionCalls.map((fc) => fc.name ?? "");
+    const batchDesc = describeToolBatchProgress(batchNames);
+    emitProgress(options, batchDesc.stage, batchDesc.detail, batchNames[0]);
 
     const toolResults = await Promise.all(
       callPlans.map(({ fc, blockedResult }) => {
@@ -3630,6 +4293,21 @@ async function runGeminiOrchestrator(
         history,
       )
     : false;
+
+  const hasComparisonTable = acc.tables.some((t) => t.id.startsWith("banding-"));
+  const recoveredComparison =
+    wantsComparison && !hasComparisonTable
+      ? await runMultiRegionComparison(
+          effectiveQuery,
+          comparisonSpec.cleanTopic,
+          ontologyRes,
+          acc,
+          groundedChunks,
+        ).catch(() => false)
+      : false;
+  if (recoveredComparison && !acc.toolsCalled.includes("get_dynamic_data")) {
+    acc.toolsCalled.push("get_dynamic_data");
+  }
 
   const preferredResourceKind = getPreferredResourceKindForSkill(skill?.command);
   sortResourcesForQuery(acc.resources, effectiveQuery, preferredResourceKind);
@@ -3707,6 +4385,7 @@ async function runGeminiOrchestrator(
   if (acc.tables.length > 0 && extractedKw && !explicitlyAskedIndicators) {
     const filteredTables = acc.tables.filter(
       (t) =>
+        t.id.startsWith("banding-") ||
         t.id.startsWith("indicators-") ||
         scoreTableRelevance(t, effectiveQuery, extractedKw) >= 0.35,
     );
@@ -3813,7 +4492,7 @@ async function runGeminiOrchestrator(
       acc,
       effectiveQuery,
       extractedKw,
-      skill?.command,
+      wantsComparison ? "/banding" : skill?.command,
     );
   }
 
@@ -3848,6 +4527,12 @@ async function runGeminiOrchestrator(
     }
   }
 
+  emitProgress(
+    options,
+    "Menyusun ringkasan angka & sitasi resmi",
+    "Memvalidasi angka terhadap sumber resmi dan menata tampilan hasil",
+  );
+
   finalizeRelevantSources(acc, effectiveQuery, extractedKw, featuredPublication);
   throwIfAborted(options?.signal);
 
@@ -3857,6 +4542,7 @@ async function runGeminiOrchestrator(
     acc,
     { keyword: extractedKw, isFollowUp: queryIsFollowUp },
   );
+  const relatedConcepts = buildRelatedOntologyLinks(ontologyRes);
 
   const resolvedPreferredTab: AgentPreferredTab | undefined =
     skill?.preferredTab ??
@@ -3880,6 +4566,7 @@ async function runGeminiOrchestrator(
     ...(skill ? { activeSkill: skill.command } : {}),
     ...(featuredPublication ? { featuredPublication } : {}),
     ...(pdfTableCatalog ? { pdfTableCatalog } : {}),
+    ...(relatedConcepts ? { relatedConcepts } : {}),
     ...(nextWorkingMemory ? { workingMemory: nextWorkingMemory } : {}),
   };
 }

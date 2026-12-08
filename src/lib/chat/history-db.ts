@@ -29,6 +29,8 @@ export interface ChatThreadRecord {
   updatedAt: number;
   messageCount: number;
   resultCount: number;
+  isPinned?: boolean;
+  pinnedAt?: number;
   lastDomainLabel?: string;
   activeMessageId?: string;
   activeResultTab?: AgentPreferredTab;
@@ -198,6 +200,48 @@ export function subscribeChatHistoryChanges(
   }
 }
 
+export function sortThreadRecords(threads: ReadonlyArray<ChatThreadRecord>): ChatThreadRecord[] {
+  return [...threads].sort((a, b) => {
+    const aPinned = Boolean(a.isPinned);
+    const bPinned = Boolean(b.isPinned);
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
+    if (aPinned && bPinned) {
+      const aPinTime = a.pinnedAt ?? a.updatedAt;
+      const bPinTime = b.pinnedAt ?? b.updatedAt;
+      if (bPinTime !== aPinTime) return bPinTime - aPinTime;
+    }
+    return b.updatedAt - a.updatedAt;
+  });
+}
+
+/**
+ * Computes which thread IDs should be pruned due to age or capacity limits.
+ * Pinned threads (`isPinned === true`) are always preserved and never consume unpinned slots.
+ */
+export function selectThreadIdsToPrune(
+  threads: ReadonlyArray<ChatThreadRecord>,
+  maxThreads = DEFAULT_MAX_THREADS,
+  maxAgeDays = DEFAULT_MAX_AGE_DAYS,
+  now = Date.now(),
+): string[] {
+  const threshold = now - maxAgeDays * 24 * 60 * 60 * 1000;
+  const sortedByUpdated = [...threads].sort((a, b) => b.updatedAt - a.updatedAt);
+  const idsToDelete: string[] = [];
+  let unpinnedSeen = 0;
+
+  for (const thread of sortedByUpdated) {
+    if (thread.isPinned) {
+      continue;
+    }
+    if (thread.updatedAt < threshold || unpinnedSeen >= maxThreads) {
+      idsToDelete.push(thread.id);
+    }
+    unpinnedSeen += 1;
+  }
+
+  return idsToDelete;
+}
+
 export async function pruneChatHistory(
   maxThreads = DEFAULT_MAX_THREADS,
   maxAgeDays = DEFAULT_MAX_AGE_DAYS,
@@ -205,19 +249,9 @@ export async function pruneChatHistory(
   const db = getDb();
   if (!db) return 0;
 
-  const threshold = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
   const allThreads = await db.threads.orderBy("updatedAt").reverse().toArray();
-  const idsToDelete = new Set<string>();
-
-  for (let i = 0; i < allThreads.length; i += 1) {
-    const thread = allThreads[i];
-    if (thread.updatedAt < threshold || i >= maxThreads) {
-      idsToDelete.add(thread.id);
-    }
-  }
-
-  if (idsToDelete.size === 0) return 0;
-  const targetIds = [...idsToDelete];
+  const targetIds = selectThreadIdsToPrune(allThreads, maxThreads, maxAgeDays);
+  if (targetIds.length === 0) return 0;
 
   await db.transaction("rw", db.threads, db.messages, db.payloads, async () => {
     await db.threads.bulkDelete(targetIds);
@@ -232,7 +266,8 @@ export async function listThreads(): Promise<ChatThreadRecord[]> {
   const db = getDb();
   if (!db) return [];
   try {
-    return await db.threads.orderBy("updatedAt").reverse().toArray();
+    const raw = await db.threads.orderBy("updatedAt").reverse().toArray();
+    return sortThreadRecords(raw);
   } catch {
     return [];
   }
@@ -348,6 +383,10 @@ async function writeThreadSnapshotTransaction(
     updatedAt: now,
     messageCount: messageRecords.length,
     resultCount,
+    ...(existing?.isPinned ? { isPinned: true } : {}),
+    ...(existing?.isPinned && typeof existing.pinnedAt === "number"
+      ? { pinnedAt: existing.pinnedAt }
+      : {}),
     ...(lastDomainLabel ? { lastDomainLabel } : {}),
     ...(input.activeMessageId ? { activeMessageId: input.activeMessageId } : {}),
     ...(activeResultTab ? { activeResultTab } : {}),
@@ -417,6 +456,21 @@ export async function updateThreadResultView(
   } catch {
     // Ignore non-critical view state persistence errors
   }
+}
+
+export async function togglePinThread(threadId: string): Promise<boolean | null> {
+  const db = getDb();
+  if (!db || !threadId) return null;
+  const existing = await db.threads.get(threadId);
+  if (!existing) return null;
+
+  const nextPinned = !Boolean(existing.isPinned);
+  await db.threads.update(threadId, {
+    isPinned: nextPinned,
+    pinnedAt: nextPinned ? Date.now() : undefined,
+  });
+  notifyChatHistoryChange("updated", threadId);
+  return nextPinned;
 }
 
 export async function deleteThread(threadId: string): Promise<void> {

@@ -135,4 +135,67 @@ describe("POST /api/chat", () => {
     );
     childSpy.mockRestore();
   });
+
+  it("streams progress and done events over SSE when Accept includes text/event-stream", async () => {
+    mockRunBpsDataAgent.mockImplementationOnce(
+      async (
+        _msg: string,
+        _history: unknown,
+        opts?: { onProgress?: (e: { stage: string; detail: string; timestamp: number }) => void },
+      ) => {
+        opts?.onProgress?.({
+          stage: "Memahami pertanyaan",
+          detail: "Mendeteksi wilayah",
+          timestamp: 1000,
+        });
+        return SAMPLE_RESPONSE;
+      },
+    );
+
+    const req = new Request("http://localhost/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ message: "Inflasi terbaru" }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain("text/event-stream");
+
+    const text = await res.text();
+    expect(text).toContain("event: progress");
+    expect(text).toContain("Memahami pertanyaan");
+    expect(text).toContain("event: done");
+    expect(text).toContain("Data inflasi tersedia.");
+  });
+
+  it("streams sanitized error event over SSE when orchestrator fails mid-stream", async () => {
+    const errorSpy = vi.fn();
+    const childSpy = vi
+      .spyOn(logger, "child")
+      .mockReturnValue({ error: errorSpy } as unknown as ReturnType<typeof logger.child>);
+    mockRunBpsDataAgent.mockRejectedValueOnce(new Error("Upstream secret failure"));
+
+    const req = new Request("http://localhost/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ message: "Inflasi terbaru" }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain("text/event-stream");
+
+    const text = await res.text();
+    expect(text).toContain("event: error");
+    expect(text).toContain("Terjadi kesalahan saat menelusuri data BPS.");
+    expect(text).not.toContain("Upstream secret failure");
+    childSpy.mockRestore();
+  });
 });

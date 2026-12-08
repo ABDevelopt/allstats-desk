@@ -3,6 +3,7 @@ import {
   clearDomainCache,
   FALLBACK_DOMAINS,
   getAllDomains,
+  resolveAllLocalDomainsFromQuery,
   resolveDomainFromQuery,
 } from "../domain-resolver";
 
@@ -151,5 +152,12 @@ describe("domain-resolver", () => {
 
     const explicitAll = await resolveDomainFromQuery("Cari semua domain kemiskinan");
     expect(explicitAll.domain.domain_id).toBe("all");
+  });
+
+  it("extracts multiple distinct regions in order for /banding comparisons", () => {
+    const regions = resolveAllLocalDomainsFromQuery(
+      "/banding kemiskinan Kalimantan Timur dan Indonesia serta Jawa Barat",
+    );
+    expect(regions.map((r) => r.domain.domain_id)).toEqual(["6400", "0000", "3200"]);
   });
 });

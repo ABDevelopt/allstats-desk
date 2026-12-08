@@ -118,6 +118,16 @@ export function ModeBrsIcon({ className = "h-4 w-4", ...props }: SVGProps<SVGSVG
   );
 }
 
+export function ModeCompareIcon({ className = "h-4 w-4", ...props }: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 18 18" fill="none" className={className} aria-hidden="true" {...props}>
+      <rect x="2.2" y="4" width="5.2" height="10.5" rx="1" fill="currentColor" opacity="0.65" />
+      <rect x="10.6" y="2.5" width="5.2" height="12" rx="1" fill="currentColor" />
+      <path d="M8.9 2.5V15.5" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2 2" opacity="0.6" />
+    </svg>
+  );
+}
+
 export function LandingModeIcon({
   command,
   className = "h-4 w-4 shrink-0",
@@ -136,6 +146,8 @@ export function LandingModeIcon({
       return <ModePdfIcon className={className} />;
     case "/brs":
       return <ModeBrsIcon className={className} />;
+    case "/banding":
+      return <ModeCompareIcon className={className} />;
     default:
       return <ModeTableIcon className={className} />;
   }

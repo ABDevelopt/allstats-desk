@@ -97,6 +97,16 @@ export const SLASH_SKILLS: SlashSkillDef[] = [
     systemDirective:
       "Prioritize retrieving strategic macro indicators via resolve_region and get_strategic_indicators (optionally pairing with get_dynamic_data when historical series add clarity). Highlight exact values, units, and reference periods.",
   },
+  {
+    command: "/banding",
+    aliases: ["/compare", "/perbandingan"],
+    label: "Bandingkan Data",
+    description: "Bandingkan indikator antar wilayah atau beberapa periode dalam satu tabel & grafik.",
+    preferredTab: "tables",
+    examplePrompt: "/banding kemiskinan Kalimantan Timur dan Indonesia",
+    systemDirective:
+      "Prioritize cross-region or multi-period comparison. Resolve each mentioned region with resolve_region, retrieve matching dynamic data (get_dynamic_variables -> get_dynamic_data) or strategic indicators for each region/period, and synthesize a unified Markdown comparison table highlighting the latest period values side-by-side.",
+  },
 ];
 
 const SKILL_BY_TOKEN = new Map<string, SlashSkillDef>(

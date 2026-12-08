@@ -238,6 +238,23 @@ export interface AgentSourceCitation {
 /** Preferred workspace tab for presenting the primary agent output. */
 export type AgentPreferredTab = "tables" | "charts" | "resources" | "sources";
 
+/** Real-time progress event streamed over SSE during `POST /api/chat`. */
+export interface AgentProgressEvent {
+  stage: string;
+  detail: string;
+  tool?: string;
+  timestamp: number;
+}
+
+/** Contextual link from a chat answer to a concept in `/ontology`. */
+export interface AgentOntologyLink {
+  id: string;
+  label: string;
+  domain?: string;
+  summary?: string;
+  confusedWith?: string[];
+}
+
 /** Entry discovered in a BPS publication PDF's table list or table pages. */
 export interface BpsPdfTableCatalogItem {
   number?: string;
@@ -276,6 +293,8 @@ export interface AgentResponsePayload {
   featuredPublication?: BpsResourceItem;
   /** Catalog of statistical tables discovered inside a matched publication PDF. */
   pdfTableCatalog?: BpsPdfTableCatalogItem[];
+  /** Related BPS statistical ontology concepts linked from the query. */
+  relatedConcepts?: AgentOntologyLink[];
   /** Server-signed token certifying recent conversation history turns. */
   historyToken?: string;
   /** Internal structured working memory persisted inside signed historyToken (stripped from HTTP JSON). */

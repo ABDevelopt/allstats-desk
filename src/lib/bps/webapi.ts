@@ -24,6 +24,7 @@ import {
   type OntologyResolutionResult,
 } from "./ontology";
 import {
+  extractItemRecencyTimestamp,
   extractQueryYearFilter,
   fetchWithDedupAndRetry,
   normalizeBpsDateParam,
@@ -1211,6 +1212,53 @@ async function fetchStaticTablePage(
   };
 }
 
+function computeQuickLexicalMatch(query: string, text: string): number {
+  const tokens = normalizeMatchText(query)
+    .split(" ")
+    .filter((t) => t.length >= 3 && !/^\d{4}$/.test(t));
+  if (tokens.length === 0) return 1;
+  const normText = ` ${normalizeMatchText(text)} `;
+  let hits = 0;
+  for (const tok of tokens) {
+    if (normText.includes(` ${tok} `) || (tok.length >= 4 && normText.includes(tok))) {
+      hits += 1;
+    }
+  }
+  return hits / tokens.length;
+}
+
+function sortWithRelevanceAndRecency<T>(
+  list: T[],
+  query: string,
+  getText: (item: T) => string,
+  getMeta: (item: T) => { title?: string; date?: string },
+  ontology: OntologyResolutionResult
+): T[] {
+  if (list.length <= 1) return list;
+  return list
+    .map((item, idx) => {
+      const text = getText(item);
+      const ont = ontology.activated ? scoreTextAgainstOntology(text, ontology) : 0;
+      const lex = computeQuickLexicalMatch(query, text);
+      const rel = Math.max(ont, lex);
+      const bucket = rel >= 0.45 ? 2 : rel > 0 ? 1 : 0;
+      return {
+        item,
+        idx,
+        bucket,
+        rel,
+        ts: extractItemRecencyTimestamp(getMeta(item)),
+      };
+    })
+    .sort((a, b) => {
+      if (b.bucket !== a.bucket) return b.bucket - a.bucket;
+      if (b.ts !== a.ts) return b.ts - a.ts;
+      if (Math.abs(b.rel - a.rel) > 0.05) return b.rel - a.rel;
+      return a.idx - b.idx;
+    })
+    .map((e) => e.item);
+}
+
 /**
  * Searches BPS static tables via `/list/model/statictable/` with year extraction,
  * ontology-guided fallback expansion, and semantic reranking.
@@ -1235,24 +1283,28 @@ export async function searchStaticTables(
     primary = await fetchStaticTablePage(domain, effectiveKw, page, key);
   }
 
-  const sortStaticNewestFirst = (
-    list: Array<{ table_id: string; title: string; subj?: string; updt_date?: string }>
-  ) => {
-    const getYear = (item: { title: string; updt_date?: string }) => {
-      const cleaned = `${item.updt_date ?? ""} ${item.title}`
-        .replace(/\b(?:19|20)\d{2}\s*=\s*100\b/gi, " ")
-        .replace(/\bseri\s*(?:19|20)\d{2}\b/gi, " ");
-      const m = cleaned.match(/\b(19\d{2}|20\d{2})\b/g);
-      return m ? Math.max(...m.map(Number)) : 0;
-    };
-    return [...list].sort((a, b) => getYear(b) - getYear(a));
-  };
+  const getStaticMeta = (item: { title: string; updt_date?: string }) => ({
+    title: item.title,
+    date: item.updt_date,
+  });
+
+  const getStaticText = (item: { title: string; subj?: string }) =>
+    `${item.title} ${item.subj ?? ""}`;
 
   const ontology = resolveBpsOntology(keyword);
   if (!ontology.activated) {
     return {
       total: primary.total,
-      items: sortStaticNewestFirst(primary.items),
+      items:
+        yearFilter.explicitYears.length === 0
+          ? sortWithRelevanceAndRecency(
+              primary.items,
+              effectiveKw,
+              getStaticText,
+              getStaticMeta,
+              ontology
+            )
+          : primary.items,
     };
   }
 
@@ -1286,17 +1338,23 @@ export async function searchStaticTables(
     }
   }
 
-  const newestFirst = sortStaticNewestFirst(mergedItems);
+  const finalItems =
+    didExpand || fallbackKw
+      ? rerankByOntology(mergedItems, getStaticText, ontology)
+      : mergedItems;
+
   return {
     total,
     items:
-      didExpand || fallbackKw
-        ? rerankByOntology(
-            newestFirst,
-            (item) => `${item.title} ${item.subj ?? ""}`,
+      yearFilter.explicitYears.length === 0
+        ? sortWithRelevanceAndRecency(
+            finalItems,
+            effectiveKw,
+            getStaticText,
+            getStaticMeta,
             ontology
           )
-        : newestFirst,
+        : finalItems,
   };
 }
 
@@ -1461,6 +1519,7 @@ export interface DynamicVarItem {
   title: string;
   unit?: string;
   sub_name?: string;
+  updatedAt?: string;
 }
 
 export interface RankedDynamicVarItem extends DynamicVarItem {
@@ -1715,6 +1774,8 @@ async function fetchDynamicVarPage(
       title?: string;
       unit?: string;
       sub_name?: string;
+      last_update?: string;
+      updt_date?: string;
     }>
   >(url);
 
@@ -1725,11 +1786,13 @@ async function fetchDynamicVarPage(
       .map((item) => {
         const unit = cleanBpsText(item.unit);
         const subName = cleanBpsText(item.sub_name);
+        const updatedAt = cleanBpsText(item.last_update ?? item.updt_date);
         return {
           var_id: Number(item.var_id ?? 0),
           title: cleanBpsText(item.title),
           ...(unit ? { unit } : {}),
           ...(subName ? { sub_name: subName } : {}),
+          ...(updatedAt ? { updatedAt } : {}),
         };
       })
       .filter((item) => item.var_id > 0 && item.title.length > 0),
@@ -1782,11 +1845,37 @@ export async function searchRankedDynamicVars(
   }
 
   const ontology = resolveBpsOntology(keyword);
+  const varYearFilter = extractQueryYearFilter(keyword);
+  const preferLatestVar = varYearFilter.explicitYears.length === 0;
+  const refYear = Math.max(2026, new Date().getFullYear());
+  const computeVarRecencyScore = (item: DynamicVarItem): number => {
+    const ts = extractItemRecencyTimestamp({
+      title: `${item.title} ${item.sub_name ?? ""}`,
+      date: item.updatedAt,
+    });
+    if (ts <= 0) return 0.6;
+    const yr = Math.floor(ts / 10000);
+    const age = refYear - yr;
+    if (age <= 0) return 1.0;
+    if (age === 1) return 0.88;
+    if (age === 2) return 0.72;
+    if (age <= 4) return 0.5;
+    if (age <= 6) return 0.32;
+    return 0.16;
+  };
+
   const ranked: RankedDynamicVarItem[] = Array.from(merged.values())
-    .map((item) => ({
-      ...item,
-      score: scoreDynamicVarRelevance(item, keyword, ontology),
-    }))
+    .map((item) => {
+      const baseScore = scoreDynamicVarRelevance(item, keyword, ontology);
+      const recBonus =
+        preferLatestVar && baseScore >= 30
+          ? Math.round((computeVarRecencyScore(item) - 0.5) * 24)
+          : 0;
+      return {
+        ...item,
+        score: baseScore + recBonus,
+      };
+    })
     .sort((a, b) => b.score - a.score);
 
   const maxStage1 = Math.max(100, ...ranked.map((r) => Math.max(0, r.score)));
@@ -1796,7 +1885,7 @@ export async function searchRankedDynamicVars(
     getStage1: (item) => ({
       text: `${item.title}${item.sub_name ? ` (${item.sub_name})` : ""}`,
       heuristicScore: Math.max(0, Math.min(1, item.score / maxStage1)),
-      recencyScore: 0.7,
+      recencyScore: computeVarRecencyScore(item),
       domainTierScore: 0.5,
     }),
   });
@@ -2344,8 +2433,19 @@ export async function listPublications(
     primary = await fetchPublicationsPage(domain, effectiveKw, page, key);
   }
 
+  const getPubText = (item: BpsPublication) => `${item.title} ${item.abstract ?? ""}`;
+  const getPubMeta = (item: BpsPublication) => ({
+    title: item.title,
+    date: item.rl_date,
+  });
+
   const ontology = resolveBpsOntology(keyword);
-  if (!ontology.activated) return primary;
+  const sortPub = (list: BpsPublication[]) =>
+    yearFilter.explicitYears.length === 0
+      ? sortWithRelevanceAndRecency(list, effectiveKw, getPubText, getPubMeta, ontology)
+      : list;
+
+  if (!ontology.activated) return sortPub(primary);
 
   let merged = primary;
   let didExpand = false;
@@ -2354,8 +2454,7 @@ export async function listPublications(
   });
   if (page === 1 && fallbackKw) {
     const hasStrongHit = primary.some(
-      (item) =>
-        scoreTextAgainstOntology(`${item.title} ${item.abstract ?? ""}`, ontology) >= 0.72
+      (item) => scoreTextAgainstOntology(getPubText(item), ontology) >= 0.72
     );
     if (!hasStrongHit) {
       const extra = await fetchPublicationsPage(domain, fallbackKw, page, key, yearFilter.year);
@@ -2374,13 +2473,10 @@ export async function listPublications(
     }
   }
 
-  if (!didExpand && !fallbackKw) return merged;
+  if (!didExpand && !fallbackKw) return sortPub(merged);
 
-  return rerankByOntology(
-    merged,
-    (item) => `${item.title} ${item.abstract ?? ""}`,
-    ontology
-  );
+  const reranked = rerankByOntology(merged, getPubText, ontology);
+  return sortPub(reranked);
 }
 
 /** Retrieves publication detail & PDF URL via `/view/domain/{domain}/model/publication/`. */
@@ -2557,8 +2653,19 @@ export async function listPressReleases(
     primary = await fetchPressReleasesPage(domain, effectiveKw, page, key);
   }
 
+  const getBrsText = (item: BpsPressRelease) => `${item.title} ${item.abstract ?? ""}`;
+  const getBrsMeta = (item: BpsPressRelease) => ({
+    title: item.title,
+    date: item.rl_date,
+  });
+
   const ontology = resolveBpsOntology(keyword);
-  if (!ontology.activated) return primary;
+  const sortBrs = (list: BpsPressRelease[]) =>
+    yearFilter.explicitYears.length === 0
+      ? sortWithRelevanceAndRecency(list, effectiveKw, getBrsText, getBrsMeta, ontology)
+      : list;
+
+  if (!ontology.activated) return sortBrs(primary);
 
   let merged = primary;
   let didExpand = false;
@@ -2567,8 +2674,7 @@ export async function listPressReleases(
   });
   if (page === 1 && fallbackKw) {
     const hasStrongHit = primary.some(
-      (item) =>
-        scoreTextAgainstOntology(`${item.title} ${item.abstract ?? ""}`, ontology) >= 0.72
+      (item) => scoreTextAgainstOntology(getBrsText(item), ontology) >= 0.72
     );
     if (!hasStrongHit) {
       const extra = await fetchPressReleasesPage(domain, fallbackKw, page, key, yearFilter.year);
@@ -2587,13 +2693,10 @@ export async function listPressReleases(
     }
   }
 
-  if (!didExpand && !fallbackKw) return merged;
+  if (!didExpand && !fallbackKw) return sortBrs(merged);
 
-  return rerankByOntology(
-    merged,
-    (item) => `${item.title} ${item.abstract ?? ""}`,
-    ontology
-  );
+  const reranked = rerankByOntology(merged, getBrsText, ontology);
+  return sortBrs(reranked);
 }
 
 /** Retrieves BRS press release detail & PDF/slide URLs via `/view/domain/{domain}/model/pressrelease/`. */

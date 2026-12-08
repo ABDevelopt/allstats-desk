@@ -47,7 +47,7 @@ function openReadOnlyDb(): { db: DatabaseSync; dbPath: string } | null {
   const dbPath = resolveDbPath();
   let stat: fs.Stats;
   try {
-    stat = fs.statSync(dbPath);
+    stat = fs.statSync(/*turbopackIgnore: true*/ dbPath);
     if (!stat.isFile()) return null;
   } catch {
     return null;

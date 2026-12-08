@@ -26,7 +26,7 @@ import {
   parseDynamicViewHash,
 } from "@/lib/bps/dynamic-url-state";
 import { formatRegionLabel } from "@/lib/bps/region-label";
-import { cleanBpsText } from "@/lib/bps/text";
+import { cleanBpsText, parseBpsNumericValue } from "@/lib/bps/text";
 import type { BpsChartSeries, BpsDimensionItem, BpsTableResult } from "@/lib/bps/types";
 import { sanitizeBpsHref } from "@/lib/security/client-url";
 
@@ -60,54 +60,7 @@ const SOURCE_LABELS: Partial<Record<BpsTableResult["source"], string>> = {
  * formatting such as "1.234,56" or "1,234.56") while ignoring non-numeric text.
  */
 export function parseNumericValue(cell: string | number | null | undefined): number | null {
-  if (typeof cell === "number") {
-    return Number.isFinite(cell) ? cell : null;
-  }
-  if (cell === null || cell === undefined) return null;
-
-  const trimmed = String(cell).trim();
-  if (!trimmed || trimmed === "-" || trimmed === "–" || trimmed.toLowerCase() === "n/a") {
-    return null;
-  }
-
-  // Strip optional trailing percent sign and spaces
-  const cleaned = trimmed.replace(/\s*%$/, "").trim();
-  if (!/^-?[\d.,]+$/.test(cleaned)) {
-    return null;
-  }
-
-  // Detect Indonesian vs English separators
-  const hasDot = cleaned.includes(".");
-  const hasComma = cleaned.includes(",");
-
-  let normalized = cleaned;
-  if (hasDot && hasComma) {
-    // Whichever appears last is the decimal separator
-    if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
-      normalized = cleaned.replace(/\./g, "").replace(",", ".");
-    } else {
-      normalized = cleaned.replace(/,/g, "");
-    }
-  } else if (hasComma) {
-    const parts = cleaned.split(",");
-    // e.g. "9,03" -> decimal; "1,234,567" -> thousands
-    if (parts.length === 2 && parts[1].length !== 3) {
-      normalized = cleaned.replace(",", ".");
-    } else if (parts.length === 2 && parts[1].length === 3 && parts[0].length <= 3) {
-      // Ambiguous like "1,234": treat as thousands unless leading zero "0,123"
-      normalized = parts[0] === "0" ? cleaned.replace(",", ".") : cleaned.replace(",", "");
-    } else {
-      normalized = cleaned.replace(/,/g, "");
-    }
-  } else if (hasDot) {
-    const parts = cleaned.split(".");
-    if (parts.length > 2) {
-      normalized = cleaned.replace(/\./g, "");
-    }
-  }
-
-  const num = Number(normalized);
-  return Number.isFinite(num) ? num : null;
+  return parseBpsNumericValue(cell);
 }
 
 function makeUniqueHeaderKeys(headers: string[]): string[] {
@@ -531,7 +484,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
   const [selectedTurtahun, setSelectedTurtahun] = useState<string>("all");
   const [periodCount, setPeriodCount] = useState<PeriodCountOption>("all");
   const [isTransposed, setIsTransposed] = useState(false);
-  const [exportingFormat, setExportingFormat] = useState<"csv" | "json" | "excel" | null>(null);
+  const [exportingFormat, setExportingFormat] = useState<"csv" | "json" | "xlsx" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
   const downloadMenuRef = useRef<HTMLDivElement>(null);
@@ -965,33 +918,13 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
     });
   };
 
-  const handleExport = async (format: "csv" | "json" | "excel") => {
+  const handleExport = async (format: "csv" | "json" | "xlsx") => {
     if (!activeTable || sortedRows.length === 0) return;
     setExportingFormat(format);
     setExportError(null);
 
     try {
       const uniqueHeaders = makeUniqueHeaderKeys(viewHeaders);
-
-      if (format === "excel") {
-        const xmlContent = buildSpreadsheetMlXml(exportTitle, uniqueHeaders, sortedRows);
-        const blob = new Blob([xmlContent], {
-          type: "application/vnd.ms-excel;charset=utf-8",
-        });
-        const filename = `${slugifyFilename(exportTitle)}.xls`;
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = filename;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        URL.revokeObjectURL(url);
-        toast.success("Berkas Excel siap diunduh", {
-          description: filename,
-        });
-        return;
-      }
 
       const rowRecords: Record<string, string | number | null>[] = sortedRows.map(
         (row) => {
@@ -1003,6 +936,21 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
         }
       );
 
+      const exportMetadata =
+        format === "xlsx"
+          ? {
+              source: SOURCE_LABELS[activeTable.source] ?? "Badan Pusat Statistik (BPS)",
+              domain:
+                activeTable.domainName || activeTable.domain
+                  ? formatRegionLabel(activeTable.domain, activeTable.domainName)
+                  : undefined,
+              unit: activeTable.unit,
+              updatedAt: activeTable.updatedAt,
+              notes: activeTable.notes ? stripHtmlTags(activeTable.notes) : undefined,
+              officialUrl: sanitizeBpsHref(activeTable.officialUrl) ?? undefined,
+            }
+          : undefined;
+
       const res = await fetch("/api/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1011,6 +959,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
           title: exportTitle,
           headers: uniqueHeaders,
           rows: rowRecords,
+          ...(exportMetadata ? { metadata: exportMetadata } : {}),
         }),
       });
 
@@ -1217,8 +1166,9 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
         rowFilter.trim().length > 0);
 
     let shareUrl =
-      sanitizeBpsHref(activeTable.officialUrl) ||
-      (typeof window !== "undefined" ? window.location.href : "");
+      typeof window !== "undefined"
+        ? `${window.location.origin}/?q=${encodeURIComponent(stripHtmlTags(activeTable.title))}&tab=tables`
+        : sanitizeBpsHref(activeTable.officialUrl) || "";
 
     if (hasCustomDynamicView && dynamicMeta && typeof window !== "undefined") {
       const activeThIds =
@@ -1443,11 +1393,11 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => handleExport("excel")}
+                    onClick={() => handleExport("xlsx")}
                     className="flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
                   >
                     <FileSpreadsheet className="h-4 w-4 text-[#1f630e] dark:text-lime-300" aria-hidden="true" />
-                    <span>Unduh Excel (.xls)</span>
+                    <span>Unduh Excel (.xlsx)</span>
                   </button>
                   {safeExcelUrl && (
                     <a

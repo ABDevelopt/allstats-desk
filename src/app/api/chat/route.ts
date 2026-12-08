@@ -5,7 +5,11 @@ import {
   runBpsDataAgent,
   sanitizeErrorMessage,
 } from "@/lib/agent/orchestrator";
-import type { AgentResponsePayload, ChatMessage } from "@/lib/bps/types";
+import type {
+  AgentProgressEvent,
+  AgentResponsePayload,
+  ChatMessage,
+} from "@/lib/bps/types";
 import {
   signHistoryToken,
   verifyHistorySession,
@@ -113,7 +117,7 @@ function sanitizePayloadForHttp(
   };
 }
 
-export async function POST(req: Request): Promise<NextResponse> {
+export async function POST(req: Request): Promise<Response> {
   const rateLimitRes = await checkRateLimit(req, ["chatMinute", "chatHour"]);
   if (rateLimitRes) return rateLimitRes;
 
@@ -151,13 +155,9 @@ export async function POST(req: Request): Promise<NextResponse> {
       ? toChatMessagesFromSigned(verifiedSession.turns)
       : normalizeUntrustedUserHistory(parsed.data.history);
 
-  try {
-    const payload = await chatConcurrencyLimit(() =>
-      runBpsDataAgent(message, history, {
-        signal: req.signal,
-        memory: verifiedSession?.memory,
-      }),
-    );
+  const wantsStream = req.headers.get("accept")?.includes("text/event-stream") ?? false;
+
+  const finalizeResponse = async (payload: AgentResponsePayload) => {
     const sanitizedPayload = sanitizePayloadForHttp(payload);
     const nextTurns: Array<{ role: string; content: string }> = [
       ...history.map((item) => ({ role: item.role, content: item.content })),
@@ -167,14 +167,89 @@ export async function POST(req: Request): Promise<NextResponse> {
         : []),
     ];
     const historyToken = await signHistoryToken(nextTurns, payload.workingMemory);
+    return {
+      ...sanitizedPayload,
+      historyToken,
+    };
+  };
 
-    return NextResponse.json(
-      {
-        ...sanitizedPayload,
-        historyToken,
+  if (wantsStream) {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let closed = false;
+        const sendEvent = (event: string, data: unknown) => {
+          if (closed || req.signal.aborted) return;
+          try {
+            controller.enqueue(
+              encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+            );
+          } catch {
+            closed = true;
+          }
+        };
+
+        try {
+          const payload = await chatConcurrencyLimit(() =>
+            runBpsDataAgent(message, history, {
+              signal: req.signal,
+              memory: verifiedSession?.memory,
+              onProgress: (evt: AgentProgressEvent) => {
+                sendEvent("progress", evt);
+              },
+            }),
+          );
+          const finalBody = await finalizeResponse(payload);
+          sendEvent("done", finalBody);
+        } catch (err) {
+          if (!isAbortError(err) && !req.signal.aborted) {
+            const log = createRequestLogger({
+              requestId: req.headers.get("x-request-id"),
+              route: "/api/chat",
+              ip: getClientIp(req),
+            });
+            log.error(
+              { err: sanitizeErrorMessage(err) },
+              "Chat orchestrator failed",
+            );
+            sendEvent("error", {
+              error: "Terjadi kesalahan saat menelusuri data BPS.",
+            });
+          }
+        } finally {
+          if (!closed) {
+            closed = true;
+            try {
+              controller.close();
+            } catch {
+              // Ignore already closed controller
+            }
+          }
+        }
       },
-      { status: 200 },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  }
+
+  try {
+    const payload = await chatConcurrencyLimit(() =>
+      runBpsDataAgent(message, history, {
+        signal: req.signal,
+        memory: verifiedSession?.memory,
+      }),
     );
+    const finalBody = await finalizeResponse(payload);
+
+    return NextResponse.json(finalBody, { status: 200 });
   } catch (err) {
     if (isAbortError(err) || req.signal.aborted) {
       return NextResponse.json(

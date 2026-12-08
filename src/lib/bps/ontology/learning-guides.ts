@@ -13,6 +13,7 @@ export interface SurveyProfile {
 
 export interface ConceptReadingGuide {
   formula?: string;
+  formulaLatex?: string;
   howToRead: string;
   watchOut?: string;
   samplePrompts?: string[];
@@ -35,6 +36,8 @@ export interface KbliMigrationHighlight {
 export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   "bps:ipm": {
     formula: "Akar pangkat tiga dari indeks kesehatan (AHH), pendidikan (HLS & RLS), dan pengeluaran riil per kapita.",
+    formulaLatex:
+      "\\text{IPM} = \\sqrt[3]{I_{\\text{kesehatan}} \\times I_{\\text{pendidikan}} \\times I_{\\text{pengeluaran}}} \\times 100",
     howToRead:
       "Skala 0 sampai 100. Rendah (< 60), Sedang (60 sampai < 70), Tinggi (70 sampai < 80), dan Sangat Tinggi (>= 80).",
     watchOut:
@@ -95,6 +98,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:lpe": {
     formula: "((PDRB/PDB ADHK periode ini - PDRB/PDB ADHK periode pembanding) / periode pembanding) x 100%.",
+    formulaLatex:
+      "\\text{LPE}_t = \\frac{\\text{PDRB}_{\\text{ADHK},t} - \\text{PDRB}_{\\text{ADHK},t-1}}{\\text{PDRB}_{\\text{ADHK},t-1}} \\times 100\\%",
     howToRead:
       "Angka positif berarti volume produksi barang dan jasa tumbuh secara riil. Umumnya dibaca secara y-on-y (terhadap periode sama tahun lalu).",
     watchOut:
@@ -106,6 +111,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:inflasi": {
     formula: "Persentase perubahan Indeks Harga Konsumen (IHK) antarwaktu (m-to-m, y-to-d, atau y-on-y).",
+    formulaLatex:
+      "\\text{Inflasi}_t = \\frac{\\text{IHK}_t - \\text{IHK}_{t-1}}{\\text{IHK}_{t-1}} \\times 100\\%",
     howToRead:
       "Angka positif berarti rata-rata harga barang dan jasa naik; angka negatif disebut deflasi (rata-rata harga turun).",
     watchOut:
@@ -116,6 +123,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
     ],
   },
   "bps:ihk": {
+    formulaLatex:
+      "\\text{IHK}_t = \\frac{\\sum_{i} p_{i,t} q_{i,0}}{\\sum_{i} p_{i,0} q_{i,0}} \\times 100",
     howToRead:
       "Indeks level harga rata-rata sekeranjang barang dan jasa konsumsi rumah tangga dibandingkan tahun dasar (indeks = 100).",
     samplePrompts: [
@@ -124,6 +133,7 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:garis_kemiskinan": {
     formula: "Garis Kemiskinan Makanan (setara 2.100 kkal/kapita/hari) + Garis Kemiskinan Non-Makanan.",
+    formulaLatex: "\\text{GK} = \\text{GKM} + \\text{GKNM}",
     howToRead:
       "Batas rupiah pengeluaran per kapita per bulan. Penduduk dengan pengeluaran di bawah batas ini dikategorikan miskin.",
     watchOut:
@@ -134,6 +144,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:p0": {
     formula: "(Jumlah penduduk dengan pengeluaran di bawah Garis Kemiskinan / Total penduduk) x 100%.",
+    formulaLatex:
+      "P_0 = \\frac{1}{n} \\sum_{i=1}^{q} \\left(\\frac{z - y_i}{z}\\right)^0 \\times 100\\%",
     howToRead:
       "Menunjukkan berapa persen penduduk yang hidup di bawah Garis Kemiskinan. Makin kecil angkanya, makin rendah proporsi kemiskinan.",
     watchOut:
@@ -144,13 +156,17 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
     ],
   },
   "bps:p1": {
+    formulaLatex:
+      "P_1 = \\frac{1}{n} \\sum_{i=1}^{q} \\left(\\frac{z - y_i}{z}\\right)^1",
     howToRead:
-      "Mengukur rata-rata jarak pengeluaran penduduk miskin terhadap Garis Kemiskinan. Makin tinggi P1, makin dalam jurang kemiskinannya.",
+      "Mengukur rata-rata jarak pengeluaran penduduk miskin terhadap Garis Kemiskinan. Makin tinggi P1, makin dalam jurang kemiskinan.",
     samplePrompts: [
       "Indeks kedalaman kemiskinan P1 menurut provinsi terbaru",
     ],
   },
   "bps:p2": {
+    formulaLatex:
+      "P_2 = \\frac{1}{n} \\sum_{i=1}^{q} \\left(\\frac{z - y_i}{z}\\right)^2",
     howToRead:
       "Mengukur ketimpangan pengeluaran di antara sesama penduduk miskin. Makin tinggi P2, makin berat beban kelompok termiskin.",
     samplePrompts: [
@@ -158,6 +174,7 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
     ],
   },
   "bps:gini_ratio": {
+    formulaLatex: "G = 1 - \\sum_{k=1}^{n} (X_k - X_{k-1})(Y_k + Y_{k-1})",
     howToRead:
       "Skala 0 sampai 1. Mendekati 0 berarti pengeluaran makin merata; mendekati 1 berarti ketimpangan makin lebar. Umumnya: < 0,3 rendah, 0,3 sampai 0,5 sedang, > 0,5 tinggi.",
     watchOut:
@@ -175,6 +192,7 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:angkatan_kerja": {
     formula: "Penduduk usia 15 tahun ke atas yang bekerja + yang menganggur (mencari kerja / mempersiapkan usaha).",
+    formulaLatex: "\\text{AK} = \\text{Bekerja} + \\text{Pengangguran Terbuka}",
     howToRead:
       "Menggambarkan total pasokan tenaga kerja aktif yang tersedia di pasar kerja pada periode survei.",
     samplePrompts: [
@@ -183,6 +201,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:tpt": {
     formula: "(Jumlah pengangguran terbuka / Jumlah angkatan kerja) x 100%.",
+    formulaLatex:
+      "\\text{TPT} = \\frac{\\text{Pengangguran Terbuka}}{\\text{Angkatan Kerja}} \\times 100\\%",
     howToRead:
       "Menunjukkan proporsi angkatan kerja yang belum terserap pasar kerja. Misalnya TPT 5% berarti 5 dari 100 orang angkatan kerja sedang menganggur.",
     watchOut:
@@ -194,6 +214,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:tpak": {
     formula: "(Jumlah angkatan kerja / Penduduk usia kerja 15 tahun ke atas) x 100%.",
+    formulaLatex:
+      "\\text{TPAK} = \\frac{\\text{Angkatan Kerja}}{\\text{Penduduk Usia } 15^+} \\times 100\\%",
     howToRead:
       "Mengukur seberapa besar penduduk usia kerja yang aktif secara ekonomi (bekerja atau mencari kerja).",
     watchOut:
@@ -211,6 +233,7 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:ntp": {
     formula: "(Indeks Harga yang Diterima Petani / Indeks Harga yang Dibayar Petani) x 100.",
+    formulaLatex: "\\text{NTP} = \\frac{I_t}{I_b} \\times 100",
     howToRead:
       "NTP > 100 berarti kenaikan harga hasil tani lebih cepat daripada kenaikan biaya produksi dan konsumsi rumah tangga (daya beli petani membaik); NTP < 100 berarti sebaliknya.",
     watchOut:
@@ -222,6 +245,7 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:ntup": {
     formula: "(Indeks Harga yang Diterima Petani / Indeks Biaya Produksi dan Penambahan Barang Modal) x 100.",
+    formulaLatex: "\\text{NTUP} = \\frac{I_t}{I_{\\text{BPPBM}}} \\times 100",
     howToRead:
       "Fokus pada daya tukar murni usaha pertanian karena tidak memasukkan pengeluaran konsumsi rumah tangga petani.",
     samplePrompts: [
@@ -230,6 +254,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:tpk": {
     formula: "(Jumlah malam kamar terpakai / Jumlah malam kamar tersedia) x 100%.",
+    formulaLatex:
+      "\\text{TPK} = \\frac{\\text{Malam Kamar Terpakai}}{\\text{Malam Kamar Tersedia}} \\times 100\\%",
     howToRead:
       "Mengukur tingkat keterisian kamar hotel. TPK 60% berarti rata-rata 6 dari 10 kamar tersedia terisi setiap malam.",
     samplePrompts: [
@@ -238,6 +264,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:rlmt": {
     formula: "Total malam tamu menginap / Total jumlah tamu yang datang.",
+    formulaLatex:
+      "\\text{RLMT} = \\frac{\\text{Total Malam Tamu Menginap}}{\\text{Total Jumlah Tamu}}",
     howToRead:
       "Menunjukkan rata-rata berapa hari tamu tinggal di hotel. Makin tinggi angka RLMT, makin lama wisatawan membelanjakan uang di daerah tujuan.",
     samplePrompts: [
@@ -246,6 +274,7 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
   },
   "bps:neraca_perdagangan": {
     formula: "Total Nilai Ekspor (FOB) - Total Nilai Impor (CIF).",
+    formulaLatex: "\\text{Neraca} = \\text{Ekspor (FOB)} - \\text{Impor (CIF)}",
     howToRead:
       "Nilai positif menunjukkan surplus perdagangan (ekspor lebih besar dari impor); nilai negatif menunjukkan defisit.",
     samplePrompts: [
@@ -253,6 +282,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
     ],
   },
   "bps:apm": {
+    formulaLatex:
+      "\\text{APM}_j = \\frac{\\text{Siswa Usia Resmi Jenjang } j}{\\text{Penduduk Usia Resmi Jenjang } j} \\times 100\\%",
     howToRead:
       "Persentase anak pada kelompok usia sekolah resmi yang sedang bersekolah di jenjang yang sesuai. Nilai maksimum 100%.",
     samplePrompts: [
@@ -260,6 +291,8 @@ export const CONCEPT_READING_GUIDES: Record<string, ConceptReadingGuide> = {
     ],
   },
   "bps:apk": {
+    formulaLatex:
+      "\\text{APK}_j = \\frac{\\text{Seluruh Siswa Jenjang } j}{\\text{Penduduk Usia Resmi Jenjang } j} \\times 100\\%",
     howToRead:
       "Perbandingan seluruh siswa di suatu jenjang (tanpa memandang umur) terhadap penduduk kelompok usia jenjang tersebut. Bisa melebihi 100% jika ada siswa lebih muda atau lebih tua.",
     samplePrompts: [

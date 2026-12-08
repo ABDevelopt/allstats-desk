@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  extractProvinceMapData,
+  matchIndonesianProvinceCode,
+} from "../IndonesiaChoroplethMap";
+import {
   formatAxisTickValue,
   formatChartCsv,
   transformChartData,
@@ -66,5 +70,27 @@ describe("TrendChart controls & export helpers", () => {
     expect(lines[0]).toBe("Wilayah,2024,2025");
     expect(lines[1]).toBe("Provinsi A,12.5,-1.4");
     expect(lines[2]).toBe("\"'=SUM(1,2)\",10,");
+  });
+
+  it("maps BPS provincial labels (including DKI, DIY, and newer Papua provinces) for Choropleth", () => {
+    expect(matchIndonesianProvinceCode("Provinsi DKI Jakarta")).toBe("31");
+    expect(matchIndonesianProvinceCode("D.I. Yogyakarta")).toBe("34");
+    expect(matchIndonesianProvinceCode("Papua Barat Daya")).toBe("92");
+    expect(matchIndonesianProvinceCode("Indonesia")).toBeNull();
+
+    const map = extractProvinceMapData(
+      [
+        { label: "Indonesia", val: 8.5 },
+        { label: "Aceh", val: 14.2 },
+        { label: "DKI Jakarta", val: 4.3 },
+        { label: "Kalimantan Timur", val: 5.8 },
+        { label: "Papua Pegunungan", val: 29.1 },
+      ],
+      "label",
+      "val",
+    );
+    expect(map.size).toBe(4);
+    expect(map.get("97")?.rank).toBe(1);
+    expect(map.get("31")?.rank).toBe(4);
   });
 });

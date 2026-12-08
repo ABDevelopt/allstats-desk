@@ -17,6 +17,8 @@ import {
   History,
   Link2,
   MapPin,
+  Maximize2,
+  Minimize2,
   PanelLeft,
   PanelLeftClose,
   PanelRight,
@@ -67,6 +69,8 @@ interface ResultPanelProps {
   onToggleSidebarDesktop?: () => void;
   isResultPanelHiddenDesktop?: boolean;
   onToggleResultPanelDesktop?: () => void;
+  isMaximized?: boolean;
+  onToggleMaximize?: () => void;
 }
 
 const RESOURCE_TYPE_LABELS: Record<AgentSourceCitation["resourceType"], string> = {
@@ -102,6 +106,8 @@ export function ResultPanel({
   onToggleSidebarDesktop,
   isResultPanelHiddenDesktop = false,
   onToggleResultPanelDesktop,
+  isMaximized = false,
+  onToggleMaximize,
 }: ResultPanelProps) {
   const [internalTab, setInternalTab] = useState<ResultTab>("tables");
   const [citationMenuOpen, setCitationMenuOpen] = useState(false);
@@ -388,7 +394,8 @@ export function ResultPanel({
       {/* Top Result Control Bar: multi-turn switcher + inline sidebar toggles aligned together */}
       {((resultTurns.length > 1 && activeTurn && onSelectResultTurn) ||
         onToggleSidebarDesktop ||
-        onToggleResultPanelDesktop) && (
+        onToggleResultPanelDesktop ||
+        onToggleMaximize) && (
         <div
           className={`items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-3 dark:border-slate-800 sm:px-7 ${
             resultTurns.length > 1 && activeTurn && onSelectResultTurn ? "flex" : "hidden lg:flex"
@@ -518,6 +525,31 @@ export function ResultPanel({
                   <PanelLeft className="h-4 w-4" aria-hidden="true" />
                 ) : (
                   <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            )}
+
+            {onToggleMaximize && (
+              <button
+                type="button"
+                onClick={onToggleMaximize}
+                aria-label={
+                  isMaximized
+                    ? "Kembalikan tampilan terbagi"
+                    : "Perluas penuh panel hasil"
+                }
+                aria-pressed={isMaximized}
+                title={
+                  isMaximized
+                    ? "Kembalikan tampilan terbagi (Esc)"
+                    : "Perluas penuh panel hasil"
+                }
+                className="hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] lg:inline-flex"
+              >
+                {isMaximized ? (
+                  <Minimize2 className="h-4 w-4 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
                 )}
               </button>
             )}

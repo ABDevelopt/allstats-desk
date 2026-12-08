@@ -43,6 +43,7 @@ const SHORT_SKILL_HINTS: Record<string, string> = {
   "/infographic": "Tampilkan gambar infografis",
   "/brs": "Berita Resmi Statistik terbaru",
   "/indikator": "Ringkasan indikator makro wilayah",
+  "/banding": "Bandingkan indikator antar wilayah atau periode",
 };
 
 const EXPORT_ITEMS = [
