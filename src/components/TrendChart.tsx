@@ -1,12 +1,25 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, ChevronDown, Download, LineChart as LineChartIcon } from "lucide-react";
+import {
+  AreaChart as AreaChartIcon,
+  BarChart3,
+  BarChartHorizontal,
+  ChevronDown,
+  Download,
+  Layers,
+  LineChart as LineChartIcon,
+  RotateCcw,
+  SlidersHorizontal,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
+  LabelList,
   Legend,
   Line,
   LineChart,
@@ -16,7 +29,25 @@ import {
   YAxis,
 } from "recharts";
 import type { BpsChartSeries, BpsTableResult } from "@/lib/bps/types";
+import {
+  BTN_NEUTRAL,
+  CHIP,
+  CHIP_OFF,
+  CHIP_ON,
+  FLOATING,
+  FOCUS,
+  PANEL,
+} from "@/lib/ui/styles";
 import { parseNumericValue } from "./DataTableView";
+import {
+  formatAxisTickValue,
+  formatChartCsv,
+  transformChartData,
+  type ChartLimitOption,
+  type ChartSortOrder,
+  type ChartViewType,
+  type ChartYScaleMode,
+} from "./TrendChart.helpers";
 
 interface TrendChartProps {
   charts: BpsChartSeries[];
@@ -128,7 +159,7 @@ export function deriveChartsFromTables(tables: BpsTableResult[]): BpsChartSeries
       }
 
       const point: Record<string, string | number | null> = {
-        label: rawLabel.slice(0, 22),
+        label: rawLabel.slice(0, 26),
       };
       nums.forEach((val, sIdx) => {
         point[`series_${sIdx}`] = val;
@@ -196,7 +227,11 @@ function ChartTooltip({
               {entry.name}
             </span>
             <span className="font-semibold tabular-nums text-[var(--text-primary)]">
-              {entry.value !== null && entry.value !== undefined ? entry.value : "-"}
+              {entry.value !== null && entry.value !== undefined
+                ? typeof entry.value === "number"
+                  ? entry.value.toLocaleString("id-ID", { maximumFractionDigits: 4 })
+                  : entry.value
+                : "-"}
               {unit ? ` ${unit}` : ""}
             </span>
           </div>
@@ -215,15 +250,29 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
   }, [charts, tables]);
 
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [chartType, setChartType] = useState<"line" | "bar">("line");
+  const [chartType, setChartType] = useState<ChartViewType>("line");
+  const [sortOrder, setSortOrder] = useState<ChartSortOrder>("default");
+  const [limitOption, setLimitOption] = useState<ChartLimitOption>("all");
+  const [yScaleMode, setYScaleMode] = useState<ChartYScaleMode>("auto");
+  const [stacked, setStacked] = useState(false);
+  const [showValues, setShowValues] = useState(false);
+  const [showGrid, setShowGrid] = useState(true);
+  const [hiddenSeries, setHiddenSeries] = useState<Set<string>>(() => new Set());
+
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
   const chartContainerRef = useRef<HTMLDivElement>(null);
+  const settingsMenuRef = useRef<HTMLDivElement>(null);
   const downloadMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (downloadMenuRef.current && !downloadMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (downloadMenuRef.current && !downloadMenuRef.current.contains(target)) {
         setDownloadMenuOpen(false);
+      }
+      if (settingsMenuRef.current && !settingsMenuRef.current.contains(target)) {
+        setSettingsMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -240,19 +289,53 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     [activeChart],
   );
 
+  // Reset per-chart control state when switching between charts
   useEffect(() => {
+    if (!activeChart) return;
     if (!isTimeSeries) {
-      setChartType("bar");
-    } else if (activeChart?.chartType === "bar") {
+      setChartType(activeChart.data.length > 10 ? "horizontal" : "bar");
+    } else if (activeChart.chartType === "bar") {
       setChartType("bar");
     } else {
       setChartType("line");
     }
+    setSortOrder("default");
+    setLimitOption("all");
+    setYScaleMode("auto");
+    setStacked(false);
+    setShowValues(false);
+    setShowGrid(true);
+    setHiddenSeries(new Set());
   }, [activeChart, isTimeSeries]);
+
+  const visibleSeries = useMemo(() => {
+    if (!activeChart) return [];
+    const filtered = activeChart.seriesKeys.filter((s) => !hiddenSeries.has(s.key));
+    return filtered.length > 0 ? filtered : activeChart.seriesKeys.slice(0, 1);
+  }, [activeChart, hiddenSeries]);
+
+  const displayData = useMemo(() => {
+    if (!activeChart) return [];
+    return transformChartData(activeChart, {
+      activeSeriesKeys: visibleSeries.map((s) => s.key),
+      sortOrder,
+      limit: limitOption,
+      isTimeSeries,
+    });
+  }, [activeChart, visibleSeries, sortOrder, limitOption, isTimeSeries]);
+
+  const hasCustomOptions =
+    sortOrder !== "default" ||
+    limitOption !== "all" ||
+    yScaleMode !== "auto" ||
+    stacked ||
+    showValues ||
+    !showGrid ||
+    hiddenSeries.size > 0;
 
   if (!activeChart || activeChart.data.length === 0 || activeChart.seriesKeys.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-[16px] bg-[var(--bg-surface)] px-7 py-16 text-center shadow-[var(--surface-shadow)]">
+      <div className={`${PANEL} flex flex-col items-center justify-center px-7 py-16 text-center`}>
         <BarChart3 className="mb-3.5 h-9 w-9 text-[var(--text-secondary)] opacity-60" aria-hidden="true" />
         <p className="text-sm font-semibold text-[var(--text-primary)]">
           Belum ada grafik tren yang tersedia
@@ -265,7 +348,39 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     );
   }
 
-  const manyPoints = activeChart.data.length > 8;
+  const toggleSeriesVisibility = (seriesKey: string) => {
+    if (activeChart.seriesKeys.length <= 1) return;
+    setHiddenSeries((prev) => {
+      const next = new Set(prev);
+      if (next.has(seriesKey)) {
+        next.delete(seriesKey);
+      } else if (activeChart.seriesKeys.length - next.size > 1) {
+        next.add(seriesKey);
+      } else {
+        toast.info("Minimal satu seri harus tetap tampil pada grafik.");
+      }
+      return next;
+    });
+  };
+
+  const resetChartControls = () => {
+    setSortOrder("default");
+    setLimitOption("all");
+    setYScaleMode("auto");
+    setStacked(false);
+    setShowValues(false);
+    setShowGrid(true);
+    setHiddenSeries(new Set());
+  };
+
+  const manyPoints = displayData.length > 8;
+  const supportsStacking = visibleSeries.length >= 2 && chartType !== "line";
+  const yAxisDomain: [number | "auto", number | "auto"] =
+    yScaleMode === "zero" ? [0, "auto"] : ["auto", "auto"];
+  const horizontalHeight =
+    chartType === "horizontal"
+      ? Math.min(560, Math.max(300, displayData.length * 34 + 78))
+      : undefined;
 
   const buildResolvedSvg = (): { svgString: string; width: number; height: number; bgColor: string } | null => {
     const container = chartContainerRef.current;
@@ -325,8 +440,8 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     const padLeft = 48;
     const padRight = 24;
     const headerHeight = 56;
-    const legendRows = Math.max(1, Math.ceil(activeChart.seriesKeys.length / 3));
-    const legendHeight = activeChart.seriesKeys.length > 0 ? legendRows * 22 + 20 : 16;
+    const legendRows = Math.max(1, Math.ceil(visibleSeries.length / 3));
+    const legendHeight = visibleSeries.length > 0 ? legendRows * 22 + 20 : 16;
     const totalWidth = chartWidth + padLeft + padRight;
     const totalHeight = headerHeight + chartHeight + legendHeight;
 
@@ -372,14 +487,16 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     }
     wrapper.appendChild(chartGroup);
 
-    // Render crisp legend below chart
-    const colWidth = Math.floor(chartWidth / Math.min(3, Math.max(1, activeChart.seriesKeys.length)));
-    activeChart.seriesKeys.forEach((series, idx) => {
+    // Render crisp legend below chart for currently active series
+    const colWidth = Math.floor(chartWidth / Math.min(3, Math.max(1, visibleSeries.length)));
+    visibleSeries.forEach((series, idx) => {
+      const originalIdx = activeChart.seriesKeys.findIndex((s) => s.key === series.key);
+      const colorIdx = originalIdx >= 0 ? originalIdx : idx;
       const col = idx % 3;
       const row = Math.floor(idx / 3);
       const lx = padLeft + col * colWidth;
       const ly = headerHeight + chartHeight + 16 + row * 22;
-      const color = resolveCssVar(series.color || BPS_SERIES_VARS[idx % BPS_SERIES_VARS.length]);
+      const color = resolveCssVar(series.color || BPS_SERIES_VARS[colorIdx % BPS_SERIES_VARS.length]);
 
       const dot = document.createElementNS(ns, "rect");
       dot.setAttribute("x", String(lx));
@@ -403,7 +520,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     return { svgString, width: totalWidth, height: totalHeight, bgColor };
   };
 
-  const getChartFilename = (ext: "png" | "svg") => {
+  const getChartFilename = (ext: "png" | "svg" | "csv") => {
     const slug = stripHtmlTags(activeChart.title)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
@@ -427,6 +544,24 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Grafik SVG berhasil diunduh.");
+  };
+
+  const handleDownloadCsv = () => {
+    setDownloadMenuOpen(false);
+    const csvContent = formatChartCsv(
+      activeChart.xAxisKey,
+      displayData,
+      visibleSeries,
+      isTimeSeries ? "Periode" : "Kategori",
+    );
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = getChartFilename("csv");
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Data grafik CSV berhasil diunduh.");
   };
 
   const handleDownloadPng = () => {
@@ -477,6 +612,58 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     img.src = svgUrl;
   };
 
+  const chartTypeOptions: Array<{
+    id: ChartViewType;
+    label: string;
+    Icon: typeof LineChartIcon;
+  }> = [
+    { id: "line", label: "Garis", Icon: LineChartIcon },
+    { id: "area", label: "Area", Icon: AreaChartIcon },
+    { id: "bar", label: "Batang", Icon: BarChart3 },
+    { id: "horizontal", label: "Horizontal", Icon: BarChartHorizontal },
+  ];
+
+  const getSeriesColor = (seriesKey: string, fallbackIdx: number) => {
+    const idx = activeChart.seriesKeys.findIndex((s) => s.key === seriesKey);
+    return BPS_SERIES_VARS[(idx >= 0 ? idx : fallbackIdx) % BPS_SERIES_VARS.length];
+  };
+
+  const renderInteractiveLegend = () => {
+    if (activeChart.seriesKeys.length === 0) return null;
+    const canToggle = activeChart.seriesKeys.length > 1;
+    return (
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1 text-xs">
+        {activeChart.seriesKeys.map((series, idx) => {
+          const isHidden = hiddenSeries.has(series.key);
+          const color = BPS_SERIES_VARS[idx % BPS_SERIES_VARS.length];
+          return (
+            <button
+              key={series.key}
+              type="button"
+              disabled={!canToggle}
+              onClick={() => toggleSeriesVisibility(series.key)}
+              aria-pressed={!isHidden}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs transition ${
+                canToggle
+                  ? `cursor-pointer hover:bg-[var(--bg-elevated)] ${FOCUS}`
+                  : "cursor-default"
+              } ${isHidden ? "line-through opacity-45" : "text-[var(--text-primary)]"}`}
+            >
+              <span
+                className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
+                style={{ backgroundColor: color }}
+                aria-hidden="true"
+              />
+              <span>{series.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const showInlineValueLabels = showValues && displayData.length <= 20;
+
   return (
     <div className="space-y-4 sm:space-y-5">
       {effectiveCharts.length > 1 && (
@@ -486,10 +673,8 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
               key={`${c.id}-${idx}`}
               type="button"
               onClick={() => setSelectedIndex(idx)}
-              className={`inline-flex min-h-[44px] max-w-[240px] shrink-0 items-center truncate rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:max-w-[260px] sm:px-4 ${
-                idx === selectedIndex
-                  ? "bg-[#003c80] text-white dark:bg-[#00669e]"
-                  : "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--surface-shadow)] hover:bg-[var(--bg-elevated)]"
+              className={`${CHIP} max-w-[240px] sm:max-w-[260px] ${
+                idx === selectedIndex ? CHIP_ON : CHIP_OFF
               }`}
             >
               <span className="truncate">{c.title}</span>
@@ -498,66 +683,230 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
         </div>
       )}
 
-      <div className="rounded-[16px] bg-[var(--bg-surface)] p-3.5 shadow-[var(--surface-shadow)] sm:p-7">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:mb-6 sm:gap-4">
-          <div>
-            <h3 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
-              {stripHtmlTags(activeChart.title)}
-            </h3>
+      <div className={`${PANEL} p-4 sm:p-6`}>
+        {/* Baris 1: Judul & Satuan */}
+        <div>
+          <h3 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
+            {stripHtmlTags(activeChart.title)}
+          </h3>
+          {(activeChart.subtitle || activeChart.unit) && (
             <div className="mt-2 flex flex-wrap items-center gap-2.5">
               {activeChart.subtitle && (
                 <p className="text-xs text-[var(--text-secondary)]">{activeChart.subtitle}</p>
               )}
               {activeChart.unit && (
-                <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[13.5px] font-medium text-[var(--text-primary)]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#5dab2c]" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)]">
                   Satuan: {activeChart.unit}
                 </span>
               )}
             </div>
+          )}
+        </div>
+
+        {/* Baris 2: Toolbar Kontrol Terpisah (bebas overlap di mobile & desktop sempit) */}
+        <div className="mt-4 mb-5 flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] pb-4">
+          <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+            <div
+              role="group"
+              aria-label="Pilih tipe grafik"
+              className="inline-flex gap-1 rounded-[12px] bg-[var(--bg-elevated)] p-1"
+            >
+              {chartTypeOptions.map(({ id, label, Icon }) => {
+                const active = chartType === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setChartType(id)}
+                    aria-pressed={active}
+                    className={`${CHIP} px-3 ${active ? CHIP_ON : "text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"}`}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {supportsStacking && (
+              <button
+                type="button"
+                onClick={() => setStacked((prev) => !prev)}
+                aria-pressed={stacked}
+                className={`${CHIP} ${stacked ? CHIP_ON : CHIP_OFF}`}
+              >
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Tumpuk</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {isTimeSeries && (
-              <div
-                role="group"
-                aria-label="Pilih tipe grafik"
-                className="inline-flex gap-1 rounded-[12px] bg-[var(--bg-elevated)] p-1.5"
+            {/* Menu Pengaturan Grafik Terpusat */}
+            <div className="relative" ref={settingsMenuRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setDownloadMenuOpen(false);
+                  setSettingsMenuOpen((prev) => !prev);
+                }}
+                aria-expanded={settingsMenuOpen}
+                aria-haspopup="dialog"
+                className={BTN_NEUTRAL}
               >
-                <button
-                  type="button"
-                  onClick={() => setChartType("line")}
-                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
-                    chartType === "line"
-                      ? "bg-[#003c80] text-white dark:bg-[#00669e]"
-                      : "text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
-                  }`}
-                >
-                  <LineChartIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  Garis
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartType("bar")}
-                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
-                    chartType === "bar"
-                      ? "bg-[#003c80] text-white dark:bg-[#00669e]"
-                      : "text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
-                  }`}
-                >
-                  <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Batang
-                </button>
-              </div>
-            )}
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                <span>Atur</span>
+                {hasCustomOptions && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[#e27303]"
+                    aria-label="Pengaturan aktif"
+                  />
+                )}
+              </button>
 
+              {settingsMenuOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Pengaturan tampilan grafik"
+                  className={`${FLOATING} absolute right-0 z-30 mt-1.5 w-72 space-y-4 p-4`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">
+                      Kontrol Grafik
+                    </span>
+                    {hasCustomOptions && (
+                      <button
+                        type="button"
+                        onClick={resetChartControls}
+                        className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-[8px] px-2.5 text-xs font-medium text-[#003c80] hover:bg-[var(--bg-elevated)] dark:text-sky-300 ${FOCUS}`}
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        <span>Reset</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                      Urutan Data
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: "default", label: "Asli" },
+                          { id: "desc", label: "Tertinggi" },
+                          { id: "asc", label: "Terendah" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSortOrder(opt.id)}
+                          aria-pressed={sortOrder === opt.id}
+                          className={`min-h-[44px] cursor-pointer rounded-[8px] px-2 text-xs font-medium transition ${FOCUS} ${
+                            sortOrder === opt.id ? CHIP_ON : CHIP_OFF
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                      Jumlah Data Tampil
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: "all", label: "Semua" },
+                          {
+                            id: 5,
+                            label: isTimeSeries && sortOrder === "default" ? "5 Terbaru" : "Top 5",
+                          },
+                          {
+                            id: 10,
+                            label: isTimeSeries && sortOrder === "default" ? "10 Terbaru" : "Top 10",
+                          },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={String(opt.id)}
+                          type="button"
+                          onClick={() => setLimitOption(opt.id)}
+                          aria-pressed={limitOption === opt.id}
+                          className={`min-h-[44px] cursor-pointer rounded-[8px] px-2 text-xs font-medium transition ${FOCUS} ${
+                            limitOption === opt.id ? CHIP_ON : CHIP_OFF
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                      Skala Nilai Sumbu
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          { id: "auto", label: "Otomatis" },
+                          { id: "zero", label: "Mulai dari 0" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setYScaleMode(opt.id)}
+                          aria-pressed={yScaleMode === opt.id}
+                          className={`min-h-[44px] cursor-pointer rounded-[8px] px-2 text-xs font-medium transition ${FOCUS} ${
+                            yScaleMode === opt.id ? CHIP_ON : CHIP_OFF
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1 border-t border-[var(--border-subtle)] pt-2">
+                    <label className="flex min-h-[44px] cursor-pointer items-center justify-between text-xs text-[var(--text-primary)]">
+                      <span>Tampilkan angka nilai</span>
+                      <input
+                        type="checkbox"
+                        checked={showValues}
+                        onChange={(e) => setShowValues(e.target.checked)}
+                        className="h-4 w-4 accent-[#003c80]"
+                      />
+                    </label>
+                    <label className="flex min-h-[44px] cursor-pointer items-center justify-between text-xs text-[var(--text-primary)]">
+                      <span>Garis kisi bantu</span>
+                      <input
+                        type="checkbox"
+                        checked={showGrid}
+                        onChange={(e) => setShowGrid(e.target.checked)}
+                        className="h-4 w-4 accent-[#003c80]"
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Menu Unduh Terpadu */}
             <div className="relative" ref={downloadMenuRef}>
               <button
                 type="button"
-                onClick={() => setDownloadMenuOpen((prev) => !prev)}
+                onClick={() => {
+                  setSettingsMenuOpen(false);
+                  setDownloadMenuOpen((prev) => !prev);
+                }}
                 aria-expanded={downloadMenuOpen}
                 aria-haspopup="menu"
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                className={BTN_NEUTRAL}
               >
                 <Download className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
                 <span>Unduh</span>
@@ -566,13 +915,13 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
               {downloadMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 z-20 mt-1.5 w-36 overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-lg"
+                  className={`${FLOATING} absolute right-0 z-30 mt-1.5 w-40 overflow-hidden p-1`}
                 >
                   <button
                     type="button"
                     role="menuitem"
                     onClick={handleDownloadPng}
-                    className="flex min-h-[40px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                    className={`flex min-h-[44px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] ${FOCUS}`}
                   >
                     Gambar PNG
                   </button>
@@ -580,9 +929,17 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
                     type="button"
                     role="menuitem"
                     onClick={handleDownloadSvg}
-                    className="flex min-h-[40px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                    className={`flex min-h-[44px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] ${FOCUS}`}
                   >
                     Vektor SVG
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleDownloadCsv}
+                    className={`flex min-h-[44px] w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] ${FOCUS}`}
+                  >
+                    Data CSV
                   </button>
                 </div>
               )}
@@ -590,14 +947,20 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
           </div>
         </div>
 
-        <div ref={chartContainerRef} className="h-[290px] w-full sm:h-[360px]">
+        <div
+          ref={chartContainerRef}
+          className={horizontalHeight ? "w-full" : "h-[290px] w-full sm:h-[360px]"}
+          style={horizontalHeight ? { height: `${horizontalHeight}px` } : undefined}
+        >
           <ResponsiveContainer width="100%" height="100%">
             {chartType === "line" ? (
               <LineChart
-                data={activeChart.data}
-                margin={{ top: 10, right: 10, left: 0, bottom: manyPoints ? 28 : 8 }}
+                data={displayData}
+                margin={{ top: showInlineValueLabels ? 20 : 10, right: 14, left: 0, bottom: manyPoints ? 28 : 8 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
+                {showGrid && (
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
+                )}
                 <XAxis
                   dataKey={activeChart.xAxisKey}
                   tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
@@ -607,31 +970,46 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
                   interval="preserveStartEnd"
                 />
                 <YAxis
+                  domain={yAxisDomain}
+                  tickFormatter={(v) => formatAxisTickValue(v)}
                   tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
-                  width={54}
+                  width={62}
                 />
                 <Tooltip content={<ChartTooltip unit={activeChart.unit} />} />
-                <Legend wrapperStyle={{ fontSize: "13px", fontFamily: "var(--font-sans)", paddingTop: "14px", color: "var(--text-primary)" }} />
-                {activeChart.seriesKeys.map((series, idx) => (
+                {activeChart.seriesKeys.length === 1 && (
+                  <Legend wrapperStyle={{ display: "none" }} />
+                )}
+                {visibleSeries.map((series, idx) => (
                   <Line
                     key={series.key}
                     type="monotone"
                     dataKey={series.key}
                     name={series.label}
-                    stroke={BPS_SERIES_VARS[idx % BPS_SERIES_VARS.length]}
+                    stroke={getSeriesColor(series.key, idx)}
                     strokeWidth={2.5}
                     dot={{ r: 3.5 }}
                     activeDot={{ r: 5.5 }}
                     connectNulls
-                  />
+                  >
+                    {showInlineValueLabels && (
+                      <LabelList
+                        dataKey={series.key}
+                        position="top"
+                        formatter={(v) => formatAxisTickValue(typeof v === "number" || typeof v === "string" ? v : "")}
+                        style={{ fill: "var(--text-secondary)", fontSize: 11, fontFamily: "var(--font-sans)" }}
+                      />
+                    )}
+                  </Line>
                 ))}
               </LineChart>
-            ) : (
-              <BarChart
-                data={activeChart.data}
-                margin={{ top: 10, right: 10, left: 0, bottom: manyPoints ? 28 : 8 }}
+            ) : chartType === "area" ? (
+              <AreaChart
+                data={displayData}
+                margin={{ top: showInlineValueLabels ? 20 : 10, right: 14, left: 0, bottom: manyPoints ? 28 : 8 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
+                {showGrid && (
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
+                )}
                 <XAxis
                   dataKey={activeChart.xAxisKey}
                   tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
@@ -641,25 +1019,131 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
                   interval="preserveStartEnd"
                 />
                 <YAxis
+                  domain={yAxisDomain}
+                  tickFormatter={(v) => formatAxisTickValue(v)}
                   tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
-                  width={54}
+                  width={62}
                 />
                 <Tooltip content={<ChartTooltip unit={activeChart.unit} />} />
-                <Legend wrapperStyle={{ fontSize: "13px", fontFamily: "var(--font-sans)", paddingTop: "14px", color: "var(--text-primary)" }} />
-                {activeChart.seriesKeys.map((series, idx) => (
+                {visibleSeries.map((series, idx) => {
+                  const color = getSeriesColor(series.key, idx);
+                  return (
+                    <Area
+                      key={series.key}
+                      type="monotone"
+                      dataKey={series.key}
+                      name={series.label}
+                      stroke={color}
+                      fill={color}
+                      fillOpacity={0.22}
+                      strokeWidth={2.25}
+                      stackId={stacked ? "stack" : undefined}
+                      connectNulls
+                    >
+                      {showInlineValueLabels && (
+                        <LabelList
+                          dataKey={series.key}
+                          position="top"
+                          formatter={(v) => formatAxisTickValue(typeof v === "number" || typeof v === "string" ? v : "")}
+                          style={{ fill: "var(--text-secondary)", fontSize: 11, fontFamily: "var(--font-sans)" }}
+                        />
+                      )}
+                    </Area>
+                  );
+                })}
+              </AreaChart>
+            ) : chartType === "horizontal" ? (
+              <BarChart
+                data={displayData}
+                layout="vertical"
+                margin={{ top: 6, right: showInlineValueLabels ? 44 : 18, left: 4, bottom: 6 }}
+              >
+                {showGrid && (
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
+                )}
+                <XAxis
+                  type="number"
+                  domain={yAxisDomain}
+                  tickFormatter={(v) => formatAxisTickValue(v)}
+                  tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
+                />
+                <YAxis
+                  type="category"
+                  dataKey={activeChart.xAxisKey}
+                  tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
+                  width={132}
+                />
+                <Tooltip content={<ChartTooltip unit={activeChart.unit} />} />
+                {visibleSeries.map((series, idx) => (
                   <Bar
                     key={series.key}
                     dataKey={series.key}
                     name={series.label}
-                    fill={BPS_SERIES_VARS[idx % BPS_SERIES_VARS.length]}
-                    radius={[4, 4, 0, 0]}
+                    fill={getSeriesColor(series.key, idx)}
+                    stackId={stacked ? "stack" : undefined}
+                    radius={stacked ? [0, 0, 0, 0] : [0, 4, 4, 0]}
+                    maxBarSize={30}
+                  >
+                    {showInlineValueLabels && (
+                      <LabelList
+                        dataKey={series.key}
+                        position="right"
+                        formatter={(v) => formatAxisTickValue(typeof v === "number" || typeof v === "string" ? v : "")}
+                        style={{ fill: "var(--text-secondary)", fontSize: 11, fontFamily: "var(--font-sans)" }}
+                      />
+                    )}
+                  </Bar>
+                ))}
+              </BarChart>
+            ) : (
+              <BarChart
+                data={displayData}
+                margin={{ top: showInlineValueLabels ? 20 : 10, right: 14, left: 0, bottom: manyPoints ? 28 : 8 }}
+              >
+                {showGrid && (
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
+                )}
+                <XAxis
+                  dataKey={activeChart.xAxisKey}
+                  tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
+                  angle={manyPoints ? -25 : 0}
+                  textAnchor={manyPoints ? "end" : "middle"}
+                  height={manyPoints ? 56 : 30}
+                  interval="preserveStartEnd"
+                />
+                <YAxis
+                  domain={yAxisDomain}
+                  tickFormatter={(v) => formatAxisTickValue(v)}
+                  tick={{ fill: "var(--text-secondary)", fontSize: 12, fontFamily: "var(--font-sans)" }}
+                  width={62}
+                />
+                <Tooltip content={<ChartTooltip unit={activeChart.unit} />} />
+                {visibleSeries.map((series, idx) => (
+                  <Bar
+                    key={series.key}
+                    dataKey={series.key}
+                    name={series.label}
+                    fill={getSeriesColor(series.key, idx)}
+                    stackId={stacked ? "stack" : undefined}
+                    radius={stacked ? [0, 0, 0, 0] : [4, 4, 0, 0]}
                     maxBarSize={48}
-                  />
+                  >
+                    {showInlineValueLabels && (
+                      <LabelList
+                        dataKey={series.key}
+                        position="top"
+                        formatter={(v) => formatAxisTickValue(typeof v === "number" || typeof v === "string" ? v : "")}
+                        style={{ fill: "var(--text-secondary)", fontSize: 11, fontFamily: "var(--font-sans)" }}
+                      />
+                    )}
+                  </Bar>
                 ))}
               </BarChart>
             )}
           </ResponsiveContainer>
         </div>
+
+        {renderInteractiveLegend()}
       </div>
     </div>
   );

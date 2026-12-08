@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   MessageSquare,
-  PanelLeftClose,
   Plus,
   Search,
   Trash2,
@@ -18,7 +17,6 @@ interface ChatHistorySidebarProps {
   isDesktopHidden: boolean;
   isMobileOpen: boolean;
   isLoading?: boolean;
-  onHideDesktop: () => void;
   onCloseMobile: () => void;
   onNewChat: () => void;
   onSelectThread: (threadId: string) => void;
@@ -64,7 +62,6 @@ export function ChatHistorySidebar({
   isDesktopHidden,
   isMobileOpen,
   isLoading = false,
-  onHideDesktop,
   onCloseMobile,
   onNewChat,
   onSelectThread,
@@ -106,25 +103,12 @@ export function ChatHistorySidebar({
   }, [filteredThreads]);
 
   const renderSidebarBody = (mode: "desktop" | "mobile") => (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--bg-surface)] text-[var(--text-primary)]">
-      {/* Top action bar */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 px-3 py-2.5 dark:border-slate-800">
-        <span className="truncate px-1 text-xs font-semibold tracking-tight text-[var(--text-primary)]">
+    <div className="flex h-full min-h-0 w-full flex-col bg-[var(--bg-surface)] text-[var(--text-primary)]">
+      {/* Top action bar: leaves space on the left for the stationary toggle button */}
+      <div className="flex min-h-[64px] items-center justify-between gap-2 border-b border-slate-200/80 py-2.5 pr-3 pl-16 dark:border-slate-800">
+        <span className="truncate text-xs font-semibold tracking-tight text-[var(--text-primary)]">
           Riwayat Pencarian
         </span>
-        <button
-          type="button"
-          onClick={mode === "desktop" ? onHideDesktop : onCloseMobile}
-          aria-label={mode === "desktop" ? "Sembunyikan sidebar riwayat" : "Tutup daftar riwayat"}
-          title={mode === "desktop" ? "Sembunyikan sidebar" : "Tutup"}
-          className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] ${FOCUS}`}
-        >
-          {mode === "desktop" ? (
-            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <X className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
       </div>
 
       {/* Primary New Chat action + conditional search */}
@@ -258,34 +242,52 @@ export function ChatHistorySidebar({
 
   return (
     <>
-      {/* Desktop permanent left sidebar (completely hidden when isDesktopHidden === true) */}
-      {!isDesktopHidden && (
-        <aside
-          aria-label="Sidebar riwayat percakapan"
-          className="hidden h-full w-[256px] shrink-0 border-r border-slate-200/80 dark:border-slate-800 lg:flex lg:flex-col"
+      {/* Desktop permanent left sidebar: smoothly collapses width & slides inner body without moving the toggle button */}
+      <aside
+        aria-label="Sidebar riwayat percakapan"
+        aria-hidden={isDesktopHidden}
+        className={`hidden h-full shrink-0 overflow-hidden transition-[width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:flex lg:flex-col ${
+          isDesktopHidden
+            ? "pointer-events-none w-0 border-r-0 opacity-0"
+            : "w-[256px] border-r border-slate-200/80 opacity-100 dark:border-slate-800"
+        }`}
+      >
+        <div
+          className={`h-full w-[256px] shrink-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            isDesktopHidden
+              ? "-translate-x-4 opacity-0"
+              : "translate-x-0 opacity-100"
+          }`}
         >
           {renderSidebarBody("desktop")}
-        </aside>
-      )}
-
-      {/* Mobile / Tablet slide-over drawer */}
-      {isMobileOpen && (
-        <div
-          className="fixed inset-0 z-50 flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Riwayat percakapan"
-        >
-          <div
-            aria-hidden="true"
-            onClick={onCloseMobile}
-            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[1px]"
-          />
-          <aside className="relative z-10 flex h-full w-[min(86vw,300px)] flex-col shadow-xl">
-            {renderSidebarBody("mobile")}
-          </aside>
         </div>
-      )}
+      </aside>
+
+      {/* Mobile / Tablet slide-over drawer anchored below header (same toggle position as desktop) */}
+      <div
+        className={`absolute inset-0 z-40 flex transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:hidden ${
+          isMobileOpen
+            ? "pointer-events-auto opacity-100"
+            : "pointer-events-none opacity-0"
+        }`}
+        role="dialog"
+        aria-modal={isMobileOpen}
+        aria-hidden={!isMobileOpen}
+        aria-label="Riwayat percakapan"
+      >
+        <div
+          aria-hidden="true"
+          onClick={onCloseMobile}
+          className="absolute inset-0 bg-slate-950/45 backdrop-blur-[1px]"
+        />
+        <aside
+          className={`relative z-10 flex h-full w-[min(86vw,300px)] flex-col shadow-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            isMobileOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          {renderSidebarBody("mobile")}
+        </aside>
+      </div>
     </>
   );
 }

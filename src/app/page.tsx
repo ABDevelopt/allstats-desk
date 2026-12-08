@@ -10,6 +10,9 @@ import {
   MessageSquare,
   Network,
   PanelLeft,
+  PanelLeftClose,
+  PanelRight,
+  PanelRightClose,
 } from "lucide-react";
 import { parseSlashCommand } from "@/lib/agent/slash-skills";
 import { parseDynamicViewHash } from "@/lib/bps/dynamic-url-state";
@@ -27,6 +30,7 @@ import {
   loadThreadSnapshot,
   migrateLegacyLocalStorage,
   pruneChatHistory,
+  RESULT_PANEL_HIDDEN_STORAGE_KEY,
   saveThreadSnapshot,
   SIDEBAR_HIDDEN_STORAGE_KEY,
   subscribeChatHistoryChanges,
@@ -118,6 +122,7 @@ export default function HomePage() {
   const [threads, setThreads] = useState<ChatThreadRecord[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [isSidebarHiddenDesktop, setIsSidebarHiddenDesktop] = useState(false);
+  const [isResultPanelHiddenDesktop, setIsResultPanelHiddenDesktop] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
@@ -179,6 +184,10 @@ export default function HomePage() {
         const savedHidden = localStorage.getItem(SIDEBAR_HIDDEN_STORAGE_KEY);
         if (savedHidden === "1") {
           setIsSidebarHiddenDesktop(true);
+        }
+        const savedResultHidden = localStorage.getItem(RESULT_PANEL_HIDDEN_STORAGE_KEY);
+        if (savedResultHidden === "1") {
+          setIsResultPanelHiddenDesktop(true);
         }
       } catch {
         // Ignore storage access errors
@@ -254,6 +263,15 @@ export default function HomePage() {
     setIsSidebarHiddenDesktop(hide);
     try {
       localStorage.setItem(SIDEBAR_HIDDEN_STORAGE_KEY, hide ? "1" : "0");
+    } catch {
+      // Ignore storage access errors
+    }
+  };
+
+  const handleToggleDesktopResultPanel = (hide: boolean) => {
+    setIsResultPanelHiddenDesktop(hide);
+    try {
+      localStorage.setItem(RESULT_PANEL_HIDDEN_STORAGE_KEY, hide ? "1" : "0");
     } catch {
       // Ignore storage access errors
     }
@@ -671,7 +689,7 @@ export default function HomePage() {
   const resizeHeroTextarea = (el: HTMLTextAreaElement | null) => {
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
   };
 
   const handleToggleLandingMode = (command: string) => {
@@ -703,6 +721,9 @@ export default function HomePage() {
   const handleSelectMessage = (messageId: string) => {
     setPreserveResultTab(false);
     setActiveMessageId(messageId);
+    if (isResultPanelHiddenDesktop) {
+      handleToggleDesktopResultPanel(false);
+    }
     if (activeThreadId) {
       void updateThreadResultView(activeThreadId, messageId, activeResultTab);
     }
@@ -731,6 +752,9 @@ export default function HomePage() {
     setPreserveResultTab(true);
     setActiveMessageId(messageId);
     setActiveResultTab("sources");
+    if (isResultPanelHiddenDesktop) {
+      handleToggleDesktopResultPanel(false);
+    }
     if (activeThreadId) {
       void updateThreadResultView(activeThreadId, messageId, "sources");
     }
@@ -743,6 +767,9 @@ export default function HomePage() {
     setPreserveResultTab(true);
     setActiveMessageId(messageId);
     setActiveResultTab("tables");
+    if (isResultPanelHiddenDesktop) {
+      handleToggleDesktopResultPanel(false);
+    }
     if (activeThreadId) {
       void updateThreadResultView(activeThreadId, messageId, "tables");
     }
@@ -839,39 +866,6 @@ export default function HomePage() {
 
         <div className="relative z-10 mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2.5 px-3.5 sm:h-[72px] sm:gap-4 sm:px-8 lg:px-12">
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-            {/* Mobile history drawer toggle */}
-            <button
-              type="button"
-              onClick={() => setIsMobileSidebarOpen(true)}
-              aria-label="Buka riwayat percakapan"
-              title="Riwayat percakapan"
-              className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] lg:hidden ${
-                isLanding
-                  ? "taka-liquid-glass-pill text-[var(--text-primary)] dark:text-white/90"
-                  : "text-white/90 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <PanelLeft className="h-4 w-4" aria-hidden="true" />
-            </button>
-
-            {/* Desktop unhide sidebar button (only shown when sidebar is hidden) */}
-            {isSidebarHiddenDesktop && (
-              <button
-                type="button"
-                onClick={() => handleToggleDesktopSidebar(false)}
-                aria-label="Tampilkan sidebar riwayat"
-                title="Tampilkan sidebar riwayat"
-                className={`hidden min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] lg:inline-flex ${
-                  isLanding
-                    ? "taka-liquid-glass-pill text-[var(--text-primary)] dark:text-white/90"
-                    : "text-white/90 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <PanelLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Riwayat</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={handleClearChat}
@@ -890,11 +884,21 @@ export default function HomePage() {
                   className="flex min-w-0 items-center gap-2.5 sm:gap-3"
                 >
                   <AllstatsMark aria-hidden="true" className="h-6 w-auto shrink-0 sm:h-8" />
-                  <span className="min-w-0 leading-tight">
+                  <span className="flex flex-col leading-[1.05] tracking-tight text-[#002b6a] dark:text-white">
+                    <span className="text-[13px] font-bold sm:text-[15px]">AllStats</span>
+                    <span className="text-[11px] font-semibold text-[#00669e] dark:text-sky-300 sm:text-[12.5px]">
+                      Search
+                    </span>
+                  </span>
+                  <span
+                    className="hidden h-5 w-px bg-slate-300/80 dark:bg-white/20 sm:block"
+                    aria-hidden="true"
+                  />
+                  <span className="hidden min-w-0 leading-tight sm:block">
                     <span className="block truncate text-sm font-semibold tracking-tight text-[var(--text-primary)] dark:text-white">
                       Allstats Desk
                     </span>
-                    <span className="hidden truncate text-[13px] text-[var(--text-secondary)] min-[380px]:block dark:text-white/75">
+                    <span className="block truncate text-[13.5px] text-[var(--text-secondary)] dark:text-white/75">
                       Badan Pusat Statistik
                     </span>
                   </span>
@@ -1029,13 +1033,98 @@ export default function HomePage() {
       </header>
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Stationary desktop sidebar toggle: pinned at top-left below header, never jumps to navbar */}
+        <button
+          type="button"
+          onClick={() => handleToggleDesktopSidebar(!isSidebarHiddenDesktop)}
+          aria-label={
+            isSidebarHiddenDesktop
+              ? "Tampilkan sidebar riwayat"
+              : "Sembunyikan sidebar riwayat"
+          }
+          aria-expanded={!isSidebarHiddenDesktop}
+          title={
+            isSidebarHiddenDesktop
+              ? "Tampilkan sidebar riwayat"
+              : "Sembunyikan sidebar riwayat"
+          }
+            className={`absolute top-2.5 left-3 z-50 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 lg:inline-flex ${
+              isSidebarHiddenDesktop
+                ? "border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm hover:bg-[var(--bg-elevated)] dark:border-slate-800"
+                : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            }`}
+        >
+          {isSidebarHiddenDesktop ? (
+            <PanelLeft className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
+
+        {/* Stationary mobile/tablet sidebar toggle in the exact same spot below header */}
+        <button
+          type="button"
+          onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
+          aria-label={
+            isMobileSidebarOpen
+              ? "Tutup sidebar riwayat"
+              : "Buka sidebar riwayat"
+          }
+          aria-expanded={isMobileSidebarOpen}
+          title={
+            isMobileSidebarOpen
+              ? "Tutup sidebar riwayat"
+              : "Buka sidebar riwayat"
+          }
+          className={`absolute top-2.5 left-3 z-50 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 lg:hidden ${
+            isMobileSidebarOpen
+              ? "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+              : "border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm hover:bg-[var(--bg-elevated)] dark:border-slate-800"
+          }`}
+        >
+          {isMobileSidebarOpen ? (
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <PanelLeft className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
+
+        {/* Stationary desktop ResultPanel toggle (workspace only): pinned at top-right below header */}
+        {!isLanding && (
+          <button
+            type="button"
+            onClick={() => handleToggleDesktopResultPanel(!isResultPanelHiddenDesktop)}
+            aria-label={
+              isResultPanelHiddenDesktop
+                ? "Tampilkan panel hasil"
+                : "Sembunyikan panel hasil"
+            }
+            aria-expanded={!isResultPanelHiddenDesktop}
+            title={
+              isResultPanelHiddenDesktop
+                ? "Tampilkan panel hasil"
+                : "Sembunyikan panel hasil"
+            }
+            className={`absolute top-2.5 right-3 z-40 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 lg:inline-flex ${
+              isResultPanelHiddenDesktop
+                ? "border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm hover:bg-[var(--bg-elevated)] dark:border-slate-800"
+                : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {isResultPanelHiddenDesktop ? (
+              <PanelRight className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        )}
+
         <ChatHistorySidebar
           threads={threads}
           activeThreadId={activeThreadId}
           isDesktopHidden={isSidebarHiddenDesktop}
           isMobileOpen={isMobileSidebarOpen}
           isLoading={isLoading}
-          onHideDesktop={() => handleToggleDesktopSidebar(true)}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           onNewChat={handleClearChat}
           onSelectThread={(id) => void handleSelectThread(id)}
@@ -1056,9 +1145,9 @@ export default function HomePage() {
               isLanding ? "" : "pointer-events-none"
             }`}
           >
-          <div className="relative z-10 mx-auto my-auto flex w-full max-w-[760px] flex-col px-3.5 pt-[calc(4.75rem+env(safe-area-inset-top))] pb-6 sm:px-6 sm:pt-28 sm:pb-12">
+          <div className="relative z-10 mx-auto my-auto flex w-full max-w-[880px] flex-col px-4 pt-[calc(4.75rem+env(safe-area-inset-top))] pb-6 sm:px-8 sm:pt-24 sm:pb-12">
             {/* Editorial Greeting & Bespoke AllStats Search Prism Brand Mark */}
-            <div className="mb-5 text-center sm:mb-8">
+            <div className="mb-6 text-center sm:mb-8">
               <AllstatsMark
                 aria-hidden="true"
                 className="mx-auto mb-3 h-8 w-auto sm:mb-4 sm:h-10"
@@ -1080,10 +1169,10 @@ export default function HomePage() {
                 <div className="allstats-prompt-aurora-shell shadow-[0_8px_28px_rgba(0,43,106,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.5)]">
                   <div className="allstats-prompt-aurora-glow" aria-hidden="true" />
                   <div className="allstats-prompt-aurora-ring" aria-hidden="true" />
-                  <div className="relative z-10 rounded-[23px] bg-[var(--bg-surface)] px-3.5 pt-3 pb-2.5 sm:px-5 sm:pt-4 sm:pb-3.5">
+                  <div className="relative z-10 rounded-[23px] bg-[var(--bg-surface)] px-4 pt-3.5 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
                   <label
                     htmlFor="landing-prompt-input"
-                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                    className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Pertanyaan data BPS
                   </label>
@@ -1091,7 +1180,7 @@ export default function HomePage() {
                   <textarea
                     id="landing-prompt-input"
                     ref={heroInputRef}
-                    rows={2}
+                    rows={3}
                     autoFocus
                     value={heroInput}
                     onChange={(e) => {
@@ -1115,11 +1204,11 @@ export default function HomePage() {
                         : undefined
                     }
                     placeholder="Contoh: inflasi Kalimantan Timur terbaru, atau ketik / untuk perintah..."
-                    className="max-h-[160px] min-h-[48px] w-full resize-none bg-transparent py-1 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:max-h-[180px] sm:min-h-[54px] sm:text-base"
+                    className="max-h-[220px] min-h-[76px] w-full resize-none bg-transparent py-1.5 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:max-h-[260px] sm:min-h-[96px] sm:text-[16.5px]"
                   />
 
                   {/* Integrated Mode Selector Bar (single horizontal swipe rail on mobile) & Symmetric Send Button */}
-                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                  <div className="mt-3 flex items-center justify-between gap-2.5 border-t border-[var(--border-subtle)] pt-3">
                     <div
                       role="group"
                       aria-label="Pilih mode pencarian BPS"
@@ -1158,9 +1247,10 @@ export default function HomePage() {
                       disabled={!heroInput.trim()}
                       aria-label="Kirim pertanyaan"
                       title="Kirim pertanyaan (Enter)"
-                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#003c80] text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] disabled:bg-slate-200 disabled:text-slate-500 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
+                      className="inline-flex h-11 min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#003c80] px-3 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-800 dark:disabled:text-slate-500 sm:rounded-[12px] sm:px-4"
                     >
                       <AllstatsSendIcon className="h-5 w-5" />
+                      <span className="hidden sm:inline">Kirim</span>
                     </button>
                   </div>
                   </div>
@@ -1180,7 +1270,7 @@ export default function HomePage() {
             </form>
 
             {/* Quiet Matte Quick-Prompt Suggestions */}
-            <section aria-label="Contoh pertanyaan cepat" className="mt-4 sm:mt-5">
+            {/* <section aria-label="Contoh pertanyaan cepat" className="mt-4 sm:mt-5">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5">
                 {LANDING_SUGGESTIONS.map((item) => (
                   <button
@@ -1198,7 +1288,7 @@ export default function HomePage() {
                   </button>
                 ))}
               </div>
-            </section>
+            </section> */}
           </div>
 
           {/* Slim Institutional Footer Anchored at Bottom */}
@@ -1251,7 +1341,7 @@ export default function HomePage() {
               className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row"
             >
             <h1 className="sr-only">Ruang Kerja Pencarian dan Analisis Statistik BPS</h1>
-            {/* Left Pane (Resizable desktop %): ChatPanel */}
+            {/* Left Pane (Resizable desktop %, smoothly expands to 100% when ResultPanel is hidden): ChatPanel */}
             <motion.div
               initial={shouldAnimate ? { opacity: 0, y: 20 } : false}
               animate={{ opacity: 1, y: 0 }}
@@ -1260,12 +1350,19 @@ export default function HomePage() {
                 delay: shouldAnimate ? 0.05 : 0,
                 ease: EMIL_EASE,
               }}
-              className={`min-h-0 flex-1 lg:flex lg:w-[var(--chat-pane-width)] lg:min-w-[280px] lg:flex-none ${
-                mobilePane === "chat" ? "flex" : "hidden"
-              }`}
+              className={`min-h-0 flex-1 lg:flex lg:flex-none ${
+                !isResizingPane
+                  ? "lg:transition-[width] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:lg:transition-none"
+                  : ""
+              } ${
+                isResultPanelHiddenDesktop
+                  ? "lg:w-full"
+                  : "lg:w-[var(--chat-pane-width)] lg:min-w-[280px]"
+              } ${mobilePane === "chat" ? "flex" : "hidden"}`}
             >
               <div className="h-full w-full">
                 <ChatPanel
+                  threadKey={activeThreadId ?? "new"}
                   messages={messages}
                   activeMessageId={activeMessageId}
                   isLoading={isLoading}
@@ -1282,11 +1379,13 @@ export default function HomePage() {
                   onSelectMessage={handleSelectMessage}
                   onSelectCitation={handleSelectCitation}
                   onSelectTables={handleSelectTables}
+                  hasFloatingSidebarToggle={isSidebarHiddenDesktop}
+                  hasFloatingResultToggle={isResultPanelHiddenDesktop}
                 />
               </div>
             </motion.div>
 
-            {/* Desktop Pane Divider & Drag Handle */}
+            {/* Desktop Pane Divider & Drag Handle (smoothly collapses when ResultPanel is hidden) */}
             <motion.div
               initial={shouldAnimate ? { opacity: 0 } : false}
               animate={{ opacity: 1 }}
@@ -1297,18 +1396,21 @@ export default function HomePage() {
               }}
               role="separator"
               aria-orientation="vertical"
+              aria-hidden={isResultPanelHiddenDesktop}
               aria-label="Atur lebar panel chat dan panel hasil"
               aria-valuemin={28}
               aria-valuemax={65}
               aria-valuenow={Math.round(chatPaneWidth)}
-              tabIndex={0}
+              tabIndex={isResultPanelHiddenDesktop ? -1 : 0}
               title="Seret untuk mengatur lebar panel (klik ganda untuk reset 42%)"
               onPointerDown={(event) => {
+                if (isResultPanelHiddenDesktop) return;
                 event.preventDefault();
                 setIsResizingPane(true);
               }}
               onDoubleClick={() => setChatPaneWidth(42)}
               onKeyDown={(event) => {
+                if (isResultPanelHiddenDesktop) return;
                 const step = event.shiftKey ? 5 : 2;
                 if (event.key === "ArrowLeft") {
                   event.preventDefault();
@@ -1321,7 +1423,15 @@ export default function HomePage() {
                   setChatPaneWidth(42);
                 }
               }}
-              className="group relative hidden w-4 shrink-0 cursor-col-resize select-none items-center justify-center bg-[var(--bg-app)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] lg:flex"
+              className={`group relative hidden shrink-0 select-none items-center justify-center overflow-hidden bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] lg:flex ${
+                !isResizingPane
+                  ? "lg:transition-[width,opacity] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:lg:transition-none"
+                  : ""
+              } ${
+                isResultPanelHiddenDesktop
+                  ? "pointer-events-none w-0 cursor-default opacity-0"
+                  : "w-4 cursor-col-resize opacity-100"
+              }`}
             >
               <span
                 aria-hidden="true"
@@ -1341,7 +1451,7 @@ export default function HomePage() {
               />
             </motion.div>
 
-            {/* Right Pane (Remaining flex-1 desktop): ResultPanel */}
+            {/* Right Pane (smoothly slides/collapses to 0px on desktop when hidden): ResultPanel */}
             <motion.div
               initial={shouldAnimate ? { opacity: 0, y: 16 } : false}
               animate={{ opacity: 1, y: 0 }}
@@ -1350,11 +1460,23 @@ export default function HomePage() {
                 delay: shouldAnimate ? 0.1 : 0,
                 ease: EMIL_EASE,
               }}
-              className={`min-h-0 flex-1 lg:flex lg:min-w-0 lg:flex-1 ${
-                mobilePane === "result" ? "flex" : "hidden"
-              }`}
+              className={`min-h-0 flex-1 overflow-hidden lg:flex lg:flex-none ${
+                !isResizingPane
+                  ? "lg:transition-[width,opacity] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:lg:transition-none"
+                  : ""
+              } ${
+                isResultPanelHiddenDesktop
+                  ? "lg:pointer-events-none lg:w-0 lg:opacity-0"
+                  : "lg:w-[calc(100%-var(--chat-pane-width)-1rem)] lg:opacity-100"
+              } ${mobilePane === "result" ? "flex" : "hidden"}`}
             >
-              <div className="h-full w-full">
+              <div
+                className={`h-full w-full transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:min-w-[360px] ${
+                  isResultPanelHiddenDesktop
+                    ? "lg:translate-x-4 lg:opacity-0"
+                    : "lg:translate-x-0 lg:opacity-100"
+                }`}
+              >
                 <ResultPanel
                   payload={activePayload}
                   isLoading={isLoading}

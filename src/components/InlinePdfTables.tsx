@@ -82,7 +82,7 @@ export function InlinePdfTables({
                 onClick={onOpenTablesTab}
                 className={BTN_NEUTRAL}
               >
-                Lihat Lengkap di Tabel Data
+                Lihat di Tab Tabel
               </button>
             )}
           </div>
@@ -173,7 +173,7 @@ export function InlinePdfTables({
           {activeTable.rows.length > MAX_INLINE_ROWS && (
             <p className="mt-2 text-xs text-[var(--text-secondary)]">
               Menampilkan {MAX_INLINE_ROWS} dari {activeTable.rows.length} baris.
-              Buka tab Tabel Data untuk mencari, mengurutkan, dan mengunduh seluruh baris.
+              Buka tab Tabel untuk mencari, mengurutkan, dan mengunduh seluruh baris.
             </p>
           )}
         </section>

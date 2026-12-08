@@ -590,7 +590,7 @@ export function OntologyExplorer({
     <div className={PAGE_BG}>
       <AppHeader subtitle="Ontologi Statistik" navLabel="Navigasi ontologi">
         <div className="relative" ref={downloadWrapRef}>
-          <button
+          {/* <button
             ref={downloadTriggerRef}
             type="button"
             onClick={() => setDownloadOpen((o) => !o)}
@@ -602,7 +602,7 @@ export function OntologyExplorer({
             <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Unduh</span>
             <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </button>
+          </button> */}
           {downloadOpen && (
             <div
               id="download-menu"

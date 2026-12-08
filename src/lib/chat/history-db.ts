@@ -17,6 +17,7 @@ export const LEGACY_CHAT_STORAGE_KEY = "allstats-chat-history-v1";
 export const LEGACY_CHAT_STORAGE_VERSION = 1;
 export const ACTIVE_THREAD_SESSION_KEY = "allstats-active-thread-id";
 export const SIDEBAR_HIDDEN_STORAGE_KEY = "allstats-sidebar-hidden";
+export const RESULT_PANEL_HIDDEN_STORAGE_KEY = "allstats-result-panel-hidden";
 export const DEFAULT_MAX_THREADS = 40;
 export const DEFAULT_MAX_AGE_DAYS = 30;
 const BROADCAST_CHANNEL_NAME = "allstats-chat-sync-v1";

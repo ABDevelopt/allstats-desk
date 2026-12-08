@@ -362,10 +362,10 @@ export function ResultPanel({
     count: number;
     icon: typeof Table2;
   }> = [
-    { id: "tables", label: "Tabel Data", count: counts.tables, icon: Table2 },
-    { id: "charts", label: "Grafik Tren", count: counts.charts, icon: BarChart3 },
-    { id: "resources", label: "Publikasi & BRS", count: counts.resources, icon: BookOpen },
-    { id: "sources", label: "Sumber & Sitasi", count: counts.sources, icon: Link2 },
+    { id: "tables", label: "Tabel", count: counts.tables, icon: Table2 },
+    { id: "charts", label: "Grafik", count: counts.charts, icon: BarChart3 },
+    { id: "resources", label: "Publikasi", count: counts.resources, icon: BookOpen },
+    { id: "sources", label: "Sumber", count: counts.sources, icon: Link2 },
   ];
 
   return (
@@ -375,7 +375,7 @@ export function ResultPanel({
     >
       {/* Multi-turn Result Switcher: lets users jump back to any prior chat turn's result panel */}
       {resultTurns.length > 1 && activeTurn && onSelectResultTurn && (
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] px-3 py-1.5 dark:border-slate-800 sm:px-7">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-[64px] dark:border-slate-800 sm:pr-7 sm:pl-[68px] lg:pr-[68px] lg:pl-7">
           <div className="relative min-w-0 flex-1" ref={turnMenuRef}>
             <button
               type="button"
@@ -472,12 +472,18 @@ export function ResultPanel({
         </div>
       )}
 
-      {/* Compact single-row horizontal swipeable underline tabs on mobile, wrapped row on desktop */}
-      <div className="bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-7">
+      {/* Compact single-row horizontal tab bar across mobile & split-pane desktop */}
+      <div
+        className={`bg-[var(--bg-surface)] pr-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:pr-7 lg:pl-7 ${
+          resultTurns.length > 1 && activeTurn && onSelectResultTurn
+            ? "pl-3 sm:pl-7 lg:pr-7"
+            : "pl-[64px] sm:pl-[68px] lg:pr-[68px]"
+        }`}
+      >
         <div
           role="tablist"
           aria-label="Kategori hasil analisis"
-          className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto sm:flex-wrap sm:gap-x-6 sm:gap-y-1.5"
+          className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto sm:gap-4"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -489,7 +495,7 @@ export function ResultPanel({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] sm:justify-start sm:gap-2 sm:px-1 sm:py-3 sm:text-[15.5px] ${
+                className={`relative inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] sm:justify-start sm:px-1.5 sm:py-3 sm:text-sm ${
                   isSelected
                     ? "text-[#003c80] dark:text-sky-300"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -499,9 +505,9 @@ export function ResultPanel({
                   className={`h-4 w-4 shrink-0 ${isSelected ? "text-[#003c80] dark:text-sky-300" : "opacity-75"}`}
                   aria-hidden="true"
                 />
-                <span className="truncate">{tab.label}</span>
+                <span>{tab.label}</span>
                 <span
-                  className={`rounded-[6px] px-2 py-0.5 text-[13px] tabular-nums ${
+                  className={`rounded-[6px] px-1.5 py-0.5 text-xs tabular-nums ${
                     isSelected
                       ? "bg-[#003c80] text-white dark:bg-[#00669e]"
                       : "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
@@ -588,7 +594,7 @@ export function ResultPanel({
           </div>
         ) : (
           <motion.div
-            key={activeTab}
+            key={`${activeMessageId ?? "none"}-${activeTab}`}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={EMIL_STAGE_TRANSITION}

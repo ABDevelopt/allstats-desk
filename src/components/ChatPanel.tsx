@@ -78,7 +78,7 @@ export function useSlashAutocomplete(
         el.focus();
         if (el instanceof HTMLTextAreaElement) {
           el.style.height = "auto";
-          el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+          el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
         }
       }
     });
@@ -224,6 +224,7 @@ function formatHumanSteps(toolsCalled: string[] | undefined): string[] {
 }
 
 interface ChatPanelProps {
+  threadKey?: string;
   messages: ChatMessage[];
   activeMessageId: string | null;
   isLoading: boolean;
@@ -238,6 +239,8 @@ interface ChatPanelProps {
   onSelectMessage: (messageId: string) => void;
   onSelectCitation?: (messageId: string) => void;
   onSelectTables?: (messageId: string) => void;
+  hasFloatingSidebarToggle?: boolean;
+  hasFloatingResultToggle?: boolean;
 }
 
 export const STARTER_PROMPTS = [
@@ -620,6 +623,7 @@ function TypedMessageBody({
 }
 
 export function ChatPanel({
+  threadKey = "default",
   messages,
   activeMessageId,
   isLoading,
@@ -634,6 +638,8 @@ export function ChatPanel({
   onSelectMessage,
   onSelectCitation,
   onSelectTables,
+  hasFloatingSidebarToggle = false,
+  hasFloatingResultToggle = false,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -651,7 +657,7 @@ export function ChatPanel({
       if (el) {
         el.focus();
         el.style.height = "auto";
-        el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+        el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
       }
     });
   }, [externalDraft, onExternalDraftConsumed]);
@@ -704,13 +710,31 @@ export function ChatPanel({
     }
   };
 
+  const horizontalGutterClass = `transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+    hasFloatingSidebarToggle
+      ? "pl-[64px] sm:pl-[68px]"
+      : "pl-[64px] sm:pl-[68px] lg:pl-7"
+  } ${hasFloatingResultToggle ? "pr-3 sm:pr-7 lg:pr-[68px]" : "pr-3 sm:pr-7"}`;
+
   return (
     <section
       aria-label="Panel Percakapan Allstats Desk"
-      className="flex h-full min-h-0 flex-col bg-[var(--bg-surface)]"
+      className="relative flex h-full min-h-0 flex-col bg-[var(--bg-app)]"
     >
-      {/* Scrollable Messages */}
-      <div ref={scrollRef} className="flex-1 space-y-5 overflow-y-auto bg-[var(--bg-app)] px-3 py-4 sm:space-y-7 sm:px-7 sm:py-7">
+      {/* Scrollable Messages + Aligned Sticky Composer (shares exact width & scrollbar gutter) */}
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto bg-[var(--bg-app)]"
+      >
+        <div className="flex min-h-full flex-col">
+          <div className={`flex-1 pt-4 pb-4 sm:pt-7 sm:pb-6 ${horizontalGutterClass}`}>
+            <motion.div
+              key={threadKey}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={EMIL_ENTER}
+              className="mx-auto w-full max-w-[880px] space-y-5 sm:space-y-7"
+            >
         {messages.length === 0 && !isLoading && (
           <div className="flex h-full flex-col justify-center py-6">
             <div className="rounded-[16px] bg-[var(--bg-elevated)] p-6 sm:p-7">
@@ -1036,14 +1060,18 @@ export function ChatPanel({
             query={messages.filter((m) => m.role === "user").at(-1)?.content}
           />
         )}
-      </div>
+            </motion.div>
+          </div>
 
-      {/* Composer */}
-      <form
-        onSubmit={handleSubmit}
-        className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4"
-      >
-        <div ref={slashMenu.containerRef} className="relative mx-auto w-full max-w-[768px]">
+          {/* Sticky Composer aligned 1:1 with chat bubbles across every sidebar & scrollbar state */}
+          <form
+            onSubmit={handleSubmit}
+            className={`pointer-events-none sticky bottom-0 z-20 mt-auto bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/90 to-transparent pt-6 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:pt-8 sm:pb-5 ${horizontalGutterClass}`}
+          >
+            <div
+              ref={slashMenu.containerRef}
+              className="pointer-events-auto relative mx-auto w-full max-w-[880px]"
+            >
           {slashMenu.isOpen && (
             <SlashCommandMenu
               id="chat-slash-command-menu"
@@ -1054,15 +1082,15 @@ export function ChatPanel({
               placement="top"
             />
           )}
-          <div className="flex w-full items-end gap-2 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-app)] p-1.5 pl-3 transition focus-within:border-[#003c80]/40 focus-within:bg-[var(--bg-surface)] focus-within:ring-2 focus-within:ring-[#003c80]/20 dark:focus-within:border-sky-400/40 dark:focus-within:ring-sky-400/20 sm:gap-2.5 sm:p-2 sm:pl-3.5">
+          <div className="flex w-full flex-col rounded-[22px] border border-slate-200/90 bg-[var(--bg-surface)]/95 px-4 pt-3.5 pb-2 shadow-[0_12px_36px_rgba(15,23,42,0.08),0_2px_8px_rgba(15,23,42,0.04)] backdrop-blur-md transition focus-within:border-[#003c80]/50 focus-within:bg-[var(--bg-surface)] focus-within:ring-2 focus-within:ring-[#003c80]/15 dark:border-slate-700/80 dark:shadow-[0_14px_40px_rgba(0,0,0,0.45)] dark:focus-within:border-sky-400/50 dark:focus-within:ring-sky-400/20 sm:px-5 sm:pt-4 sm:pb-2.5">
             <textarea
               ref={textareaRef}
-              rows={1}
+              rows={2}
               value={input}
               onChange={(e) => {
                 setInput(e.target.value);
                 e.currentTarget.style.height = "auto";
-                e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 132)}px`;
+                e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 220)}px`;
               }}
               onKeyDown={handleKeyDown}
               disabled={isLoading}
@@ -1077,33 +1105,67 @@ export function ChatPanel({
               }
               placeholder="Tanyakan statistik BPS atau ketik / untuk perintah..."
               aria-label="Ketik pertanyaan statistik BPS"
-              className="min-h-[44px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none sm:text-[15.5px]"
+              className="min-h-[54px] max-h-[220px] w-full resize-none bg-transparent py-1 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/85 focus:outline-none sm:min-h-[64px] sm:text-[15.5px]"
             />
-            {isLoading && onStopGeneration ? (
-              <button
-                type="button"
-                onClick={onStopGeneration}
-                aria-label="Hentikan pencarian"
-                title="Hentikan pencarian"
-                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-slate-800 text-xs font-semibold text-white transition hover:bg-slate-900 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white sm:w-auto sm:rounded-[12px] sm:px-4"
-              >
-                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span className="hidden sm:inline">Hentikan</span>
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={isLoading || !input.trim()}
-                aria-label="Kirim pertanyaan"
-                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#003c80] text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-700 dark:disabled:text-slate-300 sm:w-auto sm:rounded-[12px] sm:px-4"
-              >
-                <AllstatsSendIcon className="h-[18px] w-[18px]" />
-                <span className="hidden sm:inline">Kirim</span>
-              </button>
-            )}
+            <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)]/70 pt-1.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => {
+                    const nextVal = input.trimStart().startsWith("/")
+                      ? input
+                      : `/${input.trimStart()}`;
+                    setInput(nextVal);
+                    requestAnimationFrame(() => {
+                      const el = textareaRef.current;
+                      if (el) {
+                        el.focus();
+                        el.setSelectionRange(nextVal.length, nextVal.length);
+                      }
+                    });
+                  }}
+                  aria-label="Buka daftar perintah cepat slash"
+                  className="group inline-flex min-h-[44px] shrink-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span className="inline-flex items-center gap-1 rounded-[7px] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition group-hover:bg-slate-200/80 group-hover:text-[var(--text-primary)] dark:group-hover:bg-slate-700/70">
+                    <span className="font-mono font-bold text-[#003c80] dark:text-sky-300">/</span>
+                    <span>Perintah</span>
+                  </span>
+                </button>
+                <span className="hidden truncate text-[11px] text-[var(--text-secondary)]/80 md:inline">
+                  Enter kirim · Shift+Enter baris baru
+                </span>
+              </div>
+
+              {isLoading && onStopGeneration ? (
+                <button
+                  type="button"
+                  onClick={onStopGeneration}
+                  aria-label="Hentikan pencarian"
+                  title="Hentikan pencarian"
+                  className="inline-flex h-11 min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] bg-slate-800 px-4 text-xs font-semibold text-white transition hover:bg-slate-900 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  <span>Hentikan</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={isLoading || !input.trim()}
+                  aria-label="Kirim pertanyaan"
+                  className="inline-flex h-11 min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-700 dark:disabled:text-slate-300"
+                >
+                  <AllstatsSendIcon className="h-[18px] w-[18px]" />
+                  <span>Kirim</span>
+                </button>
+              )}
+            </div>
           </div>
+            </div>
+          </form>
         </div>
-      </form>
+      </div>
     </section>
   );
 }
