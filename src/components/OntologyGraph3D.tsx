@@ -1050,7 +1050,7 @@ export function OntologyGraph3D({
     return (
       <div className="flex h-[420px] items-center justify-center p-6 text-center text-sm text-[var(--text-secondary)] sm:h-[560px]">
         Graf 3D memerlukan dukungan WebGL pada peramban Anda. Gunakan tab Cari Standar, KBLI 2025,
-        atau KBJI 2026 untuk menelusuri ontologi.
+        atau KBJI 2026 untuk menelusuri knowledge graph.
       </div>
     );
   }

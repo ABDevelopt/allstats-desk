@@ -784,9 +784,9 @@ export function ChatPanel({
 
   const horizontalGutterClass = `transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
     hasFloatingSidebarToggle
-      ? "pl-[64px] sm:pl-[68px]"
-      : "pl-[64px] sm:pl-[68px] lg:pl-7"
-  } ${hasFloatingResultToggle ? "pr-3 sm:pr-7 lg:pr-[68px]" : "pr-3 sm:pr-7"}`;
+      ? "pl-3 sm:pl-4 lg:pl-[60px]"
+      : "pl-3 sm:pl-4"
+  } ${hasFloatingResultToggle ? "pr-3 sm:pr-4 lg:pr-[108px]" : "pr-3 sm:pr-4"}`;
 
   return (
     <section
@@ -799,7 +799,7 @@ export function ChatPanel({
         className="flex-1 overflow-y-auto bg-[var(--bg-app)]"
       >
         <div className="flex min-h-full flex-col">
-          <div className={`flex-1 pt-4 pb-4 sm:pt-7 sm:pb-6 ${horizontalGutterClass}`}>
+          <div className={`flex-1 pt-3 pb-3 sm:pt-4 sm:pb-4 ${horizontalGutterClass}`}>
             <motion.div
               key={threadKey}
               initial={{ opacity: 0, y: 6 }}
@@ -1176,7 +1176,7 @@ export function ChatPanel({
                           key={concept.id}
                           href={`/ontology?concept=${encodeURIComponent(concept.id)}`}
                           transitionTypes={["to-ontology"]}
-                          title={concept.summary || `Lihat definisi ${concept.label} di Ontologi BPS`}
+                          title={concept.summary || `Lihat definisi ${concept.label} di Knowledge Graph BPS`}
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[#003c80]/30 hover:text-[#003c80] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:hover:border-sky-400/35 dark:hover:text-sky-300"
                         >
                           <Network className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
@@ -1202,7 +1202,7 @@ export function ChatPanel({
           {/* Sticky Composer aligned 1:1 with chat bubbles across every sidebar & scrollbar state */}
           <form
             onSubmit={handleSubmit}
-            className={`pointer-events-none sticky bottom-0 z-20 mt-auto bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/90 to-transparent pt-6 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:pt-8 sm:pb-5 ${horizontalGutterClass}`}
+            className={`pointer-events-none sticky bottom-0 z-20 mt-auto bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/90 to-transparent pt-3 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:pt-4 sm:pb-2 ${horizontalGutterClass}`}
           >
             <div
               ref={slashMenu.containerRef}

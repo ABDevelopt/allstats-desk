@@ -668,8 +668,8 @@ export function OntologyExplorer({
   return (
     <div className={PAGE_BG}>
       <AppHeader
-        subtitle="Ontologi Statistik"
-        navLabel="Navigasi ontologi"
+        subtitle="Knowledge Graph Statistik"
+        navLabel="Navigasi knowledge graph"
         homeTransitionTypes={["from-ontology"]}
       >
         <div className="relative" ref={downloadWrapRef}>
@@ -730,7 +730,7 @@ export function OntologyExplorer({
         {/* Tajuk ringkas selaras landing page */}
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
-            <h1 className={TEXT.h1}>Ontologi Statistik BPS</h1>
+            <h1 className={TEXT.h1}>Knowledge Graph Statistik BPS</h1>
             <p className={`mt-2 ${TEXT.muted}`}>
               Jelajahi hubungan konsep statistik, standar metadata, KBLI 2025, dan KBJI 2026.
             </p>
@@ -738,7 +738,7 @@ export function OntologyExplorer({
 
           <div
             role="tablist"
-            aria-label="Tampilan ontologi"
+            aria-label="Tampilan knowledge graph"
             className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto sm:flex-wrap"
           >
             {TABS.map((tab, idx) => (
@@ -1678,7 +1678,7 @@ export function OntologyExplorer({
               height={20}
               className="h-5 w-5 shrink-0 object-contain"
             />
-            <span>Sumber data resmi Badan Pusat Statistik.</span>
+            <span>Badan Pusat Statistik</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-1">
             <Link

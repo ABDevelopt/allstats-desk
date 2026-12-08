@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link, { useLinkStatus } from "next/link";
 import {
+  HelpCircle,
   MessageSquare,
+  Network,
+  PanelLeft,
   PanelLeftClose,
   Pin,
   PinOff,
@@ -11,8 +15,24 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { AllstatsMark } from "@/components/AllstatsBrandIcons";
 import type { ChatThreadRecord } from "@/lib/chat/history-db";
-import { BTN_PRIMARY, FOCUS, INPUT } from "@/lib/ui/styles";
+import { FOCUS, INPUT } from "@/lib/ui/styles";
+
+function OntologyLinkContent({ iconOnly = false }: { iconOnly?: boolean }) {
+  const { pending } = useLinkStatus();
+  return (
+    <>
+      <Network
+        className={`${iconOnly ? "h-4 w-4" : "h-3.5 w-3.5"} shrink-0 transition-opacity duration-200 ${
+          pending ? "opacity-65 motion-safe:animate-pulse" : ""
+        }`}
+        aria-hidden="true"
+      />
+      {!iconOnly && <span>Knowledge Graph</span>}
+    </>
+  );
+}
 
 interface ChatHistorySidebarProps {
   threads: ChatThreadRecord[];
@@ -22,6 +42,7 @@ interface ChatHistorySidebarProps {
   isLoading?: boolean;
   onCloseMobile: () => void;
   onHideDesktopSidebar?: () => void;
+  onShowDesktopSidebar?: () => void;
   onNewChat: () => void;
   onSelectThread: (threadId: string) => void;
   onDeleteThread: (threadId: string) => void;
@@ -70,6 +91,7 @@ export function ChatHistorySidebar({
   isLoading = false,
   onCloseMobile,
   onHideDesktopSidebar,
+  onShowDesktopSidebar,
   onNewChat,
   onSelectThread,
   onDeleteThread,
@@ -117,15 +139,18 @@ export function ChatHistorySidebar({
 
   const renderSidebarBody = (mode: "desktop" | "mobile") => (
     <div className="flex h-full min-h-0 w-full flex-col bg-[var(--bg-surface)] text-[var(--text-primary)]">
-      {/* Top action bar */}
+      {/* Top bar: Logo Allstats Desk + collapse toggle */}
       <div
-        className={`flex min-h-[56px] items-center justify-between gap-2 border-b border-slate-200/80 py-2 pr-3 dark:border-slate-800 ${
-          mode === "mobile" ? "pl-16" : "pl-4"
+        className={`flex min-h-[56px] items-center justify-between gap-2 border-b border-slate-200/80 py-2 dark:border-slate-800 ${
+          mode === "mobile" ? "pr-3 pl-16" : "pr-2.5 pl-3"
         }`}
       >
-        <span className="truncate text-xs font-semibold tracking-tight text-[var(--text-primary)]">
-          Riwayat Pencarian
-        </span>
+        <div className="flex min-h-[44px] min-w-0 items-center gap-2 px-1.5">
+          <AllstatsMark aria-hidden="true" className="h-5 w-auto shrink-0" />
+          <span className="truncate text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)]">
+            Allstats Desk
+          </span>
+        </div>
         {mode === "desktop" && onHideDesktopSidebar && (
           <button
             type="button"
@@ -139,8 +164,8 @@ export function ChatHistorySidebar({
         )}
       </div>
 
-      {/* Primary New Chat action + conditional search */}
-      <div className="space-y-2.5 p-3">
+      {/* Primary New Chat + minimal sidebar navigation + conditional search */}
+      <div className="flex flex-col items-start gap-1 px-2.5 pt-2.5 pb-2">
         <button
           type="button"
           disabled={isLoading}
@@ -148,14 +173,47 @@ export function ChatHistorySidebar({
             onNewChat();
             if (mode === "mobile") onCloseMobile();
           }}
-          className={`${BTN_PRIMARY} w-full`}
+          className={`inline-flex min-h-[34px] cursor-pointer items-center justify-start gap-2 rounded-[8px] bg-[#003c80] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-[#002b6a] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none dark:bg-[#00669e] dark:hover:bg-[#0077b6] ${FOCUS}`}
         >
-          <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Chat Baru</span>
         </button>
 
+        <div className="flex w-full flex-col gap-0.5">
+          <Link
+            href="/ontology"
+            prefetch={true}
+            transitionTypes={["to-ontology"]}
+            onMouseEnter={() => {
+              void import("@/components/OntologyGraph3D").catch(() => {});
+            }}
+            onFocus={() => {
+              void import("@/components/OntologyGraph3D").catch(() => {});
+            }}
+            onTouchStart={() => {
+              void import("@/components/OntologyGraph3D").catch(() => {});
+            }}
+            onClick={() => {
+              if (mode === "mobile") onCloseMobile();
+            }}
+            className={`flex min-h-[34px] w-full items-center gap-2 rounded-[8px] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] ${FOCUS}`}
+          >
+            <OntologyLinkContent />
+          </Link>
+          <Link
+            href="/help"
+            onClick={() => {
+              if (mode === "mobile") onCloseMobile();
+            }}
+            className={`flex min-h-[34px] w-full items-center gap-2 rounded-[8px] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] ${FOCUS}`}
+          >
+            <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Panduan</span>
+          </Link>
+        </div>
+
         {threads.length > 5 && (
-          <div className="relative">
+          <div className="relative w-full">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
               aria-hidden="true"
@@ -304,25 +362,70 @@ export function ChatHistorySidebar({
 
   return (
     <>
-      {/* Desktop permanent left sidebar: smoothly collapses width & slides inner body without moving the toggle button */}
+      {/* Desktop permanent left sidebar: expands to 256px or collapses into slim 56px vertical icon rail */}
       <aside
         aria-label="Sidebar riwayat percakapan"
-        aria-hidden={isDesktopHidden}
-        className={`hidden h-full shrink-0 overflow-hidden transition-[width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:flex lg:flex-col ${
-          isDesktopHidden
-            ? "pointer-events-none w-0 border-r-0 opacity-0"
-            : "w-[256px] border-r border-slate-200/80 opacity-100 dark:border-slate-800"
+        className={`hidden h-full shrink-0 overflow-hidden border-r border-slate-200/80 bg-[var(--bg-surface)] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:border-slate-800 lg:flex lg:flex-col ${
+          isDesktopHidden ? "w-[56px]" : "w-[256px]"
         }`}
       >
-        <div
-          className={`h-full w-[256px] shrink-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-            isDesktopHidden
-              ? "-translate-x-4 opacity-0"
-              : "translate-x-0 opacity-100"
-          }`}
-        >
-          {renderSidebarBody("desktop")}
-        </div>
+        {isDesktopHidden ? (
+          <div className="flex h-full w-[56px] flex-col items-center gap-1 py-2.5 text-[var(--text-primary)]">
+            <div
+              title="Allstats Desk"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center"
+            >
+              <AllstatsMark aria-hidden="true" className="h-5 w-auto" />
+            </div>
+
+            {onShowDesktopSidebar && (
+              <button
+                type="button"
+                onClick={onShowDesktopSidebar}
+                aria-label="Tampilkan sidebar riwayat"
+                title="Tampilkan sidebar riwayat"
+                className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] ${FOCUS}`}
+              >
+                <PanelLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+
+            <div aria-hidden="true" className="my-0.5 h-px w-6 bg-[var(--border-subtle)]" />
+
+            <Link
+              href="/ontology"
+              prefetch={true}
+              transitionTypes={["to-ontology"]}
+              onMouseEnter={() => {
+                void import("@/components/OntologyGraph3D").catch(() => {});
+              }}
+              onFocus={() => {
+                void import("@/components/OntologyGraph3D").catch(() => {});
+              }}
+              onTouchStart={() => {
+                void import("@/components/OntologyGraph3D").catch(() => {});
+              }}
+              aria-label="Knowledge Graph"
+              title="Knowledge Graph"
+              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] ${FOCUS}`}
+            >
+              <OntologyLinkContent iconOnly />
+            </Link>
+
+            <Link
+              href="/help"
+              aria-label="Panduan"
+              title="Panduan"
+              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] ${FOCUS}`}
+            >
+              <HelpCircle className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        ) : (
+          <div className="h-full w-[256px] shrink-0">
+            {renderSidebarBody("desktop")}
+          </div>
+        )}
       </aside>
 
       {/* Mobile / Tablet slide-over drawer anchored below header (same toggle position as desktop) */}

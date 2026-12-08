@@ -13,9 +13,9 @@ import {
 export const runtime = "nodejs";
 
 export const metadata: Metadata = {
-  title: "Ontologi Statistik BPS | Allstats Desk",
+  title: "Knowledge Graph Statistik BPS | Allstats Desk",
   description:
-    "Visualisasi graf semantik konsep statistik BPS, standar data nasional (SDSN), klasifikasi KBLI 2025 (22 kategori A-V), dan KBJI 2026 (6-digit).",
+    "Visualisasi knowledge graph konsep statistik BPS, standar data nasional (SDSN), klasifikasi KBLI 2025 (22 kategori A-V), dan KBJI 2026 (6-digit).",
 };
 
 interface OntologyPageProps {

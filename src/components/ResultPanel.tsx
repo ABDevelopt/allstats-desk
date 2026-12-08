@@ -42,6 +42,7 @@ import {
   PANEL,
   PANEL_LIST,
 } from "@/lib/ui/styles";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { DataTableView, type DynamicTableSliceUpdate } from "./DataTableView";
 import { ResourceCards } from "./ResourceCards";
 import { deriveChartsFromTables, TrendChart } from "./TrendChart";
@@ -397,7 +398,7 @@ export function ResultPanel({
         onToggleResultPanelDesktop ||
         onToggleMaximize) && (
         <div
-          className={`items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-3 dark:border-slate-800 sm:px-7 ${
+          className={`items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-3 dark:border-slate-800 sm:pl-7 sm:pr-3 ${
             resultTurns.length > 1 && activeTurn && onSelectResultTurn ? "flex" : "hidden lg:flex"
           }`}
         >
@@ -578,6 +579,10 @@ export function ResultPanel({
                 )}
               </button>
             )}
+
+            <div className="hidden shrink-0 lg:inline-flex">
+              <ThemeToggle variant="adaptive" />
+            </div>
           </div>
         </div>
       )}

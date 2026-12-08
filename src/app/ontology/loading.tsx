@@ -14,8 +14,8 @@ export default function OntologyLoading() {
   return (
     <div className={PAGE_BG}>
       <AppHeader
-        subtitle="Ontologi Statistik"
-        navLabel="Navigasi ontologi"
+        subtitle="Knowledge Graph Statistik"
+        navLabel="Navigasi knowledge graph"
         homeTransitionTypes={["from-ontology"]}
       >
         <Link href="/" transitionTypes={["from-ontology"]} className={HEADER_BTN}>
@@ -33,7 +33,7 @@ export default function OntologyLoading() {
         <div className="allstats-page-enter flex flex-1 flex-col">
           <main
             aria-busy="true"
-            aria-label="Memuat ontologi statistik BPS"
+            aria-label="Memuat knowledge graph statistik BPS"
             className={`mx-auto w-full flex-1 ${PAGE_WIDTH.wide} space-y-6 sm:space-y-8 ${PAGE_MAIN_PADDING}`}
           >
             <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">

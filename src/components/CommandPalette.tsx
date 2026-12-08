@@ -33,7 +33,7 @@ import {
 } from "@/lib/ui/command-palette-events";
 import { FLOATING, FOCUS, KBD_HINT } from "@/lib/ui/styles";
 
-type PaletteGroup = "Aksi" | "Perintah" | "Riwayat" | "Ontologi";
+type PaletteGroup = "Aksi" | "Perintah" | "Riwayat" | "Knowledge Graph";
 
 interface PaletteEntry {
   id: string;
@@ -238,9 +238,9 @@ export function CommandPalette() {
       {
         id: "action-ontology",
         group: "Aksi",
-        label: "Buka Ontologi Statistik BPS",
+        label: "Buka Knowledge Graph Statistik BPS",
         subtitle: "Jelajahi graf semantik dan definisi indikator",
-        keywords: "ontologi graf sdsn definisi indikator",
+        keywords: "knowledge graph ontologi graf sdsn definisi indikator",
         icon: "ontology",
         run: () => router.push("/ontology"),
       },
@@ -312,7 +312,7 @@ export function CommandPalette() {
 
     const conceptEntries: PaletteEntry[] = concepts.map((concept) => ({
       id: `concept-${concept.id}`,
-      group: "Ontologi",
+      group: "Knowledge Graph",
       label: concept.prefLabel,
       subtitle: concept.plainDefinition,
       keywords: [

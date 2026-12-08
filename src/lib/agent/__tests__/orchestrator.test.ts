@@ -1903,4 +1903,75 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
     expect(isAbortError(caught)).toBe(true);
     expect(mockSearchStaticTables).not.toHaveBeenCalled();
   });
+
+  it("drops unrequested 'Indikator Strategis BPS' dumps in both Gemini and fallback modes when irrelevant", async () => {
+    mockResolveDomainFromQuery.mockResolvedValueOnce({ domain: KALTIM_DOMAIN });
+    mockSearchStaticTables.mockResolvedValue({ items: [], total: 0 });
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockGetStrategicIndicators.mockResolvedValue([
+      {
+        id: "ipm-6400",
+        title: "Indeks Pembangunan Manusia (IPM)",
+        value: 78.2,
+        unit: "Poin",
+        period: "2025",
+        domain: "6400",
+        officialUrl: "https://kaltim.bps.go.id/id/statistics-table/2/ipm.html",
+      },
+      {
+        id: "tpt-6400",
+        title: "Tingkat Pengangguran Terbuka",
+        value: 5.1,
+        unit: "Persen",
+        period: "2025",
+        domain: "6400",
+        officialUrl: "https://kaltim.bps.go.id/id/statistics-table/2/tpt.html",
+      },
+    ]);
+
+    // Case 1: Fallback mode with generic metric modifier ("Tingkat produksi kelapa sawit Kalimantan Timur")
+    const fallbackOut = await runBpsDataAgent("Tingkat produksi kelapa sawit Kalimantan Timur");
+    expect(fallbackOut.tables.some((t) => t.id.startsWith("indicators-"))).toBe(false);
+    expect(fallbackOut.resources.some((r) => r.kind === "indicator")).toBe(false);
+    expect(fallbackOut.sources.some((s) => s.toolUsed === "get_strategic_indicators")).toBe(false);
+
+    // Case 2: Gemini mode where Gemini calls get_strategic_indicators anyway on an unrelated topic
+    mockResolveDomainFromQuery.mockResolvedValueOnce({ domain: KALTIM_DOMAIN });
+    process.env.GEMINI_API_KEY = "test-key";
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          { id: "call-ind", name: "get_strategic_indicators", args: { domain: "6400" } },
+        ],
+        candidates: [
+          {
+            content: {
+              role: "model",
+              parts: [
+                {
+                  functionCall: {
+                    id: "call-ind",
+                    name: "get_strategic_indicators",
+                    args: { domain: "6400" },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "Data produksi kelapa sawit belum ditemukan secara langsung di hasil tool.",
+      });
+
+    const geminiOut = await runBpsDataAgent("Produksi kelapa sawit Kalimantan Timur");
+    expect(geminiOut.tables.some((t) => t.id.startsWith("indicators-"))).toBe(false);
+    expect(geminiOut.resources.some((r) => r.kind === "indicator")).toBe(false);
+    expect(geminiOut.sources.some((s) => s.toolUsed === "get_strategic_indicators")).toBe(false);
+  });
 });

@@ -1,14 +1,12 @@
 "use client";
 
 import { ViewTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link, { useLinkStatus } from "next/link";
+import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import {
   BarChart2,
-  HelpCircle,
   MessageSquare,
-  Network,
   PanelLeft,
   PanelLeftClose,
   PanelRight,
@@ -68,7 +66,7 @@ import {
   WORKSPACE_PALETTE_ACTION_EVENT,
   type WorkspacePaletteAction,
 } from "@/lib/ui/command-palette-events";
-import { KBD_HINT } from "@/lib/ui/styles";
+import { FOCUS, KBD_HINT } from "@/lib/ui/styles";
 
 const MAX_THREAD_MESSAGES = 60;
 const MAX_HISTORY_MESSAGES = 6;
@@ -99,7 +97,6 @@ const LANDING_MODE_CHIPS: Array<{
   label: string;
 }> = [
   { command: "/table", label: "Tabel" },
-  { command: "/dinamis", label: "Dinamis" },
   { command: "/banding", label: "Bandingkan" },
   { command: "/infographic", label: "Infografis" },
   { command: "/pdf", label: "PDF" },
@@ -127,21 +124,6 @@ const LANDING_SUGGESTIONS: Array<{
     prompt: "Publikasi Penajam Paser Utara Dalam Angka 2025",
   },
 ];
-
-function OntologyNavContent() {
-  const { pending } = useLinkStatus();
-  return (
-    <>
-      <Network
-        className={`h-4 w-4 shrink-0 transition-opacity duration-200 ${
-          pending ? "opacity-65 motion-safe:animate-pulse" : ""
-        }`}
-        aria-hidden="true"
-      />
-      <span className="hidden sm:inline">Ontologi</span>
-    </>
-  );
-}
 
 export default function HomePage() {
   const [threads, setThreads] = useState<ChatThreadRecord[]>([]);
@@ -960,10 +942,6 @@ export default function HomePage() {
     toast.info(pinned ? "Percakapan disematkan." : "Sematan percakapan dilepas.");
   };
 
-  const preloadOntologyChunk = useCallback(() => {
-    void import("@/components/OntologyGraph3D").catch(() => {});
-  }, []);
-
   const paletteHandlersRef = useRef({
     newChat: handleClearChat,
     selectThread: handleSelectThread,
@@ -1075,200 +1053,91 @@ export default function HomePage() {
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
-      {/* Cross-dissolving Header: Transparent Liquid Glass on Landing -> Official Solid BPS Navy in Workspace */}
-      <ViewTransition name="allstats-header" share="vt-header" default="none">
-        <header
-          className={`relative z-30 shrink-0 pt-[env(safe-area-inset-top)] transition-colors duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isLanding ? "text-[var(--text-primary)] dark:text-white" : "text-white"
-          }`}
-        >
-        {/* Surface Layer 1: Taka UI Liquid Glass (Landing) */}
-        <div
-          aria-hidden="true"
-          className={`taka-liquid-glass-header pointer-events-none absolute inset-0 transition-opacity duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isLanding ? "opacity-100" : "opacity-0"
-          }`}
-        />
-        {/* Surface Layer 2: Official BPS Navy (Workspace) */}
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 bg-[#002b6a] shadow-sm transition-opacity duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isLanding ? "opacity-0" : "opacity-100"
-          }`}
-        />
-
-        <div className="relative z-10 mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2.5 px-3.5 sm:h-[72px] sm:gap-4 sm:px-8 lg:px-12">
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={handleClearChat}
-              disabled={isLoading || isLanding}
-              aria-label={isLanding ? "Allstats Desk" : "Kembali ke halaman pencarian utama"}
-              className="flex min-h-[44px] min-w-0 items-center gap-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] disabled:cursor-default sm:gap-3"
-            >
-            <AnimatePresence mode="wait" initial={false}>
-              {isLanding ? (
-                <motion.span
-                  key="brand-landing"
-                  initial={shouldAnimate ? { opacity: 0, y: 4 } : false}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: EMIL_EASE }}
-                  className="flex min-w-0 items-center gap-2.5 sm:gap-3"
-                >
-                  <AllstatsMark aria-hidden="true" className="h-6 w-auto shrink-0 sm:h-8" />
-                  <span className="flex flex-col leading-[1.05] tracking-tight text-[#002b6a] dark:text-white">
-                    <span className="text-[13px] font-bold sm:text-[15px]">AllStats</span>
-                    <span className="text-[11px] font-semibold text-[#00669e] dark:text-sky-300 sm:text-[12.5px]">
-                      Search
-                    </span>
+      {/* Mobile View Switcher when conversation is active (no top header) */}
+      <AnimatePresence initial={false}>
+        {!isLanding && (
+          <motion.div
+            key="mobile-switcher"
+            initial={shouldAnimate ? { height: 0, opacity: 0 } : false}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.28, ease: EMIL_EASE }}
+            className="relative z-10 shrink-0 overflow-hidden bg-[var(--bg-surface)] lg:hidden"
+          >
+            <div className="flex items-stretch border-b border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
+                aria-label={isMobileSidebarOpen ? "Tutup sidebar riwayat" : "Buka sidebar riwayat"}
+                aria-expanded={isMobileSidebarOpen}
+                title={isMobileSidebarOpen ? "Tutup sidebar riwayat" : "Buka sidebar riwayat"}
+                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center self-center ml-1.5 rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400"
+              >
+                {isMobileSidebarOpen ? (
+                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <PanelLeft className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+              <div className="grid flex-1 grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setMobilePane("chat")}
+                className={`relative flex min-h-[44px] items-center justify-center gap-2 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] ${
+                  mobilePane === "chat"
+                    ? "text-[#003c80] dark:text-sky-300"
+                    : "text-[var(--text-secondary)]"
+                }`}
+              >
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Percakapan</span>
+                {messages.length > 0 && (
+                  <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 text-[13px] tabular-nums text-[var(--text-primary)]">
+                    {messages.length}
                   </span>
-                  <span
-                    className="hidden h-5 w-px bg-slate-300/80 dark:bg-white/20 sm:block"
+                )}
+                {mobilePane === "chat" && (
+                  <motion.span
+                    layoutId="mobile-pane-underline"
+                    transition={EMIL_SPRING}
                     aria-hidden="true"
+                    className="absolute bottom-0 left-0 h-[3px] w-full rounded-full bg-[#003c80] dark:bg-sky-400"
                   />
-                  <span className="hidden min-w-0 leading-tight sm:block">
-                    <span className="block truncate text-sm font-semibold tracking-tight text-[var(--text-primary)] dark:text-white">
-                      Allstats Desk
-                    </span>
-                    <span className="block truncate text-[13.5px] text-[var(--text-secondary)] dark:text-white/75">
-                      Badan Pusat Statistik
-                    </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobilePane("result")}
+                className={`relative flex min-h-[44px] items-center justify-center gap-2 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] ${
+                  mobilePane === "result"
+                    ? "text-[#003c80] dark:text-sky-300"
+                    : "text-[var(--text-secondary)]"
+                }`}
+              >
+                <BarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Panel Hasil</span>
+                {resultBadgeCount > 0 && (
+                  <span className="rounded-[6px] bg-[#003c80] px-2 py-0.5 text-[13px] tabular-nums text-white dark:bg-[#00669e]">
+                    {resultBadgeCount}
                   </span>
-                </motion.span>
-              ) : (
-                <motion.span
-                  key="brand-workspace"
-                  initial={shouldAnimate ? { opacity: 0, y: 4 } : false}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  transition={{ duration: prefersReducedMotion ? 0.01 : 0.18, ease: EMIL_EASE }}
-                  className="flex min-w-0 items-center gap-2.5 sm:gap-3"
-                >
-                  <img
-                    src="/assets/logo-allstats-search.png"
-                    alt="AllStats Search"
-                    width={336}
-                    height={106}
-                    fetchPriority="high"
-                    className="h-6 w-auto shrink-0 object-contain sm:h-8"
+                )}
+                {mobilePane === "result" && (
+                  <motion.span
+                    layoutId="mobile-pane-underline"
+                    transition={EMIL_SPRING}
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-0 h-[3px] w-full rounded-full bg-[#003c80] dark:bg-sky-400"
                   />
-                  <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden="true" />
-                  <span className="hidden leading-tight sm:block">
-                    <span className="block text-sm font-semibold tracking-tight text-white">
-                      Allstats Desk
-                    </span>
-                    <span className="block text-[13.5px] text-white/75">
-                      Badan Pusat Statistik
-                    </span>
-                  </span>
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </button>
-          </div>
-
-          <nav aria-label="Navigasi utama" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <Link
-              href="/ontology"
-              prefetch={true}
-              transitionTypes={["to-ontology"]}
-              onMouseEnter={preloadOntologyChunk}
-              onFocus={preloadOntologyChunk}
-              onTouchStart={preloadOntologyChunk}
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-semibold transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:px-3 ${
-                isLanding
-                  ? "taka-liquid-glass-pill text-[var(--text-primary)] dark:text-white/90"
-                  : "text-white/90 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <OntologyNavContent />
-            </Link>
-            <Link
-              href="/help"
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-semibold transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:px-3 ${
-                isLanding
-                  ? "taka-liquid-glass-pill text-[var(--text-primary)] dark:text-white/90"
-                  : "text-white/90 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Panduan</span>
-            </Link>
-            <div className={isLanding ? "taka-liquid-glass-pill rounded-[10px]" : ""}>
-              <ThemeToggle variant={isLanding ? "adaptive" : "navy"} />
-            </div>
-          </nav>
-        </div>
-
-        {/* Mobile View Switcher when conversation is active */}
-        <AnimatePresence initial={false}>
-          {!isLanding && (
-            <motion.div
-              key="mobile-switcher"
-              initial={shouldAnimate ? { height: 0, opacity: 0 } : false}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
-              transition={{ duration: prefersReducedMotion ? 0.01 : 0.28, ease: EMIL_EASE }}
-              className="relative z-10 overflow-hidden bg-[var(--bg-surface)] lg:hidden"
-            >
-              <div className="grid grid-cols-2 border-b border-[var(--border-subtle)]">
-                <button
-                  type="button"
-                  onClick={() => setMobilePane("chat")}
-                  className={`relative flex min-h-[44px] items-center justify-center gap-2 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] ${
-                    mobilePane === "chat"
-                      ? "text-[#003c80] dark:text-sky-300"
-                      : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Percakapan</span>
-                  {messages.length > 0 && (
-                    <span className="rounded-[6px] bg-[var(--bg-elevated)] px-2 py-0.5 text-[13px] tabular-nums text-[var(--text-primary)]">
-                      {messages.length}
-                    </span>
-                  )}
-                  {mobilePane === "chat" && (
-                    <motion.span
-                      layoutId="mobile-pane-underline"
-                      transition={EMIL_SPRING}
-                      aria-hidden="true"
-                      className="absolute bottom-0 left-0 h-[3px] w-full rounded-full bg-[#003c80] dark:bg-sky-400"
-                    />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobilePane("result")}
-                  className={`relative flex min-h-[44px] items-center justify-center gap-2 py-3 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] ${
-                    mobilePane === "result"
-                      ? "text-[#003c80] dark:text-sky-300"
-                      : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  <BarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Panel Hasil</span>
-                  {resultBadgeCount > 0 && (
-                    <span className="rounded-[6px] bg-[#003c80] px-2 py-0.5 text-[13px] tabular-nums text-white dark:bg-[#00669e]">
-                      {resultBadgeCount}
-                    </span>
-                  )}
-                  {mobilePane === "result" && (
-                    <motion.span
-                      layoutId="mobile-pane-underline"
-                      transition={EMIL_SPRING}
-                      aria-hidden="true"
-                      className="absolute bottom-0 left-0 h-[3px] w-full rounded-full bg-[#003c80] dark:bg-sky-400"
-                    />
-                  )}
-                </button>
+                )}
+              </button>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </header>
-      </ViewTransition>
+              <div className="mr-1.5 flex shrink-0 items-center self-center">
+                <ThemeToggle variant="adaptive" />
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <ViewTransition
         enter={{ "from-ontology": "vt-nav-back", default: "none" }}
@@ -1276,59 +1145,60 @@ export default function HomePage() {
         default="none"
       >
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Desktop left sidebar reopen trigger (always on the left when sidebar is hidden) */}
-        {isSidebarHiddenDesktop && (
+        {/* Top-right theme switcher on landing (desktop & mobile) */}
+        {isLanding && (
+          <div className="absolute top-2.5 right-3 z-40">
+            <ThemeToggle variant="adaptive" />
+          </div>
+        )}
+
+        {/* Stationary mobile/tablet sidebar toggle: inside switcher bar when !isLanding; floats on landing or open drawer */}
+        {(isLanding || isMobileSidebarOpen) && (
           <button
             type="button"
-            onClick={() => handleToggleDesktopSidebar(false)}
-            aria-label="Tampilkan sidebar riwayat"
-            title="Tampilkan sidebar riwayat"
-            className="absolute top-2.5 left-3 z-50 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:focus-visible:ring-sky-400 lg:inline-flex"
+            onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
+            aria-label={
+              isMobileSidebarOpen
+                ? "Tutup sidebar riwayat"
+                : "Buka sidebar riwayat"
+            }
+            aria-expanded={isMobileSidebarOpen}
+            title={
+              isMobileSidebarOpen
+                ? "Tutup sidebar riwayat"
+                : "Buka sidebar riwayat"
+            }
+            className={`absolute top-2.5 left-3 z-50 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 lg:hidden ${
+              isMobileSidebarOpen
+                ? "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                : "border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm hover:bg-[var(--bg-elevated)] dark:border-slate-800"
+            }`}
           >
-            <PanelLeft className="h-4 w-4" aria-hidden="true" />
+            {isMobileSidebarOpen ? (
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <PanelLeft className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
         )}
 
-        {/* Stationary mobile/tablet sidebar toggle below header */}
-        <button
-          type="button"
-          onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
-          aria-label={
-            isMobileSidebarOpen
-              ? "Tutup sidebar riwayat"
-              : "Buka sidebar riwayat"
-          }
-          aria-expanded={isMobileSidebarOpen}
-          title={
-            isMobileSidebarOpen
-              ? "Tutup sidebar riwayat"
-              : "Buka sidebar riwayat"
-          }
-          className={`absolute top-2.5 left-3 z-50 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 lg:hidden ${
-            isMobileSidebarOpen
-              ? "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-              : "border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm hover:bg-[var(--bg-elevated)] dark:border-slate-800"
-          }`}
-        >
-          {isMobileSidebarOpen ? (
-            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <PanelLeft className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
-
-        {/* Fallback desktop result panel reopen button when ResultPanel is hidden */}
+        {/* Top-right desktop cluster when ResultPanel is hidden: reopen ResultPanel + ThemeToggle */}
         {!isLanding && isResultPanelHiddenDesktop && (
-          <button
-            type="button"
-            onClick={() => handleToggleDesktopResultPanel(false)}
-            aria-label="Tampilkan panel hasil"
-            aria-expanded={false}
-            title="Tampilkan panel hasil"
-            className="absolute top-2.5 right-3 z-40 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:focus-visible:ring-sky-400 lg:inline-flex"
-          >
-            <PanelRight className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="absolute top-2.5 right-3 z-40 hidden items-center gap-1 lg:inline-flex">
+            <button
+              type="button"
+              onClick={() => handleToggleDesktopResultPanel(false)}
+              aria-label="Tampilkan panel hasil"
+              aria-expanded={false}
+              title="Tampilkan panel hasil"
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:focus-visible:ring-sky-400"
+            >
+              <PanelRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <div className="rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 shadow-sm backdrop-blur-sm dark:border-slate-800">
+              <ThemeToggle variant="adaptive" />
+            </div>
+          </div>
         )}
 
         <ChatHistorySidebar
@@ -1339,6 +1209,7 @@ export default function HomePage() {
           isLoading={isLoading}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           onHideDesktopSidebar={() => handleToggleDesktopSidebar(true)}
+          onShowDesktopSidebar={() => handleToggleDesktopSidebar(false)}
           onNewChat={handleClearChat}
           onSelectThread={(id) => void handleSelectThread(id)}
           onDeleteThread={(id) => void handleDeleteThread(id)}
@@ -1348,7 +1219,7 @@ export default function HomePage() {
         <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <AnimatePresence initial={false}>
         {isLanding ? (
-          /* State 1: Full-Viewport Centered Canvas flowing cleanly behind Transparent Liquid Glass Header */
+          /* State 1: Full-Viewport Centered Canvas without Top Navbar */
           <motion.main
             key="landing"
             initial={shouldAnimate ? { opacity: 0, y: -14, scale: 0.988 } : false}
@@ -1359,7 +1230,7 @@ export default function HomePage() {
               isLanding ? "" : "pointer-events-none"
             }`}
           >
-          <div className="relative z-10 mx-auto my-auto flex w-full max-w-[880px] flex-col px-4 pt-[calc(4.75rem+env(safe-area-inset-top))] pb-6 sm:px-8 sm:pt-24 sm:pb-12">
+          <div className="relative z-10 mx-auto my-auto flex w-full max-w-[880px] flex-col px-4 pt-[calc(2rem+env(safe-area-inset-top))] pb-6 sm:px-8 sm:pt-12 sm:pb-12">
             {/* Editorial Greeting & Bespoke AllStats Search Prism Brand Mark */}
             <div className="mb-6 text-center sm:mb-8">
               <AllstatsMark
@@ -1371,7 +1242,7 @@ export default function HomePage() {
                 Mau cari data statistik apa hari ini?
               </h1>
 
-              <p className="mx-auto mt-2 max-w-xl text-pretty text-xs leading-relaxed text-[var(--text-secondary)] sm:mt-2.5 sm:text-sm">
+              <p className="mx-auto hidden max-w-xl text-pretty text-xs leading-relaxed text-[var(--text-secondary)] sm:mt-2.5 sm:block sm:text-sm">
                 Tanyakan indikator, wilayah, tabel, grafik, publikasi PDF, atau Berita Resmi
                 Statistik BPS.
               </p>
@@ -1515,33 +1386,43 @@ export default function HomePage() {
             </section> */}
           </div>
 
-          {/* Slim Institutional Footer Anchored at Bottom */}
-          <footer className="relative z-10 mt-auto border-t border-[var(--border-subtle)] px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-3.5">
-            <div className="mx-auto flex max-w-[1600px] flex-col items-center gap-1.5 text-center text-xs text-[var(--text-secondary)] sm:flex-row sm:justify-between sm:gap-3 sm:text-left">
-              <div className="flex items-center gap-2">
+          {/* Slim Institutional Footer Anchored at Bottom (1-line compact on mobile) */}
+          <footer className="relative z-10 mt-auto border-t border-[var(--border-subtle)] px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-2.5">
+            <div className="mx-auto flex max-w-[1600px] flex-row items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)] sm:gap-3 sm:text-xs">
+              <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                 <img
                   src="/assets/logo-bps.png"
                   alt="Logo Badan Pusat Statistik"
-                  width={20}
-                  height={20}
-                  className="h-5 w-5 shrink-0 object-contain"
+                  width={18}
+                  height={18}
+                  className="h-4 w-4 shrink-0 object-contain sm:h-[18px] sm:w-[18px]"
                 />
-                <span>Sumber data resmi Badan Pusat Statistik.</span>
+                <span className="truncate">Badan Pusat Statistik</span>
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-1">
+              <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+                <Link
+                  href="/ontology"
+                  prefetch={true}
+                  transitionTypes={["to-ontology"]}
+                  className="hidden min-h-[34px] items-center rounded-[8px] px-2.5 py-1 font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:inline-flex"
+                >
+                  Knowledge Graph
+                </Link>
                 <Link
                   href="/help"
-                  className="inline-flex min-h-[44px] items-center rounded-[10px] px-3 font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                  className="inline-flex min-h-[30px] items-center rounded-[8px] px-2 py-0.5 font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:min-h-[34px] sm:px-2.5 sm:py-1"
                 >
-                  Panduan Penggunaan
+                  <span className="sm:hidden">Panduan</span>
+                  <span className="hidden sm:inline">Panduan Penggunaan</span>
                 </Link>
                 <a
                   href="https://www.bps.go.id/id"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] items-center rounded-[10px] px-3 font-semibold text-[#003c80] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300"
+                  className="inline-flex min-h-[30px] items-center rounded-[8px] px-2 py-0.5 font-semibold text-[#003c80] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:text-sky-300 sm:min-h-[34px] sm:px-2.5 sm:py-1"
                 >
-                  Portal bps.go.id
+                  <span className="sm:hidden">bps.go.id</span>
+                  <span className="hidden sm:inline">Portal bps.go.id</span>
                 </a>
               </div>
             </div>
@@ -1607,7 +1488,7 @@ export default function HomePage() {
                   onSelectCitation={handleSelectCitation}
                   onSelectTables={handleSelectTables}
                   onOpenResultTab={handleOpenResultTab}
-                  hasFloatingSidebarToggle={isSidebarHiddenDesktop}
+                  hasFloatingSidebarToggle={false}
                   hasFloatingResultToggle={isResultPanelHiddenDesktop}
                 />
               </div>

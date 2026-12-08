@@ -89,15 +89,15 @@ export const LIST_ROW =
   "flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-[10px] bg-[var(--bg-app)] px-4 py-2.5 text-left text-sm transition hover:bg-[var(--bg-elevated)] motion-reduce:transition-none " +
   FOCUS;
 
-/* ---------- Bilah atas (Liquid Glass selaras landing page) ---------- */
+/* ---------- Bilah atas (Minimalis ala Antigravity) ---------- */
 
 export const HEADER_BAR =
-  "sticky top-0 z-40 taka-liquid-glass-header pt-[env(safe-area-inset-top)] text-[var(--text-primary)] dark:text-white";
+  "sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-app)]/85 pt-[env(safe-area-inset-top)] text-[var(--text-primary)] backdrop-blur-md transition-colors duration-200";
 export const HEADER_INNER_BASE =
-  "mx-auto flex h-14 items-center justify-between gap-2.5 px-4 sm:h-[72px] sm:gap-4 sm:px-8 lg:px-12";
+  "mx-auto flex h-12 items-center justify-between gap-2 px-3.5 sm:h-[52px] sm:gap-4 sm:px-6 lg:px-8";
 export const HEADER_BTN =
-  "taka-liquid-glass-pill inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition motion-reduce:transition-none dark:text-white/90 " +
-  FOCUS_ON_NAVY;
+  "inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)]/80 hover:text-[var(--text-primary)] motion-reduce:transition-none sm:px-3 " +
+  FOCUS;
 
 /* ---------- Tata letak halaman ---------- */
 

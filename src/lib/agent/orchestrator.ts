@@ -715,30 +715,178 @@ export function finalizeRelevantSources(
   acc.sources = filtered.map((d) => d.src);
 }
 
+const GENERIC_INDICATOR_MODIFIERS = new Set([
+  "indeks",
+  "nilai",
+  "laju",
+  "pertumbuhan",
+  "perkembangan",
+  "rata",
+  "persen",
+  "data",
+]);
+
+function extractIndicatorTopicTokens(
+  query: string,
+  keyword: string,
+  domainName?: string,
+): string[] {
+  const baseTokens = extractCoreRelevanceTokens(query, keyword);
+  const regionTokens = new Set(
+    normalizeRelevanceText(domainName ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .map(normalizeIndonesianToken),
+  );
+  const nonRegion = baseTokens.filter((t) => !regionTokens.has(t));
+  const specific = nonRegion.filter((t) => !GENERIC_INDICATOR_MODIFIERS.has(t));
+  return specific.length > 0 ? specific : nonRegion;
+}
+
 function filterRelevantIndicators(
   indicators: BpsStrategicIndicator[],
   keyword: string,
+  domainName?: string,
 ): BpsStrategicIndicator[] {
-  if (!keyword) return indicators.slice(0, 8);
-  const terms = keyword.toLowerCase().split(/\s+/).filter((t) => t.length >= 3);
-  const ontologyRes = resolveBpsOntology(keyword);
-  if (terms.length === 0 && !ontologyRes.activated) return indicators.slice(0, 8);
+  const cleanKw = keyword.trim();
+  if (!cleanKw) return [];
+  const terms = extractIndicatorTopicTokens(cleanKw, cleanKw, domainName);
+  const wantsGeneralIndicators = /\b(?:indikator|strategis|makro|utama)\b/i.test(cleanKw);
+  if (wantsGeneralIndicators) return indicators.slice(0, 8);
+
+  const ontologyRes = resolveBpsOntology(cleanKw);
+  if (terms.length === 0 && !ontologyRes.activated) return [];
 
   const matched = indicators.filter((ind) => {
     const haystack = `${ind.title} ${ind.name ?? ""} ${ind.category ?? ""}`;
-    const haystackLower = haystack.toLowerCase();
-    if (terms.some((t) => haystackLower.includes(t))) return true;
+    const haystackNorm = normalizeRelevanceText(haystack);
+    const haystackWords = haystackNorm ? haystackNorm.split(" ") : [];
+    const termHits = terms.filter((t) => tokenMatchesText(t, haystackNorm, haystackWords)).length;
+    if (terms.length > 0) {
+      const minRequired = terms.length >= 2 ? 2 : 1;
+      if (termHits >= Math.min(minRequired, terms.length)) return true;
+    }
     if (ontologyRes.activated && scoreTextAgainstOntology(haystack, ontologyRes) >= 0.72) {
       return true;
     }
     return false;
   });
 
-  if (matched.length > 0) return matched.slice(0, 8);
-  const wantsGeneralIndicators = terms.some((t) =>
-    ["indikator", "strategis", "makro"].includes(t),
+  return matched.slice(0, 8);
+}
+
+function pruneUnrequestedIndicators(
+  acc: AgentAccumulator,
+  query: string,
+  keyword: string,
+  explicitlyAskedIndicators: boolean,
+  featuredPublication?: BpsResourceItem | null,
+  skillCommand?: string,
+): void {
+  if (explicitlyAskedIndicators) return;
+
+  const suppressAllIndicators =
+    Boolean(featuredPublication) ||
+    acc.tables.some((t) => !t.id.startsWith("indicators-")) ||
+    ["/publikasi", "/brs", "/infographic", "/pdf", "/table", "/dinamis"].includes(
+      skillCommand ?? "",
+    );
+
+  if (suppressAllIndicators) {
+    const droppedChartIds = new Set(
+      acc.tables
+        .filter((t) => t.id.startsWith("indicators-"))
+        .map((t) => `chart-${t.id}`),
+    );
+    acc.tables = acc.tables.filter((t) => !t.id.startsWith("indicators-"));
+    if (droppedChartIds.size > 0) {
+      acc.charts = acc.charts.filter((c) => !droppedChartIds.has(c.id));
+    }
+    acc.resources = acc.resources.filter((r) => r.kind !== "indicator");
+    acc.sources = acc.sources.filter(
+      (s) => s.toolUsed !== "get_strategic_indicators" && s.resourceType !== "indicator",
+    );
+    return;
+  }
+
+  const indicatorTables = acc.tables.filter((t) => t.id.startsWith("indicators-"));
+  if (indicatorTables.length === 0 && !acc.resources.some((r) => r.kind === "indicator")) {
+    return;
+  }
+
+  const topicTokens = extractIndicatorTopicTokens(
+    query,
+    keyword,
+    acc.resolvedDomain?.domain_name,
   );
-  return wantsGeneralIndicators ? indicators.slice(0, 8) : [];
+  const ontologyRes = resolveBpsOntology(keyword.trim() ? `${query} ${keyword}` : query);
+  const keptRowTitles = new Set<string>();
+  const droppedChartIds = new Set<string>();
+
+  const matchesTopic = (text: string): boolean => {
+    const norm = normalizeRelevanceText(text);
+    const words = norm ? norm.split(" ") : [];
+    const hits = topicTokens.filter((t) => tokenMatchesText(t, norm, words)).length;
+    if (topicTokens.length > 0 && hits >= Math.min(2, topicTokens.length)) {
+      return true;
+    }
+    if (ontologyRes.activated && scoreTextAgainstOntology(text, ontologyRes) >= 0.72) {
+      return true;
+    }
+    return false;
+  };
+
+  acc.tables = acc.tables.flatMap((t) => {
+    if (!t.id.startsWith("indicators-")) return [t];
+    if (topicTokens.length === 0 && !ontologyRes.activated) {
+      droppedChartIds.add(`chart-${t.id}`);
+      return [];
+    }
+    const matchingRows = t.rows.filter((row) => {
+      const rowText = row.map((cell) => String(cell ?? "")).join(" ");
+      return matchesTopic(rowText);
+    });
+    if (matchingRows.length === 0) {
+      droppedChartIds.add(`chart-${t.id}`);
+      return [];
+    }
+    for (const row of matchingRows) {
+      const label = normalizeRelevanceText(String(row[0] ?? ""));
+      if (label) keptRowTitles.add(label);
+    }
+    return [
+      {
+        ...t,
+        title:
+          keyword && !t.title.includes(`(${keyword})`)
+            ? `${t.title} (${keyword})`
+            : t.title,
+        rows: matchingRows,
+      },
+    ];
+  });
+
+  if (droppedChartIds.size > 0) {
+    acc.charts = acc.charts.filter((c) => !droppedChartIds.has(c.id));
+  }
+
+  if (keptRowTitles.size === 0) {
+    acc.resources = acc.resources.filter((r) => r.kind !== "indicator");
+    acc.sources = acc.sources.filter(
+      (s) => s.toolUsed !== "get_strategic_indicators" && s.resourceType !== "indicator",
+    );
+  } else {
+    acc.resources = acc.resources.filter((r) => {
+      if (r.kind !== "indicator") return true;
+      return keptRowTitles.has(normalizeRelevanceText(r.title)) || matchesTopic(r.title);
+    });
+    acc.sources = acc.sources.filter((s) => {
+      if (s.toolUsed !== "get_strategic_indicators" && s.resourceType !== "indicator") {
+        return true;
+      }
+      return keptRowTitles.has(normalizeRelevanceText(s.title)) || matchesTopic(s.title);
+    });
+  }
 }
 
 const LOW_TABLE_RELEVANCE_THRESHOLD = 0.55;
@@ -2857,7 +3005,7 @@ async function runFallbackOrchestrator(
   emitProgress(
     options,
     "Memahami pertanyaan & cakupan wilayah",
-    "Mendeteksi topik indikator, ontologi BPS, dan kode wilayah terkait",
+    "Mendeteksi topik indikator, knowledge graph BPS, dan kode wilayah terkait",
   );
 
   if (!process.env.BPS_API_KEY?.trim()) {
@@ -3476,13 +3624,11 @@ async function runFallbackOrchestrator(
     indRes.value.length > 0 &&
     (explicitlyRequestedIndicators || (acc.tables.length === 0 && !featuredPublication))
   ) {
-    const filteredInds = filterRelevantIndicators(indRes.value, keyword);
-    const relevantInds =
-      filteredInds.length > 0
-        ? filteredInds
-        : skill?.command === "/indikator"
-          ? indRes.value.slice(0, 8)
-          : [];
+    const relevantInds = filterRelevantIndicators(
+      indRes.value,
+      keyword,
+      domain.domain_name,
+    );
     const regionTitleLabel = formatRegionLabel(
       domainId === "all" ? "0000" : webApiDomain,
       domainId === "all" ? "Pusat / Nasional" : domain.domain_name,
@@ -3685,6 +3831,15 @@ async function runFallbackOrchestrator(
     options,
     "Menyusun ringkasan angka & sitasi resmi",
     "Menormalisasi tabel, grafik tren, dan tautan sumber resmi BPS",
+  );
+
+  pruneUnrequestedIndicators(
+    acc,
+    effectiveQuery,
+    keyword,
+    explicitlyRequestedIndicators,
+    featuredPublication,
+    skill?.command,
   );
 
   finalizeRelevantSources(acc, effectiveQuery, keyword, featuredPublication);
@@ -4167,7 +4322,7 @@ async function runGeminiOrchestrator(
   emitProgress(
     options,
     "Memahami pertanyaan & cakupan wilayah",
-    "Mendeteksi indikator statistik, ontologi, dan wilayah BPS terkait",
+    "Mendeteksi indikator statistik, knowledge graph, dan wilayah BPS terkait",
   );
 
   let finalText = "";
@@ -4386,7 +4541,6 @@ async function runGeminiOrchestrator(
     const filteredTables = acc.tables.filter(
       (t) =>
         t.id.startsWith("banding-") ||
-        t.id.startsWith("indicators-") ||
         scoreTableRelevance(t, effectiveQuery, extractedKw) >= 0.35,
     );
     if (filteredTables.length !== acc.tables.length) {
@@ -4448,37 +4602,16 @@ async function runGeminiOrchestrator(
       })
     : undefined;
 
-  // Prevent generic "Indikator Strategis BPS - <Wilayah>" dumps from overshadowing
-  // specific statistical tables when the user did not explicitly request strategic indicators.
-
-  if (!explicitlyAskedIndicators && acc.tables.length > 0) {
-    const specificTables = acc.tables.filter((t) => !t.id.startsWith("indicators-"));
-    if (specificTables.length > 0) {
-      acc.tables = specificTables;
-    } else if (extractedKw) {
-      const kwTerms = extractedKw
-        .toLowerCase()
-        .split(/\s+/)
-        .filter((w) => w.length >= 3);
-      if (kwTerms.length > 0) {
-        acc.tables = acc.tables.map((t) => {
-          if (!t.id.startsWith("indicators-")) return t;
-          const matchingRows = t.rows.filter((row) => {
-            const rowText = row.map((cell) => String(cell ?? "")).join(" ").toLowerCase();
-            return kwTerms.some((term) => rowText.includes(term));
-          });
-          if (matchingRows.length > 0 && matchingRows.length < t.rows.length) {
-            return {
-              ...t,
-              title: `${t.title} (${extractedKw})`,
-              rows: matchingRows,
-            };
-          }
-          return t;
-        });
-      }
-    }
-  }
+  // Prevent generic "Indikator Strategis BPS - <Wilayah>" dumps from surfacing when
+  // the user did not explicitly request strategic indicators.
+  pruneUnrequestedIndicators(
+    acc,
+    effectiveQuery,
+    extractedKw,
+    explicitlyAskedIndicators,
+    featuredPublication,
+    skill?.command,
+  );
   if ((hydratedTableFromLinks || recoveredDataTable) && acc.tables.length > 0 && !finalText.includes("|")) {
     const preview = formatMarkdownTablePreview(acc.tables[0], 6, 10);
     if (preview) {

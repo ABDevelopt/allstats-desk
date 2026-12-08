@@ -159,7 +159,7 @@ describe("/banding end-to-end orchestrator flows", () => {
   });
 
   it("recovers multi-region comparison artifacts automatically in Gemini mode when Gemini misses side-by-side table", async () => {
-    process.env.GEMINI_API_KEY = "AIzaTestKeyForComparison123456";
+    process.env.GEMINI_API_KEY = "test-key";
 
     // Gemini skips tools or only gives prose without synthesizing a banding- table
     mockGenerateContent.mockResolvedValueOnce({

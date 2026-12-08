@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AllstatsMark } from "@/components/AllstatsBrandIcons";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
-  FOCUS_ON_NAVY,
+  FOCUS,
   HEADER_BAR,
   HEADER_INNER_BASE,
   PAGE_WIDTH,
@@ -40,24 +40,24 @@ export function AppHeader({
           <Link
             href="/"
             transitionTypes={homeTransitionTypes}
-            className={`flex min-h-[44px] min-w-0 items-center gap-2.5 text-left transition hover:opacity-85 motion-reduce:transition-none sm:gap-3 ${FOCUS_ON_NAVY}`}
+            className={`flex min-h-[44px] min-w-0 items-center gap-2 rounded-[8px] px-1 text-left transition hover:opacity-80 motion-reduce:transition-none sm:gap-2.5 ${FOCUS}`}
           >
-            <AllstatsMark aria-hidden="true" className="h-6 w-auto shrink-0 sm:h-8" />
-            <span className="min-w-0 leading-tight">
-              <span className="block truncate text-sm font-semibold tracking-tight text-[var(--text-primary)] dark:text-white">
+            <AllstatsMark aria-hidden="true" className="h-5 w-auto shrink-0 sm:h-6" />
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)] sm:text-sm">
                 Allstats Desk
               </span>
-              <span className="hidden truncate text-[13px] text-[var(--text-secondary)] min-[380px]:block dark:text-white/75">
-                {subtitle}
-              </span>
+              {subtitle && (
+                <span className="hidden truncate text-xs font-normal text-[var(--text-secondary)] sm:inline">
+                  / {subtitle}
+                </span>
+              )}
             </span>
           </Link>
 
-          <nav aria-label={navLabel} className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <nav aria-label={navLabel} className="flex shrink-0 items-center gap-1">
             {children}
-            <div className="taka-liquid-glass-pill rounded-[10px]">
-              <ThemeToggle variant="adaptive" />
-            </div>
+            <ThemeToggle variant="adaptive" />
           </nav>
         </div>
       </header>
