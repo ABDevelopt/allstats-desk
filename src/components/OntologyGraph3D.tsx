@@ -106,14 +106,22 @@ function formatNodeLabel(n: Graph3DNode): string {
   return shortTag.length > 30 ? `${shortTag.slice(0, 28)}…` : shortTag;
 }
 
+const LAYOUT_CACHE = new Map<
+  string,
+  { nodes: SimNode3D[]; edges: ResolvedEdge3D[]; byId: Map<string, SimNode3D> }
+>();
+
 /**
  * Tata letak 3D deterministik berbasis bola Fibonacci + gaya tolak-tarik 3D.
- * Dihitung sekali agar simpul tersebar lapang di ruang tiga dimensi tanpa jitter.
+ * Dihitung sekali dan di-cache agar perpindahan rute maupun tab tetap 60fps tanpa jitter.
  */
 function build3DLayout(
   rawNodes: Graph3DNode[],
   rawEdges: Graph3DEdge[],
 ): { nodes: SimNode3D[]; edges: ResolvedEdge3D[]; byId: Map<string, SimNode3D> } {
+  const cacheKey = `${rawNodes.length}:${rawNodes[0]?.id ?? ""}:${rawNodes[rawNodes.length - 1]?.id ?? ""}:${rawEdges.length}`;
+  const cached = LAYOUT_CACHE.get(cacheKey);
+  if (cached) return cached;
   const degMap = new Map<string, number>();
   for (const e of rawEdges) {
     degMap.set(e.source, (degMap.get(e.source) ?? 0) + 1);
@@ -231,7 +239,12 @@ function build3DLayout(
     }
   }
 
-  return { nodes: list, edges, byId };
+  const result = { nodes: list, edges, byId };
+  if (LAYOUT_CACHE.size >= 4) {
+    LAYOUT_CACHE.clear();
+  }
+  LAYOUT_CACHE.set(cacheKey, result);
+  return result;
 }
 
 export function OntologyGraph3D({
@@ -255,6 +268,8 @@ export function OntologyGraph3D({
   const [themeTick, setThemeTick] = useState(0);
   const [isNativeFs, setIsNativeFs] = useState(false);
   const [isViewportFs, setIsViewportFs] = useState(false);
+  const [isSceneReady, setIsSceneReady] = useState(false);
+  const [sceneVersion, setSceneVersion] = useState(0);
   const isFullscreen = isNativeFs || isViewportFs;
 
   const { nodes: simNodes, edges: simEdges, byId } = useMemo(
@@ -362,341 +377,403 @@ export function OntologyGraph3D({
     controls.update();
   }, []);
 
-  // Bangun scene Three.js sekali.
+  // Bangun scene Three.js setelah transisi rute/tab selesai agar tidak menghambat animasi UI.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: true,
-        powerPreference: "high-performance",
-      });
-    } catch {
-      setWebglError(true);
-      return;
-    }
+    let disposed = false;
+    let initRafId = 0;
+    let initTimerId = 0;
+    let cleanupScene: (() => void) | null = null;
 
-    const width = Math.max(1, container.clientWidth);
-    const height = Math.max(1, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
-    renderer.domElement.style.display = "block";
-    renderer.domElement.style.width = "100%";
-    renderer.domElement.style.height = "100%";
-    renderer.domElement.style.outline = "none";
-    container.appendChild(renderer.domElement);
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const deferMs = prefersReduced ? 0 : 280;
 
-    const scene = new THREE.Scene();
-    sceneRef.current = scene;
+    const initScene = () => {
+      if (disposed) return;
 
-    const camera = new THREE.PerspectiveCamera(44, width / height, 1, 2000);
-    cameraRef.current = camera;
+      let renderer: THREE.WebGLRenderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: true,
+          powerPreference: "high-performance",
+        });
+      } catch {
+        setWebglError(true);
+        return;
+      }
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.075;
-    controls.rotateSpeed = 0.72;
-    controls.zoomSpeed = 0.9;
-    controls.panSpeed = 0.7;
-    controls.minDistance = 85;
-    controls.maxDistance = 650;
-    controls.autoRotateSpeed = 0.45;
-    controlsRef.current = controls;
+      const width = Math.max(1, container.clientWidth);
+      const height = Math.max(1, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      renderer.setSize(width, height);
+      renderer.domElement.style.display = "block";
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = "100%";
+      renderer.domElement.style.outline = "none";
+      container.appendChild(renderer.domElement);
 
-    // Pencahayaan bersih dan lembut agar simpul 3D terasa berdimensi.
-    const ambient = new THREE.AmbientLight(0xffffff, 0.85);
-    scene.add(ambient);
-    const keyLight = new THREE.DirectionalLight(0xffffff, 0.95);
-    keyLight.position.set(220, 320, 260);
-    scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
-    rimLight.position.set(-240, -180, -200);
-    scene.add(rimLight);
+      const scene = new THREE.Scene();
+      sceneRef.current = scene;
 
-    // Grup garis relasi
-    const edgeGroup = new THREE.Group();
-    scene.add(edgeGroup);
-    edgeGroupRef.current = edgeGroup;
+      const camera = new THREE.PerspectiveCamera(44, width / height, 1, 2000);
+      cameraRef.current = camera;
 
-    // Geometri bersama untuk performa tinggi
-    const sphereGeo = new THREE.SphereGeometry(1, 24, 24);
-    const octaGeo = new THREE.OctahedronGeometry(1.26, 0);
-    const haloGeo = new THREE.SphereGeometry(1, 24, 24);
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0x0093dd,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-    });
-    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-    haloMesh.visible = false;
-    scene.add(haloMesh);
-    haloRef.current = haloMesh;
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.075;
+      controls.rotateSpeed = 0.72;
+      controls.zoomSpeed = 0.9;
+      controls.panSpeed = 0.7;
+      controls.minDistance = 85;
+      controls.maxDistance = 650;
+      controls.autoRotateSpeed = 0.45;
+      controlsRef.current = controls;
 
-    const nodeGroup = new THREE.Group();
-    const meshMap = new Map<string, THREE.Mesh>();
-    const materials: THREE.MeshStandardMaterial[] = [];
+      // Pencahayaan bersih dan lembut agar simpul 3D terasa berdimensi.
+      const ambient = new THREE.AmbientLight(0xffffff, 0.85);
+      scene.add(ambient);
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.95);
+      keyLight.position.set(220, 320, 260);
+      scene.add(keyLight);
+      const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
+      rimLight.position.set(-240, -180, -200);
+      scene.add(rimLight);
 
-    for (const n of simNodes) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(stateRef.current.getNodeColor(n.domain, isDarkTheme())),
-        roughness: 0.3,
-        metalness: 0.12,
+      // Grup garis relasi
+      const edgeGroup = new THREE.Group();
+      scene.add(edgeGroup);
+      edgeGroupRef.current = edgeGroup;
+
+      // Geometri bersama untuk performa tinggi
+      const sphereGeo = new THREE.SphereGeometry(1, 18, 18);
+      const octaGeo = new THREE.OctahedronGeometry(1.26, 0);
+      const haloGeo = new THREE.SphereGeometry(1, 18, 18);
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: 0x0093dd,
         transparent: true,
-        opacity: 1,
+        opacity: 0.22,
+        depthWrite: false,
       });
-      materials.push(mat);
-      const mesh = new THREE.Mesh(n.entityKind === "activity" ? octaGeo : sphereGeo, mat);
-      mesh.position.set(n.x, n.y, n.z);
-      mesh.scale.setScalar(n.r);
-      mesh.userData = { nodeId: n.id };
-      nodeGroup.add(mesh);
-      meshMap.set(n.id, mesh);
-    }
-    scene.add(nodeGroup);
-    meshMapRef.current = meshMap;
+      const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+      haloMesh.visible = false;
+      scene.add(haloMesh);
+      haloRef.current = haloMesh;
 
-    // Posisi kamera awal
-    fitCamera(true);
+      const nodeGroup = new THREE.Group();
+      const meshMap = new Map<string, THREE.Mesh>();
+      const materials: THREE.MeshStandardMaterial[] = [];
+      const initialDark = isDarkTheme();
 
-    // Interaksi pointer (raycasting untuk hover & klik tanpa bentrok dengan drag orbit)
-    const raycaster = new THREE.Raycaster();
-    const pointerNdc = new THREE.Vector2();
-    const meshesArray = Array.from(meshMap.values());
-    let downX = 0;
-    let downY = 0;
-
-    const pickNode = (clientX: number, clientY: number): string | null => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return null;
-      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(meshesArray, false);
-      for (const hit of hits) {
-        const id = hit.object.userData?.nodeId as string | undefined;
-        if (id && stateRef.current.visibleNodeIds.has(id)) return id;
+      for (const n of simNodes) {
+        const mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(stateRef.current.getNodeColor(n.domain, initialDark)),
+          roughness: 0.3,
+          metalness: 0.12,
+          transparent: true,
+          opacity: 1,
+        });
+        materials.push(mat);
+        const mesh = new THREE.Mesh(n.entityKind === "activity" ? octaGeo : sphereGeo, mat);
+        mesh.position.set(n.x, n.y, n.z);
+        mesh.scale.setScalar(n.r);
+        mesh.userData = { nodeId: n.id };
+        nodeGroup.add(mesh);
+        meshMap.set(n.id, mesh);
       }
-      return null;
-    };
+      scene.add(nodeGroup);
+      meshMapRef.current = meshMap;
 
-    const onPointerDown = (e: PointerEvent) => {
-      downX = e.clientX;
-      downY = e.clientY;
-      userInteractingRef.current = true;
-      targetGoalRef.current = null;
-      camPosGoalRef.current = null;
-    };
+      // Posisi kamera awal
+      fitCamera(true);
+      setSceneVersion((v) => v + 1);
 
-    const onPointerMove = (e: PointerEvent) => {
-      if (userInteractingRef.current) return;
-      const hitId = pickNode(e.clientX, e.clientY);
-      renderer.domElement.style.cursor = hitId ? "pointer" : "grab";
-      setHoveredId((prev) => (prev === hitId ? prev : hitId));
-    };
+      // Interaksi pointer (raycasting untuk hover & klik tanpa bentrok dengan drag orbit)
+      const raycaster = new THREE.Raycaster();
+      const pointerNdc = new THREE.Vector2();
+      const meshesArray = Array.from(meshMap.values());
+      let downX = 0;
+      let downY = 0;
 
-    const onPointerUp = (e: PointerEvent) => {
-      userInteractingRef.current = false;
-      const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
-      if (moved < 5) {
+      const pickNode = (clientX: number, clientY: number): string | null => {
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return null;
+        pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects(meshesArray, false);
+        for (const hit of hits) {
+          const id = hit.object.userData?.nodeId as string | undefined;
+          if (id && stateRef.current.visibleNodeIds.has(id)) return id;
+        }
+        return null;
+      };
+
+      const onPointerDown = (e: PointerEvent) => {
+        downX = e.clientX;
+        downY = e.clientY;
+        userInteractingRef.current = true;
+        targetGoalRef.current = null;
+        camPosGoalRef.current = null;
+      };
+
+      const onPointerMove = (e: PointerEvent) => {
+        if (userInteractingRef.current) return;
         const hitId = pickNode(e.clientX, e.clientY);
-        if (hitId) {
-          stateRef.current.onSelect(hitId);
-        }
-      }
-    };
+        renderer.domElement.style.cursor = hitId ? "pointer" : "grab";
+        setHoveredId((prev) => (prev === hitId ? prev : hitId));
+      };
 
-    const onPointerLeave = () => {
-      userInteractingRef.current = false;
-      setHoveredId(null);
+      const onPointerUp = (e: PointerEvent) => {
+        userInteractingRef.current = false;
+        const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+        if (moved < 5) {
+          const hitId = pickNode(e.clientX, e.clientY);
+          if (hitId) {
+            stateRef.current.onSelect(hitId);
+          }
+        }
+      };
+
+      const onPointerLeave = () => {
+        userInteractingRef.current = false;
+        setHoveredId(null);
+        renderer.domElement.style.cursor = "grab";
+      };
+
       renderer.domElement.style.cursor = "grab";
+      renderer.domElement.addEventListener("pointerdown", onPointerDown);
+      renderer.domElement.addEventListener("pointermove", onPointerMove);
+      renderer.domElement.addEventListener("pointerup", onPointerUp);
+      renderer.domElement.addEventListener("pointerleave", onPointerLeave);
+
+      const resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const w = Math.max(1, Math.round(entry.contentRect.width));
+          const h = Math.max(1, Math.round(entry.contentRect.height));
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        }
+      });
+      resizeObserver.observe(container);
+
+      // Proyeksi label HTML berfont Inter di setiap frame (DOM update langsung agar 60fps tanpa re-render React)
+      const projVec = new THREE.Vector3();
+      let rafId = 0;
+      let signaledReady = false;
+      const clock = new THREE.Clock();
+
+      const animate = () => {
+        if (disposed) return;
+        if (document.hidden) {
+          rafId = 0;
+          return;
+        }
+        rafId = window.requestAnimationFrame(animate);
+        const elapsed = clock.getElapsedTime();
+        const st = stateRef.current;
+
+        controls.autoRotate = st.autoRotate && !userInteractingRef.current && !st.hoveredId;
+
+        if (targetGoalRef.current) {
+          controls.target.lerp(targetGoalRef.current, 0.08);
+          if (controls.target.distanceTo(targetGoalRef.current) < 0.4) {
+            controls.target.copy(targetGoalRef.current);
+            targetGoalRef.current = null;
+          }
+        }
+        if (camPosGoalRef.current) {
+          camera.position.lerp(camPosGoalRef.current, 0.08);
+          if (camera.position.distanceTo(camPosGoalRef.current) < 0.8) {
+            camera.position.copy(camPosGoalRef.current);
+            camPosGoalRef.current = null;
+          }
+        }
+
+        controls.update();
+
+        // Animasi lembut halo simpul terpilih
+        if (haloRef.current && haloRef.current.visible) {
+          const selNode = byId.get(st.selectedId);
+          if (selNode) {
+            const pulse = 1.55 + Math.sin(elapsed * 2.4) * 0.14;
+            haloRef.current.position.set(selNode.x, selNode.y, selNode.z);
+            haloRef.current.scale.setScalar(selNode.r * pulse);
+          }
+        }
+
+        renderer.render(scene, camera);
+        if (!signaledReady) {
+          signaledReady = true;
+          setIsSceneReady(true);
+        }
+
+        // Update posisi label HTML 2D yang terproyeksi dari 3D
+        const layer = labelLayerRef.current;
+        if (layer) {
+          const w = container.clientWidth;
+          const h = container.clientHeight;
+          const focusId = st.hoveredId ?? st.selectedId;
+          const camDist = camera.position.distanceTo(controls.target);
+
+          const neighborSet = new Set<string>();
+          if (focusId) {
+            neighborSet.add(focusId);
+            for (const e of simEdges) {
+              if (!edgeMatchesRel(e, st.relFilter)) continue;
+              if (e.source === focusId) neighborSet.add(e.target);
+              if (e.target === focusId) neighborSet.add(e.source);
+            }
+          }
+
+          const activeLabels: ProjectedLabel[] = [];
+          const hasSearch = Boolean(st.searchQuery.trim());
+
+          for (const n of simNodes) {
+            if (!st.visibleNodeIds.has(n.id)) continue;
+            const isSelected = n.id === st.selectedId;
+            const isHovered = n.id === st.hoveredId;
+            const isNeighbor = neighborSet.has(n.id);
+            const show =
+              isSelected ||
+              isHovered ||
+              isNeighbor ||
+              hasSearch ||
+              (n.deg >= 8 && camDist < 420) ||
+              camDist < 220;
+            if (!show) continue;
+
+            projVec.set(n.x, n.y + n.r + 3.5, n.z);
+            projVec.project(camera);
+            if (projVec.z >= 1 || projVec.z < -1) continue;
+
+            const sx = (projVec.x * 0.5 + 0.5) * w;
+            const sy = (-projVec.y * 0.5 + 0.5) * h;
+            if (sx < -60 || sx > w + 60 || sy < -30 || sy > h + 30) continue;
+
+            const distFactor = THREE.MathUtils.clamp(1.25 - projVec.z * 0.35, 0.45, 1);
+            activeLabels.push({
+              id: n.id,
+              text: formatNodeLabel(n),
+              x: sx,
+              y: sy,
+              isSelected,
+              isHovered,
+              opacity: isSelected || isHovered ? 1 : isNeighbor ? 0.92 : distFactor * 0.78,
+            });
+          }
+
+          const activeIds = new Set(activeLabels.map((l) => l.id));
+          for (const [id, el] of labelElsRef.current.entries()) {
+            if (!activeIds.has(id)) {
+              el.style.display = "none";
+            }
+          }
+
+          const darkNow = isDarkTheme();
+          for (const lbl of activeLabels) {
+            let el = labelElsRef.current.get(lbl.id);
+            if (!el) {
+              el = document.createElement("div");
+              el.className =
+                "pointer-events-none absolute left-0 top-0 whitespace-nowrap rounded-[8px] px-2 py-0.5 font-sans text-[12px] leading-tight transition-opacity duration-150";
+              el.textContent = lbl.text;
+              layer.appendChild(el);
+              labelElsRef.current.set(lbl.id, el);
+            }
+            el.style.display = "block";
+            el.style.transform = `translate3d(${lbl.x.toFixed(1)}px, ${lbl.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+            el.style.opacity = lbl.opacity.toFixed(2);
+            const active = lbl.isSelected || lbl.isHovered;
+            const toneKey = `${active ? "1" : "0"}:${darkNow ? "d" : "l"}`;
+            if (el.dataset.tone !== toneKey) {
+              el.dataset.tone = toneKey;
+              el.style.zIndex = active ? "20" : "10";
+              if (active) {
+                el.style.backgroundColor = darkNow
+                  ? "rgba(0, 102, 158, 0.94)"
+                  : "rgba(0, 60, 128, 0.94)";
+                el.style.color = "#ffffff";
+                el.style.fontWeight = "600";
+              } else {
+                el.style.backgroundColor = darkNow
+                  ? "rgba(19, 25, 36, 0.82)"
+                  : "rgba(255, 255, 255, 0.86)";
+                el.style.color = darkNow ? "#f1f5f9" : "#111111";
+                el.style.fontWeight = "500";
+              }
+            }
+          }
+        }
+      };
+
+      const onVisibilityChange = () => {
+        if (!document.hidden && !disposed && rafId === 0) {
+          clock.getDelta();
+          animate();
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibilityChange);
+
+      animate();
+
+      cleanupScene = () => {
+        window.cancelAnimationFrame(rafId);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        resizeObserver.disconnect();
+        renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+        renderer.domElement.removeEventListener("pointermove", onPointerMove);
+        renderer.domElement.removeEventListener("pointerup", onPointerUp);
+        renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
+        controls.dispose();
+        sphereGeo.dispose();
+        octaGeo.dispose();
+        haloGeo.dispose();
+        haloMat.dispose();
+        for (const m of materials) m.dispose();
+        if (edgeGroupRef.current) {
+          for (const child of edgeGroupRef.current.children) {
+            if (child instanceof THREE.Line || child instanceof THREE.LineSegments) {
+              child.geometry.dispose();
+              const mat = child.material;
+              if (Array.isArray(mat)) mat.forEach((mm) => mm.dispose());
+              else mat.dispose();
+            }
+          }
+        }
+        renderer.dispose();
+        if (renderer.domElement.parentNode === container) {
+          container.removeChild(renderer.domElement);
+        }
+        edgeGroupRef.current = null;
+        haloRef.current = null;
+        meshMapRef.current.clear();
+        controlsRef.current = null;
+        cameraRef.current = null;
+        sceneRef.current = null;
+        labelElsRef.current.clear();
+        if (labelLayerRef.current) labelLayerRef.current.innerHTML = "";
+      };
     };
 
-    renderer.domElement.style.cursor = "grab";
-    renderer.domElement.addEventListener("pointerdown", onPointerDown);
-    renderer.domElement.addEventListener("pointermove", onPointerMove);
-    renderer.domElement.addEventListener("pointerup", onPointerUp);
-    renderer.domElement.addEventListener("pointerleave", onPointerLeave);
-
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const w = Math.max(1, Math.round(entry.contentRect.width));
-        const h = Math.max(1, Math.round(entry.contentRect.height));
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
-      }
-    });
-    resizeObserver.observe(container);
-
-    // Proyeksi label HTML berfont Inter di setiap frame (DOM update langsung agar 60fps tanpa re-render React)
-    const projVec = new THREE.Vector3();
-    let rafId = 0;
-    const clock = new THREE.Clock();
-
-    const animate = () => {
-      rafId = window.requestAnimationFrame(animate);
-      const elapsed = clock.getElapsedTime();
-      const st = stateRef.current;
-
-      controls.autoRotate = st.autoRotate && !userInteractingRef.current && !st.hoveredId;
-
-      if (targetGoalRef.current) {
-        controls.target.lerp(targetGoalRef.current, 0.08);
-        if (controls.target.distanceTo(targetGoalRef.current) < 0.4) {
-          controls.target.copy(targetGoalRef.current);
-          targetGoalRef.current = null;
-        }
-      }
-      if (camPosGoalRef.current) {
-        camera.position.lerp(camPosGoalRef.current, 0.08);
-        if (camera.position.distanceTo(camPosGoalRef.current) < 0.8) {
-          camera.position.copy(camPosGoalRef.current);
-          camPosGoalRef.current = null;
-        }
-      }
-
-      controls.update();
-
-      // Animasi lembut halo simpul terpilih
-      if (haloRef.current && haloRef.current.visible) {
-        const selNode = byId.get(st.selectedId);
-        if (selNode) {
-          const pulse = 1.55 + Math.sin(elapsed * 2.4) * 0.14;
-          haloRef.current.position.set(selNode.x, selNode.y, selNode.z);
-          haloRef.current.scale.setScalar(selNode.r * pulse);
-        }
-      }
-
-      renderer.render(scene, camera);
-
-      // Update posisi label HTML 2D yang terproyeksi dari 3D
-      const layer = labelLayerRef.current;
-      if (layer) {
-        const w = container.clientWidth;
-        const h = container.clientHeight;
-        const focusId = st.hoveredId ?? st.selectedId;
-        const camDist = camera.position.distanceTo(controls.target);
-
-        const neighborSet = new Set<string>();
-        if (focusId) {
-          neighborSet.add(focusId);
-          for (const e of simEdges) {
-            if (!edgeMatchesRel(e, st.relFilter)) continue;
-            if (e.source === focusId) neighborSet.add(e.target);
-            if (e.target === focusId) neighborSet.add(e.source);
-          }
-        }
-
-        const activeLabels: ProjectedLabel[] = [];
-        const hasSearch = Boolean(st.searchQuery.trim());
-
-        for (const n of simNodes) {
-          if (!st.visibleNodeIds.has(n.id)) continue;
-          const isSelected = n.id === st.selectedId;
-          const isHovered = n.id === st.hoveredId;
-          const isNeighbor = neighborSet.has(n.id);
-          const show =
-            isSelected ||
-            isHovered ||
-            isNeighbor ||
-            hasSearch ||
-            (n.deg >= 8 && camDist < 420) ||
-            camDist < 220;
-          if (!show) continue;
-
-          projVec.set(n.x, n.y + n.r + 3.5, n.z);
-          projVec.project(camera);
-          if (projVec.z >= 1 || projVec.z < -1) continue;
-
-          const sx = (projVec.x * 0.5 + 0.5) * w;
-          const sy = (-projVec.y * 0.5 + 0.5) * h;
-          if (sx < -60 || sx > w + 60 || sy < -30 || sy > h + 30) continue;
-
-          const distFactor = THREE.MathUtils.clamp(1.25 - projVec.z * 0.35, 0.45, 1);
-          activeLabels.push({
-            id: n.id,
-            text: formatNodeLabel(n),
-            x: sx,
-            y: sy,
-            isSelected,
-            isHovered,
-            opacity: isSelected || isHovered ? 1 : isNeighbor ? 0.92 : distFactor * 0.78,
-          });
-        }
-
-        const activeIds = new Set(activeLabels.map((l) => l.id));
-        for (const [id, el] of labelElsRef.current.entries()) {
-          if (!activeIds.has(id)) {
-            el.style.display = "none";
-          }
-        }
-
-        for (const lbl of activeLabels) {
-          let el = labelElsRef.current.get(lbl.id);
-          if (!el) {
-            el = document.createElement("div");
-            el.className =
-              "pointer-events-none absolute left-0 top-0 whitespace-nowrap rounded-[8px] px-2 py-0.5 font-sans text-[12px] leading-tight transition-opacity duration-150";
-            layer.appendChild(el);
-            labelElsRef.current.set(lbl.id, el);
-          }
-          el.style.display = "block";
-          el.textContent = lbl.text;
-          el.style.transform = `translate3d(${lbl.x.toFixed(1)}px, ${lbl.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
-          el.style.opacity = lbl.opacity.toFixed(2);
-          el.style.zIndex = lbl.isSelected || lbl.isHovered ? "20" : "10";
-          if (lbl.isSelected || lbl.isHovered) {
-            el.style.backgroundColor = isDarkTheme()
-              ? "rgba(0, 102, 158, 0.94)"
-              : "rgba(0, 60, 128, 0.94)";
-            el.style.color = "#ffffff";
-            el.style.fontWeight = "600";
-          } else {
-            el.style.backgroundColor = isDarkTheme()
-              ? "rgba(19, 25, 36, 0.82)"
-              : "rgba(255, 255, 255, 0.86)";
-            el.style.color = isDarkTheme() ? "#f1f5f9" : "#111111";
-            el.style.fontWeight = "500";
-          }
-        }
-      }
-    };
-
-    animate();
+    if (deferMs === 0) {
+      initScene();
+    } else {
+      initTimerId = window.setTimeout(() => {
+        initRafId = window.requestAnimationFrame(initScene);
+      }, deferMs);
+    }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-      renderer.domElement.removeEventListener("pointermove", onPointerMove);
-      renderer.domElement.removeEventListener("pointerup", onPointerUp);
-      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
-      controls.dispose();
-      sphereGeo.dispose();
-      octaGeo.dispose();
-      haloGeo.dispose();
-      haloMat.dispose();
-      for (const m of materials) m.dispose();
-      if (edgeGroupRef.current) {
-        for (const child of edgeGroupRef.current.children) {
-          if (child instanceof THREE.Line || child instanceof THREE.LineSegments) {
-            child.geometry.dispose();
-            const mat = child.material;
-            if (Array.isArray(mat)) mat.forEach((mm) => mm.dispose());
-            else mat.dispose();
-          }
-        }
-      }
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
-      }
-      labelElsRef.current.clear();
-      if (labelLayerRef.current) labelLayerRef.current.innerHTML = "";
+      disposed = true;
+      if (initTimerId) window.clearTimeout(initTimerId);
+      if (initRafId) window.cancelAnimationFrame(initRafId);
+      cleanupScene?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simNodes, simEdges, byId]);
@@ -719,7 +796,9 @@ export function OntologyGraph3D({
       }
     }
 
-    // Update material simpul
+    // Update material simpul (re-use Color objects without per-node allocation)
+    const tmpColor = new THREE.Color();
+    const zeroColor = new THREE.Color(0x000000);
     for (const n of simNodes) {
       const mesh = meshMapRef.current.get(n.id);
       if (!mesh) continue;
@@ -729,9 +808,9 @@ export function OntologyGraph3D({
       const isSelected = n.id === selectedId;
       const isHovered = n.id === hoveredId;
 
-      const baseColor = new THREE.Color(getNodeColor(n.domain, dark));
-      mat.color.copy(baseColor);
-      mat.emissive.copy(isSelected || isHovered ? baseColor : new THREE.Color(0x000000));
+      tmpColor.set(getNodeColor(n.domain, dark));
+      mat.color.copy(tmpColor);
+      mat.emissive.copy(isSelected || isHovered ? tmpColor : zeroColor);
       mat.emissiveIntensity = isSelected ? 0.45 : isHovered ? 0.3 : 0;
       mat.opacity = !isVis ? 0.06 : isFocus ? 1 : 0.22;
       mesh.scale.setScalar(isSelected ? n.r * 1.22 : isHovered ? n.r * 1.14 : n.r);
@@ -842,6 +921,7 @@ export function OntologyGraph3D({
 
     onSummaryChange?.(`${visibleNodeIds.size} konsep · ${edgeCount} relasi`);
   }, [
+    sceneVersion,
     simNodes,
     simEdges,
     byId,
@@ -990,11 +1070,28 @@ export function OntologyGraph3D({
             : "relative isolate z-0 h-[420px] w-full sm:h-[560px]"
       } overflow-hidden bg-[var(--bg-surface)] select-none ${FOCUS}`}
     >
-      <div ref={containerRef} className="h-full w-full" />
+      <div
+        aria-hidden={isSceneReady}
+        className={`pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          isSceneReady ? "opacity-0" : "opacity-100"
+        }`}
+      >
+        <span className="rounded-[10px] bg-[var(--bg-elevated)]/80 px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)]">
+          Menyiapkan graf 3D...
+        </span>
+      </div>
+      <div
+        ref={containerRef}
+        className={`h-full w-full transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          isSceneReady ? "opacity-100" : "opacity-0"
+        }`}
+      />
       <div
         ref={labelLayerRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+        className={`pointer-events-none absolute inset-0 z-10 overflow-hidden transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          isSceneReady ? "opacity-100" : "opacity-0"
+        }`}
       />
 
       {isFullscreen && selectedLabel && (

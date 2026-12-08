@@ -387,6 +387,13 @@ body {
     -webkit-background-clip: border-box;
     background-clip: border-box;
   }
+
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+  }
 }
 
 /* Subtle scrollbars */
@@ -435,4 +442,180 @@ body {
     box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1),
     fill 360ms cubic-bezier(0.22, 1, 0.36, 1),
     stroke 360ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Route View Transitions: Landing / Workspace <-> Ontologi */
+::view-transition {
+  pointer-events: none;
+}
+
+:root:not([data-theme-switching="true"])::view-transition-old(root),
+:root:not([data-theme-switching="true"])::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(.vt-header) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 50;
+}
+
+::view-transition-image-pair(.vt-header) {
+  isolation: isolate;
+  overflow: clip;
+}
+
+::view-transition-old(.vt-header),
+::view-transition-new(.vt-header) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+::view-transition-old(.vt-nav-forward),
+::view-transition-new(.vt-nav-forward),
+::view-transition-old(.vt-nav-back),
+::view-transition-new(.vt-nav-back) {
+  will-change: transform, opacity;
+}
+
+::view-transition-old(.vt-nav-forward) {
+  animation:
+    160ms cubic-bezier(0.22, 1, 0.36, 1) both allstats-vt-fade-out,
+    220ms cubic-bezier(0.22, 1, 0.36, 1) both allstats-vt-exit-left;
+}
+
+::view-transition-new(.vt-nav-forward) {
+  animation:
+    220ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both allstats-vt-fade-in,
+    280ms cubic-bezier(0.22, 1, 0.36, 1) both allstats-vt-enter-right;
+}
+
+::view-transition-old(.vt-nav-back) {
+  animation:
+    160ms cubic-bezier(0.22, 1, 0.36, 1) both allstats-vt-fade-out,
+    220ms cubic-bezier(0.22, 1, 0.36, 1) both allstats-vt-exit-right;
+}
+
+::view-transition-new(.vt-nav-back) {
+  animation:
+    220ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both allstats-vt-fade-in,
+    280ms cubic-bezier(0.22, 1, 0.36, 1) both allstats-vt-enter-left;
+}
+
+::view-transition-old(.vt-reveal) {
+  animation:
+    150ms ease-out both allstats-vt-fade-out,
+    180ms ease-out both allstats-vt-reveal-out;
+}
+
+::view-transition-new(.vt-reveal) {
+  animation:
+    240ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both allstats-vt-fade-in,
+    280ms cubic-bezier(0.22, 1, 0.36, 1) both allstats-vt-reveal-in;
+}
+
+@keyframes allstats-vt-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes allstats-vt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes allstats-vt-exit-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-20px, 0, 0);
+  }
+}
+
+@keyframes allstats-vt-enter-right {
+  from {
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes allstats-vt-exit-right {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(20px, 0, 0);
+  }
+}
+
+@keyframes allstats-vt-enter-left {
+  from {
+    transform: translate3d(-20px, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes allstats-vt-reveal-out {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
+@keyframes allstats-vt-reveal-in {
+  from {
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes allstats-fallback-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Fallback entrance only on browsers without View Transition class support */
+@supports not (view-transition-class: auto) {
+  .allstats-page-enter {
+    animation: allstats-fallback-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+/* Delayed subtle dot for slow route transitions via useLinkStatus (zero layout shift) */
+.allstats-link-pending {
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.allstats-link-pending[data-pending="true"] {
+  opacity: 0.9;
+  transform: scale(1);
+  transition-delay: 80ms;
 }

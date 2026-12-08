@@ -262,7 +262,6 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
   const chartContainerRef = useRef<HTMLDivElement>(null);
-  const settingsMenuRef = useRef<HTMLDivElement>(null);
   const downloadMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -270,9 +269,6 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
       const target = e.target as Node;
       if (downloadMenuRef.current && !downloadMenuRef.current.contains(target)) {
         setDownloadMenuOpen(false);
-      }
-      if (settingsMenuRef.current && !settingsMenuRef.current.contains(target)) {
-        setSettingsMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -741,167 +737,33 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Menu Pengaturan Grafik Terpusat */}
-            <div className="relative" ref={settingsMenuRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setDownloadMenuOpen(false);
-                  setSettingsMenuOpen((prev) => !prev);
-                }}
-                aria-expanded={settingsMenuOpen}
-                aria-haspopup="dialog"
-                className={BTN_NEUTRAL}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
-                <span>Atur</span>
-                {hasCustomOptions && (
-                  <span
-                    className="h-1.5 w-1.5 rounded-full bg-[#e27303]"
-                    aria-label="Pengaturan aktif"
-                  />
-                )}
-              </button>
-
-              {settingsMenuOpen && (
-                <div
-                  role="dialog"
-                  aria-label="Pengaturan tampilan grafik"
-                  className={`${FLOATING} absolute right-0 z-30 mt-1.5 w-72 space-y-4 p-4`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[var(--text-primary)]">
-                      Kontrol Grafik
-                    </span>
-                    {hasCustomOptions && (
-                      <button
-                        type="button"
-                        onClick={resetChartControls}
-                        className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-[8px] px-2.5 text-xs font-medium text-[#003c80] hover:bg-[var(--bg-elevated)] dark:text-sky-300 ${FOCUS}`}
-                      >
-                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                        <span>Reset</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                      Urutan Data
-                    </p>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: "default", label: "Asli" },
-                          { id: "desc", label: "Tertinggi" },
-                          { id: "asc", label: "Terendah" },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setSortOrder(opt.id)}
-                          aria-pressed={sortOrder === opt.id}
-                          className={`min-h-[44px] cursor-pointer rounded-[8px] px-2 text-xs font-medium transition ${FOCUS} ${
-                            sortOrder === opt.id ? CHIP_ON : CHIP_OFF
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                      Jumlah Data Tampil
-                    </p>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: "all", label: "Semua" },
-                          {
-                            id: 5,
-                            label: isTimeSeries && sortOrder === "default" ? "5 Terbaru" : "Top 5",
-                          },
-                          {
-                            id: 10,
-                            label: isTimeSeries && sortOrder === "default" ? "10 Terbaru" : "Top 10",
-                          },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={String(opt.id)}
-                          type="button"
-                          onClick={() => setLimitOption(opt.id)}
-                          aria-pressed={limitOption === opt.id}
-                          className={`min-h-[44px] cursor-pointer rounded-[8px] px-2 text-xs font-medium transition ${FOCUS} ${
-                            limitOption === opt.id ? CHIP_ON : CHIP_OFF
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                      Skala Nilai Sumbu
-                    </p>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {(
-                        [
-                          { id: "auto", label: "Otomatis" },
-                          { id: "zero", label: "Mulai dari 0" },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setYScaleMode(opt.id)}
-                          aria-pressed={yScaleMode === opt.id}
-                          className={`min-h-[44px] cursor-pointer rounded-[8px] px-2 text-xs font-medium transition ${FOCUS} ${
-                            yScaleMode === opt.id ? CHIP_ON : CHIP_OFF
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1 border-t border-[var(--border-subtle)] pt-2">
-                    <label className="flex min-h-[44px] cursor-pointer items-center justify-between text-xs text-[var(--text-primary)]">
-                      <span>Tampilkan angka nilai</span>
-                      <input
-                        type="checkbox"
-                        checked={showValues}
-                        onChange={(e) => setShowValues(e.target.checked)}
-                        className="h-4 w-4 accent-[#003c80]"
-                      />
-                    </label>
-                    <label className="flex min-h-[44px] cursor-pointer items-center justify-between text-xs text-[var(--text-primary)]">
-                      <span>Garis kisi bantu</span>
-                      <input
-                        type="checkbox"
-                        checked={showGrid}
-                        onChange={(e) => setShowGrid(e.target.checked)}
-                        className="h-4 w-4 accent-[#003c80]"
-                      />
-                    </label>
-                  </div>
-                </div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {/* Tombol panel pengaturan in-flow (bebas terpotong tepi pane atau panel chat) */}
+            <button
+              type="button"
+              onClick={() => {
+                setDownloadMenuOpen(false);
+                setSettingsMenuOpen((prev) => !prev);
+              }}
+              aria-expanded={settingsMenuOpen}
+              aria-controls="chart-settings-panel"
+              className={BTN_NEUTRAL}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+              <span>Atur</span>
+              {hasCustomOptions && (
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-[#e27303]"
+                  aria-label="Pengaturan aktif"
+                />
               )}
-            </div>
+            </button>
 
             {/* Menu Unduh Terpadu */}
             <div className="relative" ref={downloadMenuRef}>
               <button
                 type="button"
                 onClick={() => {
-                  setSettingsMenuOpen(false);
                   setDownloadMenuOpen((prev) => !prev);
                 }}
                 aria-expanded={downloadMenuOpen}
@@ -947,12 +809,145 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
           </div>
         </div>
 
+        {settingsMenuOpen && (
+          <section
+            id="chart-settings-panel"
+            aria-label="Pengaturan tampilan grafik"
+            className="mb-5 space-y-3.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3.5 sm:p-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--text-primary)]">
+                Kontrol Grafik
+              </span>
+              {hasCustomOptions && (
+                <button
+                  type="button"
+                  onClick={resetChartControls}
+                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-[8px] px-2.5 text-xs font-medium text-[#003c80] hover:bg-[var(--bg-elevated)] dark:text-sky-300 ${FOCUS}`}
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                  Urutan Data
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: "default", label: "Asli" },
+                      { id: "desc", label: "Tertinggi" },
+                      { id: "asc", label: "Terendah" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSortOrder(opt.id)}
+                      aria-pressed={sortOrder === opt.id}
+                      className={`min-h-[44px] cursor-pointer rounded-[8px] px-2 text-xs font-medium transition ${FOCUS} ${
+                        sortOrder === opt.id ? CHIP_ON : CHIP_OFF
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                  Jumlah Data Tampil
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: "all", label: "Semua" },
+                      {
+                        id: 5,
+                        label: isTimeSeries && sortOrder === "default" ? "5 Terbaru" : "Top 5",
+                      },
+                      {
+                        id: 10,
+                        label: isTimeSeries && sortOrder === "default" ? "10 Terbaru" : "Top 10",
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={String(opt.id)}
+                      type="button"
+                      onClick={() => setLimitOption(opt.id)}
+                      aria-pressed={limitOption === opt.id}
+                      className={`min-h-[44px] cursor-pointer rounded-[8px] px-2 text-xs font-medium transition ${FOCUS} ${
+                        limitOption === opt.id ? CHIP_ON : CHIP_OFF
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                  Skala Nilai Sumbu
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: "auto", label: "Otomatis" },
+                      { id: "zero", label: "Mulai dari 0" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setYScaleMode(opt.id)}
+                      aria-pressed={yScaleMode === opt.id}
+                      className={`min-h-[44px] cursor-pointer rounded-[8px] px-2 text-xs font-medium transition ${FOCUS} ${
+                        yScaleMode === opt.id ? CHIP_ON : CHIP_OFF
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-[var(--border-subtle)] pt-2">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs text-[var(--text-primary)]">
+                <input
+                  type="checkbox"
+                  checked={showValues}
+                  onChange={(e) => setShowValues(e.target.checked)}
+                  className="h-4 w-4 accent-[#003c80]"
+                />
+                <span>Tampilkan angka nilai</span>
+              </label>
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs text-[var(--text-primary)]">
+                <input
+                  type="checkbox"
+                  checked={showGrid}
+                  onChange={(e) => setShowGrid(e.target.checked)}
+                  className="h-4 w-4 accent-[#003c80]"
+                />
+                <span>Garis kisi bantu</span>
+              </label>
+            </div>
+          </section>
+        )}
+
         <div
           ref={chartContainerRef}
           className={horizontalHeight ? "w-full" : "h-[290px] w-full sm:h-[360px]"}
           style={horizontalHeight ? { height: `${horizontalHeight}px` } : undefined}
         >
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={120}>
             {chartType === "line" ? (
               <LineChart
                 data={displayData}
@@ -990,6 +985,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
                     dot={{ r: 3.5 }}
                     activeDot={{ r: 5.5 }}
                     connectNulls
+                    isAnimationActive={false}
                   >
                     {showInlineValueLabels && (
                       <LabelList
@@ -1039,6 +1035,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
                       strokeWidth={2.25}
                       stackId={stacked ? "stack" : undefined}
                       connectNulls
+                      isAnimationActive={false}
                     >
                       {showInlineValueLabels && (
                         <LabelList
@@ -1083,6 +1080,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
                     stackId={stacked ? "stack" : undefined}
                     radius={stacked ? [0, 0, 0, 0] : [0, 4, 4, 0]}
                     maxBarSize={30}
+                    isAnimationActive={false}
                   >
                     {showInlineValueLabels && (
                       <LabelList
@@ -1127,6 +1125,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
                     stackId={stacked ? "stack" : undefined}
                     radius={stacked ? [0, 0, 0, 0] : [4, 4, 0, 0]}
                     maxBarSize={48}
+                    isAnimationActive={false}
                   >
                     {showInlineValueLabels && (
                       <LabelList

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { ViewTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link, { useLinkStatus } from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -117,6 +117,21 @@ const LANDING_SUGGESTIONS: Array<{
     prompt: "Publikasi Penajam Paser Utara Dalam Angka 2025",
   },
 ];
+
+function OntologyNavContent() {
+  const { pending } = useLinkStatus();
+  return (
+    <>
+      <Network
+        className={`h-4 w-4 shrink-0 transition-opacity duration-200 ${
+          pending ? "opacity-65 motion-safe:animate-pulse" : ""
+        }`}
+        aria-hidden="true"
+      />
+      <span className="hidden sm:inline">Ontologi</span>
+    </>
+  );
+}
 
 export default function HomePage() {
   const [threads, setThreads] = useState<ChatThreadRecord[]>([]);
@@ -838,17 +853,22 @@ export default function HomePage() {
     toast.info("Percakapan dihapus dari riwayat.");
   };
 
+  const preloadOntologyChunk = useCallback(() => {
+    void import("@/components/OntologyGraph3D").catch(() => {});
+  }, []);
+
   const isLanding = messages.length === 0 && !isLoading;
   const shouldAnimate = animateStage && !prefersReducedMotion;
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* Cross-dissolving Header: Transparent Liquid Glass on Landing -> Official Solid BPS Navy in Workspace */}
-      <header
-        className={`relative z-30 shrink-0 pt-[env(safe-area-inset-top)] transition-colors duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isLanding ? "text-[var(--text-primary)] dark:text-white" : "text-white"
-        }`}
-      >
+      <ViewTransition name="allstats-header" share="vt-header" default="none">
+        <header
+          className={`relative z-30 shrink-0 pt-[env(safe-area-inset-top)] transition-colors duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isLanding ? "text-[var(--text-primary)] dark:text-white" : "text-white"
+          }`}
+        >
         {/* Surface Layer 1: Taka UI Liquid Glass (Landing) */}
         <div
           aria-hidden="true"
@@ -938,14 +958,18 @@ export default function HomePage() {
           <nav aria-label="Navigasi utama" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href="/ontology"
+              prefetch={true}
+              transitionTypes={["to-ontology"]}
+              onMouseEnter={preloadOntologyChunk}
+              onFocus={preloadOntologyChunk}
+              onTouchStart={preloadOntologyChunk}
               className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-semibold transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0093dd] sm:px-3 ${
                 isLanding
                   ? "taka-liquid-glass-pill text-[var(--text-primary)] dark:text-white/90"
                   : "text-white/90 hover:bg-white/10 hover:text-white"
               }`}
             >
-              <Network className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Ontologi</span>
+              <OntologyNavContent />
             </Link>
             <Link
               href="/help"
@@ -1031,37 +1055,28 @@ export default function HomePage() {
           )}
         </AnimatePresence>
       </header>
+      </ViewTransition>
 
+      <ViewTransition
+        enter={{ "from-ontology": "vt-nav-back", default: "none" }}
+        exit={{ "to-ontology": "vt-nav-forward", default: "none" }}
+        default="none"
+      >
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Stationary desktop sidebar toggle: pinned at top-left below header, never jumps to navbar */}
-        <button
-          type="button"
-          onClick={() => handleToggleDesktopSidebar(!isSidebarHiddenDesktop)}
-          aria-label={
-            isSidebarHiddenDesktop
-              ? "Tampilkan sidebar riwayat"
-              : "Sembunyikan sidebar riwayat"
-          }
-          aria-expanded={!isSidebarHiddenDesktop}
-          title={
-            isSidebarHiddenDesktop
-              ? "Tampilkan sidebar riwayat"
-              : "Sembunyikan sidebar riwayat"
-          }
-            className={`absolute top-2.5 left-3 z-50 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 lg:inline-flex ${
-              isSidebarHiddenDesktop
-                ? "border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm hover:bg-[var(--bg-elevated)] dark:border-slate-800"
-                : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-            }`}
-        >
-          {isSidebarHiddenDesktop ? (
+        {/* Desktop left sidebar reopen trigger (always on the left when sidebar is hidden) */}
+        {isSidebarHiddenDesktop && (
+          <button
+            type="button"
+            onClick={() => handleToggleDesktopSidebar(false)}
+            aria-label="Tampilkan sidebar riwayat"
+            title="Tampilkan sidebar riwayat"
+            className="absolute top-2.5 left-3 z-50 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:focus-visible:ring-sky-400 lg:inline-flex"
+          >
             <PanelLeft className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
+          </button>
+        )}
 
-        {/* Stationary mobile/tablet sidebar toggle in the exact same spot below header */}
+        {/* Stationary mobile/tablet sidebar toggle below header */}
         <button
           type="button"
           onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
@@ -1089,33 +1104,17 @@ export default function HomePage() {
           )}
         </button>
 
-        {/* Stationary desktop ResultPanel toggle (workspace only): pinned at top-right below header */}
-        {!isLanding && (
+        {/* Fallback desktop result panel reopen button when ResultPanel is hidden */}
+        {!isLanding && isResultPanelHiddenDesktop && (
           <button
             type="button"
-            onClick={() => handleToggleDesktopResultPanel(!isResultPanelHiddenDesktop)}
-            aria-label={
-              isResultPanelHiddenDesktop
-                ? "Tampilkan panel hasil"
-                : "Sembunyikan panel hasil"
-            }
-            aria-expanded={!isResultPanelHiddenDesktop}
-            title={
-              isResultPanelHiddenDesktop
-                ? "Tampilkan panel hasil"
-                : "Sembunyikan panel hasil"
-            }
-            className={`absolute top-2.5 right-3 z-40 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 lg:inline-flex ${
-              isResultPanelHiddenDesktop
-                ? "border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm hover:bg-[var(--bg-elevated)] dark:border-slate-800"
-                : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-            }`}
+            onClick={() => handleToggleDesktopResultPanel(false)}
+            aria-label="Tampilkan panel hasil"
+            aria-expanded={false}
+            title="Tampilkan panel hasil"
+            className="absolute top-2.5 right-3 z-40 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:focus-visible:ring-sky-400 lg:inline-flex"
           >
-            {isResultPanelHiddenDesktop ? (
-              <PanelRight className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <PanelRightClose className="h-4 w-4" aria-hidden="true" />
-            )}
+            <PanelRight className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
 
@@ -1126,6 +1125,7 @@ export default function HomePage() {
           isMobileOpen={isMobileSidebarOpen}
           isLoading={isLoading}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          onHideDesktopSidebar={() => handleToggleDesktopSidebar(true)}
           onNewChat={handleClearChat}
           onSelectThread={(id) => void handleSelectThread(id)}
           onDeleteThread={(id) => void handleDeleteThread(id)}
@@ -1486,6 +1486,10 @@ export default function HomePage() {
                   activeMessageId={activeMessageId}
                   onSelectResultTurn={handleSelectResultTurn}
                   preserveActiveTab={preserveResultTab}
+                  isResultPanelHiddenDesktop={isResultPanelHiddenDesktop}
+                  onToggleResultPanelDesktop={() =>
+                    handleToggleDesktopResultPanel(!isResultPanelHiddenDesktop)
+                  }
                 />
               </div>
             </motion.div>
@@ -1495,6 +1499,7 @@ export default function HomePage() {
       </AnimatePresence>
         </div>
       </div>
+      </ViewTransition>
     </div>
   );
 }

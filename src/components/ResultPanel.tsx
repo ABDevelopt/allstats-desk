@@ -17,6 +17,10 @@ import {
   History,
   Link2,
   MapPin,
+  PanelLeft,
+  PanelLeftClose,
+  PanelRight,
+  PanelRightClose,
   Search,
   Table2,
   Wrench,
@@ -59,6 +63,10 @@ interface ResultPanelProps {
   activeMessageId?: string | null;
   onSelectResultTurn?: (messageId: string) => void;
   preserveActiveTab?: boolean;
+  isSidebarHiddenDesktop?: boolean;
+  onToggleSidebarDesktop?: () => void;
+  isResultPanelHiddenDesktop?: boolean;
+  onToggleResultPanelDesktop?: () => void;
 }
 
 const RESOURCE_TYPE_LABELS: Record<AgentSourceCitation["resourceType"], string> = {
@@ -90,6 +98,10 @@ export function ResultPanel({
   activeMessageId = null,
   onSelectResultTurn,
   preserveActiveTab = false,
+  isSidebarHiddenDesktop = false,
+  onToggleSidebarDesktop,
+  isResultPanelHiddenDesktop = false,
+  onToggleResultPanelDesktop,
 }: ResultPanelProps) {
   const [internalTab, setInternalTab] = useState<ResultTab>("tables");
   const [citationMenuOpen, setCitationMenuOpen] = useState(false);
@@ -373,113 +385,173 @@ export function ResultPanel({
       aria-label="Panel Hasil Analisis Statistik BPS"
       className="flex h-full min-h-0 flex-col bg-[var(--bg-app)]"
     >
-      {/* Multi-turn Result Switcher: lets users jump back to any prior chat turn's result panel */}
-      {resultTurns.length > 1 && activeTurn && onSelectResultTurn && (
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-[64px] dark:border-slate-800 sm:pr-7 sm:pl-[68px] lg:pr-[68px] lg:pl-7">
-          <div className="relative min-w-0 flex-1" ref={turnMenuRef}>
-            <button
-              type="button"
-              onClick={() => setTurnMenuOpen((prev) => !prev)}
-              aria-expanded={turnMenuOpen}
-              aria-haspopup="listbox"
-              className="inline-flex min-h-[44px] max-w-full cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1.5 text-left text-xs transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
-            >
-              <History
-                className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300"
-                aria-hidden="true"
-              />
-              <span className="shrink-0 font-semibold tabular-nums text-[#003c80] dark:text-sky-300">
-                Hasil #{activeTurn.turnIndex}/{resultTurns.length}
-              </span>
-              <span className="min-w-0 truncate text-[var(--text-secondary)]">
-                {activeTurn.question}
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)] transition-transform ${
-                  turnMenuOpen ? "rotate-180" : ""
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-
-            {turnMenuOpen && (
-              <div
-                role="listbox"
-                aria-label="Pilih hasil dari giliran percakapan"
-                className="absolute top-full left-0 z-30 mt-1 max-h-[300px] w-[min(92vw,420px)] overflow-y-auto rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-lg"
+      {/* Top Result Control Bar: multi-turn switcher + inline sidebar toggles aligned together */}
+      {((resultTurns.length > 1 && activeTurn && onSelectResultTurn) ||
+        onToggleSidebarDesktop ||
+        onToggleResultPanelDesktop) && (
+        <div
+          className={`items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-3 dark:border-slate-800 sm:px-7 ${
+            resultTurns.length > 1 && activeTurn && onSelectResultTurn ? "flex" : "hidden lg:flex"
+          }`}
+        >
+          {resultTurns.length > 1 && activeTurn && onSelectResultTurn ? (
+            <div className="relative min-w-0 flex-1" ref={turnMenuRef}>
+              <button
+                type="button"
+                onClick={() => setTurnMenuOpen((prev) => !prev)}
+                aria-expanded={turnMenuOpen}
+                aria-haspopup="listbox"
+                className="inline-flex min-h-[44px] max-w-full cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1.5 text-left text-xs transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
               >
-                {resultTurns.map((turn) => {
-                  const selected = turn.messageId === activeTurn.messageId;
-                  return (
-                    <button
-                      key={turn.messageId}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      onClick={() => {
-                        onSelectResultTurn(turn.messageId);
-                        setTurnMenuOpen(false);
-                      }}
-                      className={`flex min-h-[44px] w-full cursor-pointer items-start justify-between gap-2.5 rounded-[8px] px-3 py-2 text-left transition ${
-                        selected
-                          ? "bg-[#003c80]/10 text-[#003c80] dark:bg-sky-400/15 dark:text-sky-200"
-                          : "text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                      }`}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold">
-                          <span className="mr-1.5 tabular-nums opacity-75">
-                            {turn.turnIndex}.
+                <History
+                  className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300"
+                  aria-hidden="true"
+                />
+                <span className="shrink-0 font-semibold tabular-nums text-[#003c80] dark:text-sky-300">
+                  Hasil #{activeTurn.turnIndex}/{resultTurns.length}
+                </span>
+                <span className="min-w-0 truncate text-[var(--text-secondary)]">
+                  {activeTurn.question}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)] transition-transform ${
+                    turnMenuOpen ? "rotate-180" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {turnMenuOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Pilih hasil dari giliran percakapan"
+                  className="absolute top-full left-0 z-30 mt-1 max-h-[300px] w-[min(92vw,420px)] overflow-y-auto rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-lg"
+                >
+                  {resultTurns.map((turn) => {
+                    const selected = turn.messageId === activeTurn.messageId;
+                    return (
+                      <button
+                        key={turn.messageId}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          onSelectResultTurn(turn.messageId);
+                          setTurnMenuOpen(false);
+                        }}
+                        className={`flex min-h-[44px] w-full cursor-pointer items-start justify-between gap-2.5 rounded-[8px] px-3 py-2 text-left transition ${
+                          selected
+                            ? "bg-[#003c80]/10 text-[#003c80] dark:bg-sky-400/15 dark:text-sky-200"
+                            : "text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                        }`}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-xs font-semibold">
+                            <span className="mr-1.5 tabular-nums opacity-75">
+                              {turn.turnIndex}.
+                            </span>
+                            {turn.question}
                           </span>
-                          {turn.question}
+                          <span className="mt-0.5 block truncate text-[11px] text-[var(--text-secondary)]">
+                            {turn.summary}
+                          </span>
                         </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-[var(--text-secondary)]">
-                          {turn.summary}
-                        </span>
-                      </span>
-                      {selected && (
-                        <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                        {selected && (
+                          <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <span className="truncate text-xs font-semibold text-[var(--text-secondary)]">
+              Panel Hasil
+            </span>
+          )}
 
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              disabled={!prevTurn}
-              onClick={() => prevTurn && onSelectResultTurn(prevTurn.messageId)}
-              aria-label="Hasil giliran sebelumnya"
-              title="Hasil sebelumnya"
-              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              disabled={!nextTurn}
-              onClick={() => nextTurn && onSelectResultTurn(nextTurn.messageId)}
-              aria-label="Hasil giliran berikutnya"
-              title="Hasil berikutnya"
-              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </button>
+            {resultTurns.length > 1 && activeTurn && onSelectResultTurn && (
+              <>
+                <button
+                  type="button"
+                  disabled={!prevTurn}
+                  onClick={() => prevTurn && onSelectResultTurn(prevTurn.messageId)}
+                  aria-label="Hasil giliran sebelumnya"
+                  title="Hasil sebelumnya"
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!nextTurn}
+                  onClick={() => nextTurn && onSelectResultTurn(nextTurn.messageId)}
+                  aria-label="Hasil giliran berikutnya"
+                  title="Hasil berikutnya"
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </>
+            )}
+
+            {onToggleSidebarDesktop && (
+              <button
+                type="button"
+                onClick={onToggleSidebarDesktop}
+                aria-label={
+                  isSidebarHiddenDesktop
+                    ? "Tampilkan sidebar riwayat"
+                    : "Sembunyikan sidebar riwayat"
+                }
+                aria-expanded={!isSidebarHiddenDesktop}
+                title={
+                  isSidebarHiddenDesktop
+                    ? "Tampilkan sidebar riwayat"
+                    : "Sembunyikan sidebar riwayat"
+                }
+                className="hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] lg:inline-flex"
+              >
+                {isSidebarHiddenDesktop ? (
+                  <PanelLeft className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            )}
+
+            {onToggleResultPanelDesktop && (
+              <button
+                type="button"
+                onClick={onToggleResultPanelDesktop}
+                aria-label={
+                  isResultPanelHiddenDesktop
+                    ? "Tampilkan panel hasil"
+                    : "Sembunyikan panel hasil"
+                }
+                aria-expanded={!isResultPanelHiddenDesktop}
+                title={
+                  isResultPanelHiddenDesktop
+                    ? "Tampilkan panel hasil"
+                    : "Sembunyikan panel hasil"
+                }
+                className="hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] lg:inline-flex"
+              >
+                {isResultPanelHiddenDesktop ? (
+                  <PanelRight className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {/* Compact single-row horizontal tab bar across mobile & split-pane desktop */}
-      <div
-        className={`bg-[var(--bg-surface)] pr-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:pr-7 lg:pl-7 ${
-          resultTurns.length > 1 && activeTurn && onSelectResultTurn
-            ? "pl-3 sm:pl-7 lg:pr-7"
-            : "pl-[64px] sm:pl-[68px] lg:pr-[68px]"
-        }`}
-      >
+      <div className="bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-7">
         <div
           role="tablist"
           aria-label="Kategori hasil analisis"

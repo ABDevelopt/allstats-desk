@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   MessageSquare,
+  PanelLeftClose,
   Plus,
   Search,
   Trash2,
@@ -18,6 +19,7 @@ interface ChatHistorySidebarProps {
   isMobileOpen: boolean;
   isLoading?: boolean;
   onCloseMobile: () => void;
+  onHideDesktopSidebar?: () => void;
   onNewChat: () => void;
   onSelectThread: (threadId: string) => void;
   onDeleteThread: (threadId: string) => void;
@@ -63,6 +65,7 @@ export function ChatHistorySidebar({
   isMobileOpen,
   isLoading = false,
   onCloseMobile,
+  onHideDesktopSidebar,
   onNewChat,
   onSelectThread,
   onDeleteThread,
@@ -104,11 +107,26 @@ export function ChatHistorySidebar({
 
   const renderSidebarBody = (mode: "desktop" | "mobile") => (
     <div className="flex h-full min-h-0 w-full flex-col bg-[var(--bg-surface)] text-[var(--text-primary)]">
-      {/* Top action bar: leaves space on the left for the stationary toggle button */}
-      <div className="flex min-h-[64px] items-center justify-between gap-2 border-b border-slate-200/80 py-2.5 pr-3 pl-16 dark:border-slate-800">
+      {/* Top action bar */}
+      <div
+        className={`flex min-h-[56px] items-center justify-between gap-2 border-b border-slate-200/80 py-2 pr-3 dark:border-slate-800 ${
+          mode === "mobile" ? "pl-16" : "pl-4"
+        }`}
+      >
         <span className="truncate text-xs font-semibold tracking-tight text-[var(--text-primary)]">
           Riwayat Pencarian
         </span>
+        {mode === "desktop" && onHideDesktopSidebar && (
+          <button
+            type="button"
+            onClick={onHideDesktopSidebar}
+            aria-label="Sembunyikan sidebar riwayat"
+            title="Sembunyikan sidebar riwayat"
+            className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] ${FOCUS}`}
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {/* Primary New Chat action + conditional search */}

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ViewTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -27,10 +28,12 @@ const OntologyGraph3D = dynamic(
     loading: () => (
       <div
         role="status"
-        className="flex h-[420px] items-center justify-center gap-2.5 text-sm text-[var(--text-secondary)] sm:h-[560px]"
+        className="allstats-skeleton flex h-[420px] items-center justify-center gap-2.5 text-sm text-[var(--text-secondary)] sm:h-[560px]"
       >
-        <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
-        <span>Memuat graf 3D...</span>
+        <span className="inline-flex items-center gap-2.5 rounded-[10px] bg-[var(--bg-surface)]/85 px-4 py-2 backdrop-blur-sm">
+          <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+          <span>Memuat graf 3D...</span>
+        </span>
       </div>
     ),
   },
@@ -588,7 +591,11 @@ export function OntologyExplorer({
 
   return (
     <div className={PAGE_BG}>
-      <AppHeader subtitle="Ontologi Statistik" navLabel="Navigasi ontologi">
+      <AppHeader
+        subtitle="Ontologi Statistik"
+        navLabel="Navigasi ontologi"
+        homeTransitionTypes={["from-ontology"]}
+      >
         <div className="relative" ref={downloadWrapRef}>
           {/* <button
             ref={downloadTriggerRef}
@@ -630,13 +637,19 @@ export function OntologyExplorer({
           )}
         </div>
 
-        <Link href="/" className={HEADER_BTN}>
+        <Link href="/" transitionTypes={["from-ontology"]} className={HEADER_BTN}>
           <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="hidden sm:inline">Pencarian</span>
           <span className="sr-only sm:hidden">Kembali ke pencarian</span>
         </Link>
       </AppHeader>
 
+      <ViewTransition
+        enter={{ "to-ontology": "vt-nav-forward", default: "vt-reveal" }}
+        exit={{ "from-ontology": "vt-nav-back", default: "none" }}
+        default="none"
+      >
+        <div className="allstats-page-enter flex flex-1 flex-col">
       <main className={`mx-auto w-full flex-1 ${PAGE_WIDTH.wide} space-y-6 sm:space-y-8 ${PAGE_MAIN_PADDING}`}>
         {/* Tajuk ringkas selaras landing page */}
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
@@ -1571,6 +1584,8 @@ export function OntologyExplorer({
           </div>
         </div>
       </footer>
+        </div>
+      </ViewTransition>
     </div>
   );
 }
