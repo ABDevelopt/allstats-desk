@@ -140,10 +140,10 @@ export function ChatHistorySidebar({
   const renderSidebarBody = (mode: "desktop" | "mobile") => (
     <div className="flex h-full min-h-0 w-full flex-col bg-[var(--bg-surface)] text-[var(--text-primary)]">
       {/* Top bar: Logo Allstats Desk + collapse/close toggle */}
-      <div className="flex min-h-[56px] items-center justify-between gap-2 border-b border-slate-200/80 py-2 pr-2.5 pl-3 dark:border-slate-800">
-        <div className="flex min-h-[44px] min-w-0 items-center gap-2 px-1.5">
-          <AllstatsMark aria-hidden="true" className="h-5 w-auto shrink-0" />
-          <span className="truncate text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)]">
+      <div className="flex min-h-[56px] items-center justify-between gap-2 py-2 pr-2.5 pl-3">
+        <div className="flex min-h-[44px] min-w-0 items-center gap-2.5 px-1.5">
+          <AllstatsMark aria-hidden="true" className="h-6 w-auto shrink-0" />
+          <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
             Allstats Desk
           </span>
         </div>
@@ -382,7 +382,7 @@ export function ChatHistorySidebar({
               title="Allstats Desk"
               className="inline-flex h-11 w-11 shrink-0 items-center justify-center"
             >
-              <AllstatsMark aria-hidden="true" className="h-5 w-auto" />
+              <AllstatsMark aria-hidden="true" className="h-6 w-auto" />
             </div>
 
             {onShowDesktopSidebar && (
