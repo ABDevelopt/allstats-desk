@@ -139,12 +139,8 @@ export function ChatHistorySidebar({
 
   const renderSidebarBody = (mode: "desktop" | "mobile") => (
     <div className="flex h-full min-h-0 w-full flex-col bg-[var(--bg-surface)] text-[var(--text-primary)]">
-      {/* Top bar: Logo Allstats Desk + collapse toggle */}
-      <div
-        className={`flex min-h-[56px] items-center justify-between gap-2 border-b border-slate-200/80 py-2 dark:border-slate-800 ${
-          mode === "mobile" ? "pr-3 pl-16" : "pr-2.5 pl-3"
-        }`}
-      >
+      {/* Top bar: Logo Allstats Desk + collapse/close toggle */}
+      <div className="flex min-h-[56px] items-center justify-between gap-2 border-b border-slate-200/80 py-2 pr-2.5 pl-3 dark:border-slate-800">
         <div className="flex min-h-[44px] min-w-0 items-center gap-2 px-1.5">
           <AllstatsMark aria-hidden="true" className="h-5 w-auto shrink-0" />
           <span className="truncate text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)]">
@@ -157,6 +153,17 @@ export function ChatHistorySidebar({
             onClick={onHideDesktopSidebar}
             aria-label="Sembunyikan sidebar riwayat"
             title="Sembunyikan sidebar riwayat"
+            className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] ${FOCUS}`}
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+        {mode === "mobile" && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Tutup sidebar riwayat"
+            title="Tutup sidebar riwayat"
             className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] ${FOCUS}`}
           >
             <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
@@ -292,7 +299,7 @@ export function ChatHistorySidebar({
                             onTogglePinThread
                               ? thread.isPinned
                                 ? "pr-20"
-                                : "pr-11 group-hover:pr-20 focus-within:pr-20"
+                                : "pr-20 lg:pr-11 lg:group-hover:pr-20 lg:focus-within:pr-20"
                               : "pr-11"
                           } ${
                             isActive
@@ -428,9 +435,9 @@ export function ChatHistorySidebar({
         )}
       </aside>
 
-      {/* Mobile / Tablet slide-over drawer anchored below header (same toggle position as desktop) */}
+      {/* Mobile / Tablet full-height slide-over drawer */}
       <div
-        className={`absolute inset-0 z-40 flex transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:hidden ${
+        className={`fixed inset-0 z-50 flex transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:hidden ${
           isMobileOpen
             ? "pointer-events-auto opacity-100"
             : "pointer-events-none opacity-0"

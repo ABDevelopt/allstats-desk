@@ -1067,17 +1067,13 @@ export default function HomePage() {
             <div className="flex items-stretch border-b border-[var(--border-subtle)]">
               <button
                 type="button"
-                onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
-                aria-label={isMobileSidebarOpen ? "Tutup sidebar riwayat" : "Buka sidebar riwayat"}
+                onClick={() => setIsMobileSidebarOpen(true)}
+                aria-label="Buka sidebar riwayat"
                 aria-expanded={isMobileSidebarOpen}
-                title={isMobileSidebarOpen ? "Tutup sidebar riwayat" : "Buka sidebar riwayat"}
+                title="Buka sidebar riwayat"
                 className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center self-center ml-1.5 rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400"
               >
-                {isMobileSidebarOpen ? (
-                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <PanelLeft className="h-4 w-4" aria-hidden="true" />
-                )}
+                <PanelLeft className="h-4 w-4" aria-hidden="true" />
               </button>
               <div className="grid flex-1 grid-cols-2">
               <button
@@ -1152,33 +1148,17 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Stationary mobile/tablet sidebar toggle: inside switcher bar when !isLanding; floats on landing or open drawer */}
-        {(isLanding || isMobileSidebarOpen) && (
+        {/* Mobile landing sidebar trigger (hidden once drawer opens, since drawer has its own single close button) */}
+        {isLanding && !isMobileSidebarOpen && (
           <button
             type="button"
-            onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
-            aria-label={
-              isMobileSidebarOpen
-                ? "Tutup sidebar riwayat"
-                : "Buka sidebar riwayat"
-            }
-            aria-expanded={isMobileSidebarOpen}
-            title={
-              isMobileSidebarOpen
-                ? "Tutup sidebar riwayat"
-                : "Buka sidebar riwayat"
-            }
-            className={`absolute top-2.5 left-3 z-50 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 lg:hidden ${
-              isMobileSidebarOpen
-                ? "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                : "border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm hover:bg-[var(--bg-elevated)] dark:border-slate-800"
-            }`}
+            onClick={() => setIsMobileSidebarOpen(true)}
+            aria-label="Buka sidebar riwayat"
+            aria-expanded={false}
+            title="Buka sidebar riwayat"
+            className="absolute top-2.5 left-3 z-40 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--bg-elevated)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:focus-visible:ring-sky-400 lg:hidden"
           >
-            {isMobileSidebarOpen ? (
-              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <PanelLeft className="h-4 w-4" aria-hidden="true" />
-            )}
+            <PanelLeft className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
 
@@ -1226,13 +1206,13 @@ export default function HomePage() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -26, scale: 0.982 }}
             transition={{ duration: prefersReducedMotion ? 0.01 : 0.3, ease: EMIL_EASE }}
-            className={`absolute inset-0 z-10 flex flex-col overflow-x-hidden overflow-y-auto bg-[var(--bg-app)] ${
+            className={`absolute inset-0 z-10 flex flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[var(--bg-app)] ${
               isLanding ? "" : "pointer-events-none"
             }`}
           >
-          <div className="relative z-10 mx-auto my-auto flex w-full max-w-[880px] flex-col px-4 pt-[calc(2rem+env(safe-area-inset-top))] pb-6 sm:px-8 sm:pt-12 sm:pb-12">
+          <div className="relative z-10 mx-auto my-auto flex w-full max-w-[880px] flex-col px-4 pt-[calc(3.75rem+env(safe-area-inset-top))] pb-3 sm:px-8 sm:pt-12 sm:pb-12">
             {/* Editorial Greeting & Bespoke AllStats Search Prism Brand Mark */}
-            <div className="mb-6 text-center sm:mb-8">
+            <div className="mb-4 text-center sm:mb-8">
               <AllstatsMark
                 aria-hidden="true"
                 className="mx-auto mb-3 h-8 w-auto sm:mb-4 sm:h-10"
@@ -1289,7 +1269,7 @@ export default function HomePage() {
                         : undefined
                     }
                     placeholder="Contoh: inflasi Kalimantan Timur terbaru, atau ketik / untuk perintah..."
-                    className="max-h-[220px] min-h-[76px] w-full resize-none bg-transparent py-1.5 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:max-h-[260px] sm:min-h-[96px] sm:text-[16.5px]"
+                    className="max-h-[200px] min-h-[58px] w-full resize-none bg-transparent py-1 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:max-h-[260px] sm:min-h-[96px] sm:text-[16.5px]"
                   />
 
                   {/* Integrated Mode Selector Bar (single horizontal swipe rail on mobile) & Symmetric Send Button */}
@@ -1455,7 +1435,7 @@ export default function HomePage() {
                 delay: shouldAnimate ? 0.05 : 0,
                 ease: EMIL_EASE,
               }}
-              className={`min-h-0 flex-1 lg:flex lg:flex-none ${
+              className={`min-h-0 flex-1 flex-col lg:flex lg:flex-none ${
                 !isResizingPane
                   ? "lg:transition-[width,opacity] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:lg:transition-none"
                   : ""
@@ -1467,7 +1447,7 @@ export default function HomePage() {
                     : "lg:w-[var(--chat-pane-width)] lg:min-w-[280px]"
               } ${mobilePane === "chat" ? "flex" : "hidden"}`}
             >
-              <div className="h-full w-full">
+              <div className="flex min-h-0 w-full flex-1 flex-col">
                 <ChatPanel
                   threadKey={activeThreadId ?? "new"}
                   messages={messages}
@@ -1569,7 +1549,7 @@ export default function HomePage() {
                 delay: shouldAnimate ? 0.1 : 0,
                 ease: EMIL_EASE,
               }}
-              className={`min-h-0 flex-1 overflow-hidden lg:flex lg:flex-none ${
+              className={`min-h-0 flex-1 flex-col overflow-hidden lg:flex lg:flex-none ${
                 !isResizingPane
                   ? "lg:transition-[width,opacity] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:lg:transition-none"
                   : ""
@@ -1582,7 +1562,7 @@ export default function HomePage() {
               } ${mobilePane === "result" ? "flex" : "hidden"}`}
             >
               <div
-                className={`h-full w-full transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:min-w-[360px] ${
+                className={`flex min-h-0 w-full flex-1 flex-col transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:min-w-[360px] ${
                   isResultPanelHiddenDesktop
                     ? "lg:translate-x-4 lg:opacity-0"
                     : "lg:translate-x-0 lg:opacity-100"

@@ -791,24 +791,22 @@ export function ChatPanel({
   return (
     <section
       aria-label="Panel Percakapan Allstats Desk"
-      className="relative flex h-full min-h-0 flex-col bg-[var(--bg-app)]"
+      className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[var(--bg-app)]"
     >
-      {/* Scrollable Messages + Aligned Sticky Composer (shares exact width & scrollbar gutter) */}
+      {/* Scrollable Messages (strictly constrained above anchored composer so input never lifts on mobile scroll) */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto bg-[var(--bg-app)]"
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-y-contain bg-[var(--bg-app)] pt-3 pb-3 [scrollbar-gutter:stable] sm:pt-4 sm:pb-4 ${horizontalGutterClass}`}
       >
-        <div className="flex min-h-full flex-col">
-          <div className={`flex-1 pt-3 pb-3 sm:pt-4 sm:pb-4 ${horizontalGutterClass}`}>
-            <motion.div
-              key={threadKey}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={EMIL_ENTER}
-              className="mx-auto w-full max-w-[880px] space-y-5 sm:space-y-7"
-            >
+        <motion.div
+          key={threadKey}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={EMIL_ENTER}
+          className="mx-auto flex min-h-full w-full max-w-[880px] flex-col space-y-5 sm:space-y-7"
+        >
         {messages.length === 0 && !isLoading && (
-          <div className="flex h-full flex-col justify-center py-6">
+          <div className="my-auto flex flex-col justify-center py-4">
             <div className="rounded-[16px] bg-[var(--bg-elevated)] p-6 sm:p-7">
               <h3 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
                 Tanyakan Data Statistik Resmi Indonesia
@@ -1196,18 +1194,18 @@ export function ChatPanel({
             progressEvents={progressEvents}
           />
         )}
-            </motion.div>
-          </div>
+        </motion.div>
+      </div>
 
-          {/* Sticky Composer aligned 1:1 with chat bubbles across every sidebar & scrollbar state */}
-          <form
-            onSubmit={handleSubmit}
-            className={`pointer-events-none sticky bottom-0 z-20 mt-auto bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/90 to-transparent pt-3 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:pt-4 sm:pb-2 ${horizontalGutterClass}`}
-          >
-            <div
-              ref={slashMenu.containerRef}
-              className="pointer-events-auto relative mx-auto w-full max-w-[880px]"
-            >
+      {/* Bottom-Anchored Floating Composer (never inside scroll container, stays fixed at bottom on mobile) */}
+      <form
+        onSubmit={handleSubmit}
+        className={`relative z-20 shrink-0 bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/95 to-transparent pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] [scrollbar-gutter:stable] sm:pt-3 sm:pb-3 ${horizontalGutterClass}`}
+      >
+        <div
+          ref={slashMenu.containerRef}
+          className="relative mx-auto w-full max-w-[880px]"
+        >
           {slashMenu.isOpen && (
             <SlashCommandMenu
               id="chat-slash-command-menu"
@@ -1307,10 +1305,8 @@ export function ChatPanel({
               )}
             </div>
           </div>
-            </div>
-          </form>
         </div>
-      </div>
+      </form>
     </section>
   );
 }

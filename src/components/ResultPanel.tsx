@@ -592,7 +592,7 @@ export function ResultPanel({
         <div
           role="tablist"
           aria-label="Kategori hasil analisis"
-          className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto sm:gap-4"
+          className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto sm:gap-4"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -604,7 +604,7 @@ export function ResultPanel({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] sm:justify-start sm:px-1.5 sm:py-3 sm:text-sm ${
+                className={`relative inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 whitespace-nowrap px-1.5 py-2.5 text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003c80] sm:justify-start sm:gap-1.5 sm:px-2 sm:py-3 sm:text-sm ${
                   isSelected
                     ? "text-[#003c80] dark:text-sky-300"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
