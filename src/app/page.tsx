@@ -140,6 +140,7 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(false);
   const [liveProgressEvents, setLiveProgressEvents] = useState<AgentProgressEvent[]>([]);
   const [heroInput, setHeroInput] = useState("");
+  const [isHeroInputScrollable, setIsHeroInputScrollable] = useState(false);
   const [pendingChatDraft, setPendingChatDraft] = useState<string | null>(null);
   const heroInputRef = useRef<HTMLTextAreaElement>(null);
   const heroSlashMenu = useSlashAutocomplete(heroInput, setHeroInput, heroInputRef);
@@ -792,6 +793,7 @@ export default function HomePage() {
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
+    setIsHeroInputScrollable(el.scrollHeight > el.clientHeight + 2);
   };
 
   const handleToggleLandingMode = (command: string) => {
@@ -882,6 +884,7 @@ export default function HomePage() {
     setActiveThreadId(null);
     saveActiveThreadSession(null);
     setHeroInput("");
+    setIsHeroInputScrollable(false);
     setPendingChatDraft(null);
     setMessages([]);
     setActiveMessageId(null);
@@ -1052,7 +1055,7 @@ export default function HomePage() {
   const shouldAnimate = animateStage && !prefersReducedMotion;
 
   return (
-    <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
+    <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* Mobile View Switcher when conversation is active (no top header) */}
       <AnimatePresence initial={false}>
         {!isLanding && (
@@ -1206,7 +1209,7 @@ export default function HomePage() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -26, scale: 0.982 }}
             transition={{ duration: prefersReducedMotion ? 0.01 : 0.3, ease: EMIL_EASE }}
-            className={`absolute inset-0 z-10 flex flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-[var(--bg-app)] ${
+            className={`absolute inset-0 z-10 flex flex-col overflow-x-hidden overflow-y-auto overscroll-none bg-[var(--bg-app)] ${
               isLanding ? "" : "pointer-events-none"
             }`}
           >
@@ -1229,7 +1232,12 @@ export default function HomePage() {
             </div>
 
             {/* Single Focal Point: Multi-line Composer Card with Rotating 3-Color BPS Aurora Neon Rim */}
-            <form onSubmit={handleHeroSubmit} className="w-full">
+            <form
+              onSubmit={handleHeroSubmit}
+              className={`w-full overscroll-none ${
+                !heroSlashMenu.isOpen && !isHeroInputScrollable ? "touch-pan-x" : ""
+              }`}
+            >
               <div ref={heroSlashMenu.containerRef} className="relative">
                 <div className="allstats-prompt-aurora-shell shadow-[0_8px_28px_rgba(0,43,106,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.5)]">
                   <div className="allstats-prompt-aurora-glow" aria-hidden="true" />
@@ -1237,7 +1245,7 @@ export default function HomePage() {
                   <div className="relative z-10 rounded-[23px] bg-[var(--bg-surface)] px-4 pt-3.5 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
                   <label
                     htmlFor="landing-prompt-input"
-                    className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+                    className="mb-1.5 block touch-none text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Pertanyaan data BPS
                   </label>
@@ -1248,6 +1256,11 @@ export default function HomePage() {
                     rows={3}
                     autoFocus
                     value={heroInput}
+                    onFocus={() => {
+                      if (typeof window !== "undefined" && window.scrollY !== 0) {
+                        window.scrollTo(0, 0);
+                      }
+                    }}
                     onChange={(e) => {
                       setHeroInput(e.target.value);
                       resizeHeroTextarea(e.target);
@@ -1269,7 +1282,9 @@ export default function HomePage() {
                         : undefined
                     }
                     placeholder="Contoh: inflasi Kalimantan Timur terbaru, atau ketik / untuk perintah..."
-                    className="max-h-[200px] min-h-[58px] w-full resize-none bg-transparent py-1 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:max-h-[260px] sm:min-h-[96px] sm:text-[16.5px]"
+                    className={`max-h-[200px] min-h-[58px] w-full resize-none overscroll-contain bg-transparent py-1 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:max-h-[260px] sm:min-h-[96px] sm:text-[16.5px] ${
+                      isHeroInputScrollable ? "touch-pan-y" : "touch-none"
+                    }`}
                   />
 
                   {/* Integrated Mode Selector Bar (single horizontal swipe rail on mobile) & Symmetric Send Button */}
@@ -1277,7 +1292,7 @@ export default function HomePage() {
                     <div
                       role="group"
                       aria-label="Pilih mode pencarian BPS"
-                      className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap"
+                      className="no-scrollbar flex min-w-0 flex-1 touch-pan-x flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain sm:flex-wrap"
                     >
                       {LANDING_MODE_CHIPS.map((chip) => {
                         const isSelected = activeHeroSkillCommand === chip.command;

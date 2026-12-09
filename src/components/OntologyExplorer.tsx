@@ -872,7 +872,7 @@ export function OntologyExplorer({
             </div>
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
-              <div className={`${PANEL} overflow-hidden lg:col-span-8`}>
+              <div className={`${PANEL} order-1 overflow-hidden lg:order-2 lg:col-span-8`}>
                 <OntologyGraph3D
                   nodes={rawNodes}
                   edges={rawEdges}
@@ -916,7 +916,7 @@ export function OntologyExplorer({
               {/* Inspektor konsep */}
               <aside
                 aria-label="Detail konsep terpilih"
-                className={`${PANEL} space-y-5 overflow-y-auto p-6 sm:p-7 lg:col-span-4 lg:max-h-[632px]`}
+                className={`${PANEL} order-2 space-y-5 overflow-y-auto p-6 sm:p-7 lg:order-1 lg:col-span-4 lg:max-h-[632px]`}
               >
                 {selectedNode && (
                   <>

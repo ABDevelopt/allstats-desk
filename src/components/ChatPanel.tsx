@@ -714,6 +714,7 @@ export function ChatPanel({
   hasFloatingResultToggle = false,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
+  const [isInputScrollable, setIsInputScrollable] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -730,6 +731,7 @@ export function ChatPanel({
         el.focus();
         el.style.height = "auto";
         el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+        setIsInputScrollable(el.scrollHeight > el.clientHeight + 2);
       }
     });
   }, [externalDraft, onExternalDraftConsumed]);
@@ -768,6 +770,7 @@ export function ChatPanel({
     const trimmed = input.trim();
     if (!trimmed || isLoading) return;
     setInput("");
+    setIsInputScrollable(false);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -1200,7 +1203,9 @@ export function ChatPanel({
       {/* Bottom-Anchored Floating Composer (never inside scroll container, stays fixed at bottom on mobile) */}
       <form
         onSubmit={handleSubmit}
-        className={`relative z-20 shrink-0 bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/95 to-transparent pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] [scrollbar-gutter:stable] sm:pt-3 sm:pb-3 ${horizontalGutterClass}`}
+        className={`relative z-20 shrink-0 overscroll-none bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/95 to-transparent pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] [scrollbar-gutter:stable] sm:pt-3 sm:pb-3 ${
+          !slashMenu.isOpen && !isInputScrollable ? "touch-none" : ""
+        } ${horizontalGutterClass}`}
       >
         <div
           ref={slashMenu.containerRef}
@@ -1221,10 +1226,16 @@ export function ChatPanel({
               ref={textareaRef}
               rows={2}
               value={input}
+              onFocus={() => {
+                if (typeof window !== "undefined" && window.scrollY !== 0) {
+                  window.scrollTo(0, 0);
+                }
+              }}
               onChange={(e) => {
                 setInput(e.target.value);
                 e.currentTarget.style.height = "auto";
                 e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 220)}px`;
+                setIsInputScrollable(e.currentTarget.scrollHeight > e.currentTarget.clientHeight + 2);
               }}
               onKeyDown={handleKeyDown}
               disabled={isLoading}
@@ -1239,9 +1250,11 @@ export function ChatPanel({
               }
               placeholder="Tanyakan statistik BPS atau ketik / untuk perintah..."
               aria-label="Ketik pertanyaan statistik BPS"
-              className="min-h-[54px] max-h-[220px] w-full resize-none bg-transparent py-1 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/85 focus:outline-none sm:min-h-[64px] sm:text-[15.5px]"
+              className={`min-h-[54px] max-h-[220px] w-full resize-none overscroll-contain bg-transparent py-1 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/85 focus:outline-none sm:min-h-[64px] sm:text-[15.5px] ${
+                isInputScrollable ? "touch-pan-y" : "touch-none"
+              }`}
             />
-            <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)]/70 pt-1.5">
+            <div className="mt-1.5 flex touch-none items-center justify-between gap-2 border-t border-[var(--border-subtle)]/70 pt-1.5">
               <div className="flex min-w-0 items-center gap-2">
                 <button
                   type="button"
