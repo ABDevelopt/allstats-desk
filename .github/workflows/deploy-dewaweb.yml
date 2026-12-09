@@ -30,6 +30,10 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        env:
+          # Skip huge CUDA 12 / TensorRT binary downloads on CPU-only CI runners;
+          # CPU ONNX Runtime binaries are already bundled in onnxruntime-node.
+          ONNXRUNTIME_NODE_INSTALL: skip
         run: npm ci
 
       - name: Audit production dependencies

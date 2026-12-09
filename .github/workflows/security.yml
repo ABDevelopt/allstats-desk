@@ -61,6 +61,9 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        env:
+          # Skip CUDA 12 / TensorRT binary downloads during CI npm ci.
+          ONNXRUNTIME_NODE_INSTALL: skip
         run: npm ci
 
       - name: Run npm audit (production dependencies, high+)
