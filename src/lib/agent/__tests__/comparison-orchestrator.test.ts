@@ -25,9 +25,25 @@ const mockGetDynamicData = vi.fn();
 const mockGetDynamicDimensions = vi.fn();
 const mockDynamicDataToTableAndChart = vi.fn();
 const mockListPublications = vi.fn();
+const mockGetPublicationDetail = vi.fn();
+const mockResolvePublicationMetadata = vi.fn();
 const mockListPressReleases = vi.fn();
 const mockGetStrategicIndicators = vi.fn();
 const mockSearchBpsContent = vi.fn();
+const mockListCsaTables = vi.fn();
+const mockGetCsaTableDetail = vi.fn();
+
+vi.mock("@/lib/bps/domain-resolver", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/bps/domain-resolver")>(
+    "@/lib/bps/domain-resolver",
+  );
+  return {
+    ...actual,
+    getAllDomains: vi.fn(async () => actual.FALLBACK_DOMAINS),
+    resolveDomainFromQuery: async (query: string) =>
+      actual.resolveLocalDomainFromQuery(query),
+  };
+});
 
 vi.mock("@/lib/bps/webapi", async () => {
   const actual = await vi.importActual<typeof import("@/lib/bps/webapi")>("@/lib/bps/webapi");
@@ -42,11 +58,32 @@ vi.mock("@/lib/bps/webapi", async () => {
     dynamicDataToTableAndChart: (...args: unknown[]) =>
       mockDynamicDataToTableAndChart(...args),
     listPublications: (...args: unknown[]) => mockListPublications(...args),
+    getPublicationDetail: (...args: unknown[]) => mockGetPublicationDetail(...args),
+    resolvePublicationMetadata: (...args: unknown[]) =>
+      mockResolvePublicationMetadata(...args),
     listPressReleases: (...args: unknown[]) => mockListPressReleases(...args),
     getStrategicIndicators: (...args: unknown[]) => mockGetStrategicIndicators(...args),
     searchBpsContent: (...args: unknown[]) => mockSearchBpsContent(...args),
+    listCsaTables: (...args: unknown[]) => mockListCsaTables(...args),
+    getCsaTableDetail: (...args: unknown[]) => mockGetCsaTableDetail(...args),
   };
 });
+
+vi.mock("@/lib/bps/pdf-extractor", () => ({
+  extractTableFromPublicationPdf: vi.fn().mockResolvedValue({
+    summary: "",
+    tables: [],
+    matchedPageNumbers: [],
+    totalPages: 0,
+    excerpts: [],
+  }),
+  extractPublicationCatalogAndPrimaryTables: vi.fn().mockResolvedValue({
+    catalog: [],
+    tables: [],
+    matchedPageNumbers: [],
+    totalPages: 0,
+  }),
+}));
 
 vi.mock("@/lib/bps/scraper", async () => {
   const actual = await vi.importActual<typeof import("@/lib/bps/scraper")>("@/lib/bps/scraper");
@@ -80,12 +117,21 @@ describe("/banding end-to-end orchestrator flows", () => {
     mockGetDynamicData.mockResolvedValue(null);
     mockGetDynamicDimensions.mockResolvedValue({ vervar: [], turvar: [], th: [], turtahun: [] });
     mockListPublications.mockResolvedValue([]);
+    mockGetPublicationDetail.mockResolvedValue(null);
+    mockResolvePublicationMetadata.mockResolvedValue(null);
     mockListPressReleases.mockResolvedValue([]);
     mockGetStrategicIndicators.mockResolvedValue([]);
     mockSearchBpsContent.mockResolvedValue([]);
+    mockListCsaTables.mockResolvedValue([]);
+    mockGetCsaTableDetail.mockResolvedValue(null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("Network fetch disabled in unit test")),
+    );
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     process.env = { ...origEnv };
   });
 

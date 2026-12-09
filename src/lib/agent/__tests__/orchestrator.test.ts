@@ -44,10 +44,12 @@ const mockSearchStaticTables = vi.fn();
 const mockGetStaticTableDetail = vi.fn();
 const mockListDynamicVars = vi.fn();
 const mockSearchRankedDynamicVars = vi.fn();
+const mockGetDynamicDimensions = vi.fn();
 const mockGetDynamicData = vi.fn();
 const mockDynamicDataToTableAndChart = vi.fn();
 const mockListPublications = vi.fn();
 const mockGetPublicationDetail = vi.fn();
+const mockResolvePublicationMetadata = vi.fn();
 const mockListPressReleases = vi.fn();
 const mockGetStrategicIndicators = vi.fn();
 const mockSearchBpsContent = vi.fn();
@@ -66,12 +68,16 @@ vi.mock("@/lib/bps/webapi", async () => {
     listDynamicVars: (...args: unknown[]) => mockListDynamicVars(...args),
     searchRankedDynamicVars: (...args: unknown[]) =>
       mockSearchRankedDynamicVars(...args),
+    getDynamicDimensions: (...args: unknown[]) =>
+      mockGetDynamicDimensions(...args),
     getDynamicData: (...args: unknown[]) => mockGetDynamicData(...args),
     dynamicDataToTableAndChart: (...args: unknown[]) =>
       mockDynamicDataToTableAndChart(...args),
     listPublications: (...args: unknown[]) => mockListPublications(...args),
     getPublicationDetail: (...args: unknown[]) =>
       mockGetPublicationDetail(...args),
+    resolvePublicationMetadata: (...args: unknown[]) =>
+      mockResolvePublicationMetadata(...args),
     listPressReleases: (...args: unknown[]) => mockListPressReleases(...args),
     getStrategicIndicators: (...args: unknown[]) =>
       mockGetStrategicIndicators(...args),
@@ -82,9 +88,12 @@ vi.mock("@/lib/bps/webapi", async () => {
 });
 
 const mockExtractTableFromPublicationPdf = vi.fn();
+const mockExtractPublicationCatalogAndPrimaryTables = vi.fn();
 vi.mock("@/lib/bps/pdf-extractor", () => ({
   extractTableFromPublicationPdf: (...args: unknown[]) =>
     mockExtractTableFromPublicationPdf(...args),
+  extractPublicationCatalogAndPrimaryTables: (...args: unknown[]) =>
+    mockExtractPublicationCatalogAndPrimaryTables(...args),
 }));
 
 const mockGlobalSearchBps = vi.fn();
@@ -275,12 +284,26 @@ describe("BPS Agent Orchestrator & Tools", () => {
       total: 1,
     });
     mockGetDynamicData.mockResolvedValue(SAMPLE_DYNAMIC_DATA);
+    mockGetDynamicDimensions.mockResolvedValue({
+      vervar: [],
+      turvar: [],
+      th: [],
+      turtahun: [],
+    });
     mockDynamicDataToTableAndChart.mockReturnValue({
       table: SAMPLE_DYNAMIC_TABLE,
       chart: SAMPLE_CHART,
     });
     mockListPublications.mockResolvedValue([SAMPLE_PUBLICATION]);
     mockGetPublicationDetail.mockResolvedValue(SAMPLE_PUBLICATION);
+    mockResolvePublicationMetadata.mockImplementation(
+      async (domain: string, options?: { pubId?: string }) => {
+        if (options?.pubId) {
+          return mockGetPublicationDetail(domain, options.pubId);
+        }
+        return null;
+      },
+    );
     mockListPressReleases.mockResolvedValue([SAMPLE_BRS]);
     mockGetStrategicIndicators.mockResolvedValue([SAMPLE_INDICATOR]);
     mockSearchBpsContent.mockResolvedValue([]);
@@ -293,13 +316,24 @@ describe("BPS Agent Orchestrator & Tools", () => {
       totalPages: 120,
       excerpts: [{ page: 12, excerpt: "Tabel 4.1 Kemiskinan 2025: 6,45%" }],
     });
+    mockExtractPublicationCatalogAndPrimaryTables.mockResolvedValue({
+      catalog: [],
+      tables: [],
+      matchedPageNumbers: [],
+      totalPages: 0,
+    });
     mockGlobalSearchBps.mockResolvedValue([SAMPLE_SEARCH_HIT]);
     mockScrapeStatisticsTables.mockResolvedValue([]);
     mockScrapePublications.mockResolvedValue([]);
     mockScrapePressReleases.mockResolvedValue([]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("Network fetch disabled in unit test")),
+    );
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     process.env = { ...originalEnv };
   });
 
@@ -1001,13 +1035,39 @@ describe("Next.js API Routes", () => {
     });
     mockSearchStaticTables.mockResolvedValue({ items: [], total: 0 });
     mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockGetDynamicDimensions.mockResolvedValue({
+      vervar: [],
+      turvar: [],
+      th: [],
+      turtahun: [],
+    });
     mockListPublications.mockResolvedValue([]);
+    mockGetPublicationDetail.mockResolvedValue(null);
+    mockResolvePublicationMetadata.mockResolvedValue(null);
     mockListPressReleases.mockResolvedValue([]);
     mockGetStrategicIndicators.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockListCsaTables.mockResolvedValue([]);
+    mockGetCsaTableDetail.mockResolvedValue(null);
+    mockExtractPublicationCatalogAndPrimaryTables.mockResolvedValue({
+      catalog: [],
+      tables: [],
+      matchedPageNumbers: [],
+      totalPages: 0,
+    });
     mockGlobalSearchBps.mockResolvedValue([]);
     mockScrapeStatisticsTables.mockResolvedValue([]);
     mockScrapePublications.mockResolvedValue([]);
     mockScrapePressReleases.mockResolvedValue([]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("Network fetch disabled in unit test")),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("POST /api/chat validates input and returns 200 payload", async () => {
@@ -1160,12 +1220,26 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
       total: 1,
     });
     mockGetDynamicData.mockResolvedValue(SAMPLE_DYNAMIC_DATA);
+    mockGetDynamicDimensions.mockResolvedValue({
+      vervar: [],
+      turvar: [],
+      th: [],
+      turtahun: [],
+    });
     mockDynamicDataToTableAndChart.mockReturnValue({
       table: SAMPLE_DYNAMIC_TABLE,
       chart: SAMPLE_CHART,
     });
     mockListPublications.mockResolvedValue([SAMPLE_PUBLICATION]);
     mockGetPublicationDetail.mockResolvedValue(SAMPLE_PUBLICATION);
+    mockResolvePublicationMetadata.mockImplementation(
+      async (domain: string, options?: { pubId?: string }) => {
+        if (options?.pubId) {
+          return mockGetPublicationDetail(domain, options.pubId);
+        }
+        return null;
+      },
+    );
     mockListPressReleases.mockResolvedValue([SAMPLE_BRS]);
     mockGetStrategicIndicators.mockResolvedValue([SAMPLE_INDICATOR]);
     mockSearchBpsContent.mockResolvedValue([]);
@@ -1178,13 +1252,24 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
       totalPages: 120,
       excerpts: [],
     });
+    mockExtractPublicationCatalogAndPrimaryTables.mockResolvedValue({
+      catalog: [],
+      tables: [],
+      matchedPageNumbers: [],
+      totalPages: 0,
+    });
     mockGlobalSearchBps.mockResolvedValue([SAMPLE_SEARCH_HIT]);
     mockScrapeStatisticsTables.mockResolvedValue([]);
     mockScrapePublications.mockResolvedValue([]);
     mockScrapePressReleases.mockResolvedValue([]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("Network fetch disabled in unit test")),
+    );
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     process.env = { ...originalEnv };
   });
 
