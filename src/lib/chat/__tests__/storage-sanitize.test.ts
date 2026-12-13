@@ -121,6 +121,70 @@ describe("Chat storage sanitization & history helpers", () => {
     expect(summarizePayloadCompact(payload)).toBe("1 tabel, 1 grafik, 1 sumber");
   });
 
+  it("preserves valid relatedConcepts and drops malformed entries across storage roundtrips", () => {
+    const clean = sanitizeStoredPayload({
+      answer: "Kemiskinan dihitung dari Garis Kemiskinan.",
+      mode: "gemini",
+      tables: [],
+      charts: [],
+      resources: [],
+      sources: [],
+      relatedConcepts: [
+        {
+          id: "bps:kemiskinan",
+          label: "Kemiskinan",
+          domain: "poverty-welfare",
+          summary: "Penduduk dengan pengeluaran di bawah Garis Kemiskinan.",
+          confusedWith: ["Ketimpangan (Gini Ratio)"],
+        },
+        { id: "missing-label" },
+        { label: "Missing ID" },
+        null,
+      ],
+    });
+
+    expect(clean?.relatedConcepts).toEqual([
+      {
+        id: "bps:kemiskinan",
+        label: "Kemiskinan",
+        domain: "poverty-welfare",
+        summary: "Penduduk dengan pengeluaran di bawah Garis Kemiskinan.",
+        confusedWith: ["Ketimpangan (Gini Ratio)"],
+      },
+    ]);
+
+    const capped = sanitizeStoredPayload({
+      answer: "Banyak konsep",
+      mode: "fallback",
+      tables: [],
+      charts: [],
+      resources: [],
+      sources: [],
+      relatedConcepts: Array.from({ length: 15 }, (_, idx) => ({
+        id: `bps:extra_${idx}`,
+        label: `Konsep Ekstra ${idx}`,
+      })),
+    });
+    expect(capped?.relatedConcepts).toHaveLength(10);
+
+    const protoPoison = JSON.parse(
+      '{"answer":"Ok","mode":"fallback","tables":[],"charts":[],"resources":[],"sources":[],"relatedConcepts":[{"id":"bps:a","label":"A","__proto__":{"polluted":true}}]}',
+    ) as Record<string, unknown>;
+    const cleanPoison = sanitizeStoredPayload(protoPoison);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(cleanPoison?.relatedConcepts).toEqual([{ id: "bps:a", label: "A" }]);
+
+    const msg = sanitizeStoredMessage({
+      id: "m-assist-1",
+      role: "assistant",
+      content: "Ringkasan",
+      createdAt: "2026-12-07T00:00:00Z",
+      payload: clean,
+    });
+    expect(msg?.payload?.relatedConcepts).toHaveLength(1);
+    expect(msg?.payload?.relatedConcepts?.[0]?.id).toBe("bps:kemiskinan");
+  });
+
   it("returns empty thread list gracefully when IndexedDB is unavailable in Node", async () => {
     const threads = await listThreads();
     expect(Array.isArray(threads)).toBe(true);

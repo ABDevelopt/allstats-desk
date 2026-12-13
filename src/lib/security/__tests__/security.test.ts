@@ -650,6 +650,18 @@ describe("Security Regression Suite", () => {
       expect("sqlitePath" in statsBody).toBe(false);
       expect(JSON.stringify(statsBody)).not.toContain("sqlitePath");
 
+      const summaryRes = await getOntology(
+        new Request("http://localhost:3050/api/ontology?summary=1"),
+      );
+      expect(summaryRes.status).toBe(200);
+      const summaryBody = (await summaryRes.json()) as {
+        stats?: Record<string, unknown>;
+      };
+      const summaryJson = JSON.stringify(summaryBody);
+      expect("sqlitePath" in (summaryBody.stats ?? {})).toBe(false);
+      expect(summaryJson).not.toContain("sqlitePath");
+      expect(summaryJson).not.toContain(".sqlite");
+
       const listRes = await getOntology(
         new Request(
           "http://localhost:3050/api/ontology?tier=all&limit=99999&offset=999999",

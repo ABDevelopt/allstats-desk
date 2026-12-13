@@ -45,6 +45,22 @@ describe("GET /api/ontology", () => {
     expect(body.stats.totalConcepts).toBe(BPS_ONTOLOGY_CONCEPTS.length);
   });
 
+  it("returns summary with classification categories and hides sqlitePath when summary=1", async () => {
+    const res = await GET(
+      new Request("http://localhost:3050/api/ontology?summary=1"),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      stats: Record<string, unknown>;
+      kbli2025Categories: unknown[];
+      kbji2026Groups: unknown[];
+    };
+    expect(body.stats).toBeDefined();
+    expect("sqlitePath" in body.stats).toBe(false);
+    expect(Array.isArray(body.kbli2025Categories)).toBe(true);
+    expect(Array.isArray(body.kbji2026Groups)).toBe(true);
+  });
+
   it("rejects unsupported export format with HTTP 400", async () => {
     const res = await GET(
       new Request("http://localhost:3050/api/ontology?format=xml"),

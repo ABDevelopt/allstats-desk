@@ -1,12 +1,15 @@
 "use client";
 
 import { ViewTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import {
   BarChart2,
+  Loader2,
   MessageSquare,
+  Network,
   PanelLeft,
   PanelLeftClose,
   PanelRight,
@@ -60,6 +63,22 @@ import {
   type ResultTurnOption,
 } from "@/components/ResultPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
+
+const EmbeddedOntologyPanel = dynamic(
+  () => import("@/components/EmbeddedOntologyPanel").then((m) => m.EmbeddedOntologyPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        className="flex h-full min-h-[320px] items-center justify-center gap-2.5 bg-[var(--bg-app)] p-6 text-sm text-[var(--text-secondary)]"
+      >
+        <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+        <span>Memuat Knowledge Graph...</span>
+      </div>
+    ),
+  },
+);
 import {
   openCommandPalette,
   PENDING_COMMAND_DRAFT_KEY,
@@ -147,6 +166,8 @@ export default function HomePage() {
   const [mobilePane, setMobilePane] = useState<"chat" | "result">("chat");
   const [activeResultTab, setActiveResultTab] = useState<ResultTab>("tables");
   const [preserveResultTab, setPreserveResultTab] = useState(false);
+  const [rightPaneOntologyConceptId, setRightPaneOntologyConceptId] = useState<string | null>(null);
+  const [ontologyFocusKey, setOntologyFocusKey] = useState(0);
   const [chatPaneWidth, setChatPaneWidth] = useState<number>(42);
   const [isResizingPane, setIsResizingPane] = useState(false);
   const [animateStage, setAnimateStage] = useState(false);
@@ -556,6 +577,7 @@ export default function HomePage() {
     setMessages(messagesWithUser);
     setTypingMessageId(null);
     setPreserveResultTab(false);
+    setRightPaneOntologyConceptId(null);
     setLiveProgressEvents([]);
     setIsLoading(true);
 
@@ -837,6 +859,7 @@ export default function HomePage() {
   };
 
   const handleSelectResultTurn = (messageId: string) => {
+    setRightPaneOntologyConceptId(null);
     setPreserveResultTab(true);
     setActiveMessageId(messageId);
     if (activeThreadId) {
@@ -853,6 +876,7 @@ export default function HomePage() {
   };
 
   const handleOpenResultTab = (messageId: string, tab: ResultTab) => {
+    setRightPaneOntologyConceptId(null);
     setPreserveResultTab(true);
     setActiveMessageId(messageId);
     setActiveResultTab(tab);
@@ -865,6 +889,22 @@ export default function HomePage() {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
       setMobilePane("result");
     }
+  };
+
+  const handleOpenOntologyConcept = (conceptId: string) => {
+    setRightPaneOntologyConceptId(conceptId);
+    setOntologyFocusKey((prev) => prev + 1);
+    if (isResultPanelHiddenDesktop) {
+      handleToggleDesktopResultPanel(false);
+    }
+    setMobilePane("result");
+  };
+
+  const handleAskFromEmbeddedOntology = (query: string) => {
+    setRightPaneOntologyConceptId(null);
+    setIsResultPanelMaximized(false);
+    setMobilePane("chat");
+    void handleSendMessage(query);
   };
 
   const handleSelectCitation = (messageId: string) => {
@@ -891,6 +931,7 @@ export default function HomePage() {
     setHistoryToken(null);
     setTypingMessageId(null);
     setPreserveResultTab(false);
+    setRightPaneOntologyConceptId(null);
     setIsResultPanelMaximized(false);
     setMobilePane("chat");
   };
@@ -912,6 +953,7 @@ export default function HomePage() {
     setHistoryToken(snapshot.historyToken);
     setTypingMessageId(null);
     setPendingChatDraft(null);
+    setRightPaneOntologyConceptId(null);
     if (snapshot.activeResultTab) {
       setPreserveResultTab(true);
       setActiveResultTab(snapshot.activeResultTab);
@@ -932,6 +974,7 @@ export default function HomePage() {
       setActiveMessageId(null);
       setHistoryToken(null);
       setTypingMessageId(null);
+      setRightPaneOntologyConceptId(null);
       setMobilePane("chat");
     }
     toast.info("Percakapan dihapus dari riwayat.");
@@ -1113,12 +1156,21 @@ export default function HomePage() {
                     : "text-[var(--text-secondary)]"
                 }`}
               >
-                <BarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Panel Hasil</span>
-                {resultBadgeCount > 0 && (
-                  <span className="rounded-[6px] bg-[#003c80] px-2 py-0.5 text-[13px] tabular-nums text-white dark:bg-[#00669e]">
-                    {resultBadgeCount}
-                  </span>
+                {rightPaneOntologyConceptId !== null ? (
+                  <>
+                    <Network className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Knowledge Graph</span>
+                  </>
+                ) : (
+                  <>
+                    <BarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Panel Hasil</span>
+                    {resultBadgeCount > 0 && (
+                      <span className="rounded-[6px] bg-[#003c80] px-2 py-0.5 text-[13px] tabular-nums text-white dark:bg-[#00669e]">
+                        {resultBadgeCount}
+                      </span>
+                    )}
+                  </>
                 )}
                 {mobilePane === "result" && (
                   <motion.span
@@ -1483,6 +1535,8 @@ export default function HomePage() {
                   onSelectCitation={handleSelectCitation}
                   onSelectTables={handleSelectTables}
                   onOpenResultTab={handleOpenResultTab}
+                  activeOntologyConceptId={rightPaneOntologyConceptId}
+                  onOpenOntologyConcept={handleOpenOntologyConcept}
                   hasFloatingSidebarToggle={false}
                   hasFloatingResultToggle={isResultPanelHiddenDesktop}
                 />
@@ -1583,22 +1637,37 @@ export default function HomePage() {
                     : "lg:translate-x-0 lg:opacity-100"
                 }`}
               >
-                <ResultPanel
-                  payload={activePayload}
-                  isLoading={isLoading}
-                  activeTab={activeResultTab}
-                  onTabChange={handleResultTabChange}
-                  resultTurns={resultTurns}
-                  activeMessageId={activeMessageId}
-                  onSelectResultTurn={handleSelectResultTurn}
-                  preserveActiveTab={preserveResultTab}
-                  isResultPanelHiddenDesktop={isResultPanelHiddenDesktop}
-                  onToggleResultPanelDesktop={() =>
-                    handleToggleDesktopResultPanel(!isResultPanelHiddenDesktop)
-                  }
-                  isMaximized={isResultPanelMaximized}
-                  onToggleMaximize={() => setIsResultPanelMaximized((prev) => !prev)}
-                />
+                {rightPaneOntologyConceptId !== null ? (
+                  <EmbeddedOntologyPanel
+                    conceptId={rightPaneOntologyConceptId}
+                    focusRequestKey={ontologyFocusKey}
+                    isMaximized={isResultPanelMaximized}
+                    isResultPanelHiddenDesktop={isResultPanelHiddenDesktop}
+                    onClose={() => setRightPaneOntologyConceptId(null)}
+                    onToggleMaximize={() => setIsResultPanelMaximized((prev) => !prev)}
+                    onToggleResultPanelDesktop={() =>
+                      handleToggleDesktopResultPanel(!isResultPanelHiddenDesktop)
+                    }
+                    onAskQuery={handleAskFromEmbeddedOntology}
+                  />
+                ) : (
+                  <ResultPanel
+                    payload={activePayload}
+                    isLoading={isLoading}
+                    activeTab={activeResultTab}
+                    onTabChange={handleResultTabChange}
+                    resultTurns={resultTurns}
+                    activeMessageId={activeMessageId}
+                    onSelectResultTurn={handleSelectResultTurn}
+                    preserveActiveTab={preserveResultTab}
+                    isResultPanelHiddenDesktop={isResultPanelHiddenDesktop}
+                    onToggleResultPanelDesktop={() =>
+                      handleToggleDesktopResultPanel(!isResultPanelHiddenDesktop)
+                    }
+                    isMaximized={isResultPanelMaximized}
+                    onToggleMaximize={() => setIsResultPanelMaximized((prev) => !prev)}
+                  />
+                )}
               </div>
             </motion.div>
             </div>

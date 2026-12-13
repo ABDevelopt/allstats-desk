@@ -1,4 +1,5 @@
 import type {
+  AgentOntologyLink,
   AgentPreferredTab,
   AgentResponsePayload,
   AgentSourceCitation,
@@ -342,6 +343,30 @@ function sanitizeStoredDomain(raw: unknown): BpsDomain | undefined {
   };
 }
 
+function sanitizeStoredOntologyLink(raw: unknown): AgentOntologyLink | null {
+  if (!isPlainRecord(raw)) return null;
+  const id = readRequiredString(raw.id, 128);
+  const label = readRequiredString(raw.label, 200);
+  if (!id || !label) return null;
+
+  const domain = readOptionalString(raw.domain, 80);
+  const summary = readOptionalString(raw.summary, 600);
+  const confusedWith = Array.isArray(raw.confusedWith)
+    ? raw.confusedWith
+        .slice(0, 10)
+        .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+        .map((item) => item.trim().slice(0, 120))
+    : undefined;
+
+  return {
+    id,
+    label,
+    ...(domain ? { domain } : {}),
+    ...(summary ? { summary } : {}),
+    ...(confusedWith && confusedWith.length > 0 ? { confusedWith } : {}),
+  };
+}
+
 export function sanitizeStoredPayload(raw: unknown): AgentResponsePayload | undefined {
   if (!isPlainRecord(raw)) return undefined;
   if (typeof raw.answer !== "string") return undefined;
@@ -429,6 +454,12 @@ export function sanitizeStoredPayload(raw: unknown): AgentResponsePayload | unde
         })
         .filter((x): x is BpsPdfTableCatalogItem => x !== null)
     : undefined;
+  const relatedConcepts = Array.isArray(raw.relatedConcepts)
+    ? raw.relatedConcepts
+        .slice(0, 10)
+        .map(sanitizeStoredOntologyLink)
+        .filter((c): c is AgentOntologyLink => c !== null)
+    : undefined;
 
   return {
     answer,
@@ -444,6 +475,7 @@ export function sanitizeStoredPayload(raw: unknown): AgentResponsePayload | unde
     ...(activeSkill ? { activeSkill } : {}),
     ...(featuredPublication ? { featuredPublication } : {}),
     ...(pdfTableCatalog && pdfTableCatalog.length > 0 ? { pdfTableCatalog } : {}),
+    ...(relatedConcepts && relatedConcepts.length > 0 ? { relatedConcepts } : {}),
   };
 }
 

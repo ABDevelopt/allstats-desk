@@ -39,6 +39,7 @@ export interface OntologyGraph3DProps {
   fitSignal: number;
   getNodeColor: (domain: string, dark: boolean) => string;
   onSummaryChange?: (summary: string) => void;
+  compact?: boolean;
 }
 
 interface SimNode3D extends Graph3DNode {
@@ -258,6 +259,7 @@ export function OntologyGraph3D({
   fitSignal,
   getNodeColor,
   onSummaryChange,
+  compact = false,
 }: OntologyGraph3DProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -1046,9 +1048,13 @@ export function OntologyGraph3D({
     onSelect(target.id);
   };
 
+  const inlineHeightClass = compact
+    ? "h-[340px] sm:h-[400px]"
+    : "h-[420px] sm:h-[560px]";
+
   if (webglError) {
     return (
-      <div className="flex h-[420px] items-center justify-center p-6 text-center text-sm text-[var(--text-secondary)] sm:h-[560px]">
+      <div className={`flex ${inlineHeightClass} items-center justify-center p-6 text-center text-sm text-[var(--text-secondary)]`}>
         Graf 3D memerlukan dukungan WebGL pada peramban Anda. Gunakan tab Cari Standar, KBLI 2025,
         atau KBJI 2026 untuk menelusuri knowledge graph.
       </div>
@@ -1067,7 +1073,7 @@ export function OntologyGraph3D({
           ? "fixed inset-0 z-50 h-dvh w-screen"
           : isNativeFs
             ? "relative isolate h-screen w-screen"
-            : "relative isolate z-0 h-[420px] w-full sm:h-[560px]"
+            : `relative isolate z-0 w-full ${inlineHeightClass}`
       } overflow-hidden bg-[var(--bg-surface)] select-none ${FOCUS}`}
     >
       <div

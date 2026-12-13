@@ -7,6 +7,7 @@ import {
   resolveBpsOntology,
 } from "@/lib/bps/ontology";
 import {
+  getOntologyClassificationSummary,
   getOntologyStoreStats,
   listOntologyRecordsFromStore,
   lookupBpsKnowledge,
@@ -33,6 +34,7 @@ const ontologyQuerySchema = z.object({
     .optional(),
   tier: z.enum(["core", "standard", "classification", "all"]).default("core"),
   stats: z.boolean().default(false),
+  summary: z.boolean().default(false),
   format: z.string().trim().toLowerCase().max(24).default("jsonld"),
   download: z.boolean().default(false),
   limit: z.number().int().min(MIN_LIMIT).max(MAX_LIMIT).optional(),
@@ -86,6 +88,7 @@ export async function GET(req: Request): Promise<NextResponse> {
     scheme: rawScheme,
     tier: rawTier,
     stats: searchParams.get("stats") === "1",
+    summary: searchParams.get("summary") === "1",
     format: rawFormat,
     download: searchParams.get("download") === "1",
     limit: parseCappedInt(searchParams.get("limit"), MIN_LIMIT, MAX_LIMIT),
@@ -105,6 +108,7 @@ export async function GET(req: Request): Promise<NextResponse> {
     scheme,
     tier,
     stats: statsOnly,
+    summary,
     format,
     download,
     limit,
@@ -115,6 +119,16 @@ export async function GET(req: Request): Promise<NextResponse> {
     return NextResponse.json(getPublicOntologyStoreStats(), {
       headers: { "Cache-Control": "public, max-age=300" },
     });
+  }
+
+  if (summary) {
+    return NextResponse.json(
+      {
+        stats: getPublicOntologyStoreStats(),
+        ...getOntologyClassificationSummary(),
+      },
+      { headers: { "Cache-Control": "public, max-age=300" } },
+    );
   }
 
   if (code) {

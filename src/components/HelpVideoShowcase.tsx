@@ -4,6 +4,15 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Film, Play, RotateCw } from "lucide-react";
 import { markInternalQueryNavigation } from "@/lib/security/client-url";
+import {
+  BTN_NEUTRAL,
+  BTN_PRIMARY,
+  CHIP,
+  CHIP_OFF,
+  CHIP_ON,
+  FOCUS,
+  PANEL,
+} from "@/lib/ui/styles";
 
 export type HelpDemoId =
   | "demo-tabel-dinamis"
@@ -141,10 +150,10 @@ export function HelpVideoShowcase({
   return (
     <section
       aria-labelledby="video-guide-heading"
-      className={`rounded-[18px] bg-[var(--bg-surface)] p-3.5 shadow-[var(--surface-shadow)] sm:p-6 ${className}`.trim()}
+      className={`${PANEL} min-w-0 overflow-hidden p-4 shadow-[var(--surface-shadow)] sm:p-6 ${className}`.trim()}
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2
             id="video-guide-heading"
             className="text-base font-bold text-[var(--text-primary)] sm:text-lg"
@@ -154,7 +163,7 @@ export function HelpVideoShowcase({
           <Link
             href={`/?q=${encodeURIComponent(activeScenario.tryQuery)}`}
             onClick={() => markInternalQueryNavigation(activeScenario.tryQuery)}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[10px] bg-[#003c80] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] dark:bg-[#00669e] dark:hover:bg-[#005280] dark:focus-visible:ring-[#0093dd]"
+            className={`${BTN_PRIMARY} w-full shrink-0 sm:w-auto`}
           >
             Coba Alur Ini
           </Link>
@@ -164,7 +173,7 @@ export function HelpVideoShowcase({
         <div
           role="tablist"
           aria-label="Pilih video panduan"
-          className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
+          className="no-scrollbar flex min-w-0 touch-pan-x flex-nowrap gap-2 overflow-x-auto overscroll-x-contain pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
         >
           {HELP_DEMO_SCENARIOS.map((scenario) => {
             const isSelected = scenario.id === activeScenario.id;
@@ -175,11 +184,7 @@ export function HelpVideoShowcase({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => handleSelectScenario(scenario.id)}
-                className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-[#0093dd] sm:px-4 ${
-                  isSelected
-                    ? "bg-[#003c80] text-white shadow-sm dark:bg-[#00669e]"
-                    : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
-                }`}
+                className={`${CHIP} font-semibold ${isSelected ? `${CHIP_ON} shadow-sm` : CHIP_OFF}`}
               >
                 <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{scenario.tabLabel}</span>
@@ -193,7 +198,7 @@ export function HelpVideoShowcase({
           {hasVideoError ? (
             <div
               role="status"
-              className="flex aspect-video w-full flex-col items-center justify-center gap-3 bg-[var(--bg-elevated)] px-6 py-8 text-center"
+              className="flex min-h-[240px] w-full flex-col items-center justify-center gap-3 bg-[var(--bg-elevated)] px-4 py-6 text-center sm:aspect-video sm:px-6 sm:py-8"
             >
               <Film
                 className="h-8 w-8 text-[#003c80] dark:text-sky-300"
@@ -213,7 +218,7 @@ export function HelpVideoShowcase({
                 <button
                   type="button"
                   onClick={handleRetryVideo}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] shadow-sm transition hover:bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                  className={BTN_NEUTRAL}
                 >
                   <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Muat Ulang</span>
@@ -221,7 +226,7 @@ export function HelpVideoShowcase({
                 <Link
                   href={`/?q=${encodeURIComponent(activeScenario.tryQuery)}`}
                   onClick={() => markInternalQueryNavigation(activeScenario.tryQuery)}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-[#003c80] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:bg-[#00669e] dark:hover:bg-[#005280] dark:focus-visible:ring-[#0093dd]"
+                  className={BTN_PRIMARY}
                 >
                   Coba Alur Ini
                 </Link>
@@ -251,7 +256,7 @@ export function HelpVideoShowcase({
 
         {/* Scenario Description + Clickable Chapter Timestamps */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-          <div className="space-y-1.5 lg:col-span-5">
+          <div className="min-w-0 space-y-1.5 lg:col-span-5">
             <h3 className="text-sm font-bold text-[var(--text-primary)]">
               {activeScenario.title}
             </h3>
@@ -260,7 +265,7 @@ export function HelpVideoShowcase({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2 lg:col-span-7 lg:justify-end">
+          <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap lg:col-span-7 lg:justify-end">
             {activeScenario.chapters.map((chapter, idx) => {
               const isCurrent = idx === activeChapterIdx;
               return (
@@ -269,7 +274,7 @@ export function HelpVideoShowcase({
                   type="button"
                   onClick={() => handleSeekChapter(chapter.timeSec, idx)}
                   disabled={hasVideoError}
-                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] px-3.5 py-2 text-left text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:opacity-60 ${
+                  className={`inline-flex min-h-[44px] w-full cursor-pointer items-center gap-2 rounded-[10px] px-3.5 py-2 text-left text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto ${FOCUS} ${
                     isCurrent
                       ? "bg-[#003c80]/12 text-[#003c80] ring-1 ring-[#003c80]/30 dark:bg-[#0093dd]/20 dark:text-sky-200 dark:ring-[#0093dd]/40"
                       : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-app)]"

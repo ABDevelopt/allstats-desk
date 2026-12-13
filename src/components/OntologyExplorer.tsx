@@ -8,14 +8,32 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
-import { ArrowLeft, ChevronDown, Download, Loader2, RotateCcw, Search } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Network,
+  PanelRightClose,
+  RotateCcw,
+  Search,
+} from "lucide-react";
 import { markInternalQueryNavigation } from "@/lib/security/client-url";
+import type {
+  ExplorerEdge,
+  ExplorerNode,
+} from "@/lib/bps/ontology/explorer-data";
 import { AppHeader } from "@/components/AppHeader";
 import { LatexFormula } from "@/components/LatexFormula";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   CONCEPT_READING_GUIDES,
   KBLI_2025_MIGRATION_HIGHLIGHTS,
@@ -60,24 +78,7 @@ import {
   TEXT,
 } from "@/lib/ui/styles";
 
-export interface ExplorerNode {
-  id: string;
-  label: string;
-  domain: string;
-  entityKind: "indicator" | "activity";
-  altLabels: string[];
-  hiddenLabels: string[];
-  definition: string;
-  disambiguation: string | null;
-  unit: string | null;
-  sourceSurvey: string | null;
-}
-
-export interface ExplorerEdge {
-  source: string;
-  target: string;
-  rel: "broader" | "narrower" | "hasPart" | "related" | "confusedWith";
-}
+export type { ExplorerEdge, ExplorerNode };
 
 export interface ExplorerKbliCat {
   code: string;
@@ -144,6 +145,14 @@ interface OntologyExplorerProps {
   initialQuery?: string;
   initialKbliCat?: string;
   initialKbjiGroup?: string;
+  embedded?: boolean;
+  focusRequestKey?: number;
+  isMaximized?: boolean;
+  isResultPanelHiddenDesktop?: boolean;
+  onCloseEmbedded?: () => void;
+  onToggleMaximize?: () => void;
+  onToggleResultPanelDesktop?: () => void;
+  onAskQuery?: (query: string) => void;
 }
 
 const GROUPS = {
@@ -242,16 +251,47 @@ function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }
   );
 }
 
+function OntologyQueryAction({
+  query,
+  className,
+  onAskQuery,
+  children,
+}: {
+  query: string;
+  className: string;
+  onAskQuery?: (query: string) => void;
+  children: ReactNode;
+}) {
+  if (onAskQuery) {
+    return (
+      <button type="button" onClick={() => onAskQuery(query)} className={className}>
+        {children}
+      </button>
+    );
+  }
+  return (
+    <Link
+      href={`/?q=${encodeURIComponent(query)}`}
+      onClick={() => markInternalQueryNavigation(query)}
+      className={className}
+    >
+      {children}
+    </Link>
+  );
+}
+
 function DrillPanel({
   scheme,
   rootCode,
   title,
   middleHint,
+  onAskQuery,
 }: {
   scheme: "kbli2025" | "kbji2026";
   rootCode: string;
   title: string;
   middleHint: string;
+  onAskQuery?: (query: string) => void;
 }) {
   const [middle, setMiddle] = useState<LiveClassRecord[] | null>(null);
   const [middleError, setMiddleError] = useState(false);
@@ -308,18 +348,14 @@ function DrillPanel({
           <h2 className={TEXT.h2}>{title}</h2>
           <p className={`mt-1 ${TEXT.meta}`}>{middleHint}</p>
         </div>
-        <Link
-          href={`/?q=${encodeURIComponent(title.replace(/^Kategori\s+[A-Z]:\s*|^Golongan pokok\s+\d+:\s*/i, ""))}`}
-          onClick={() =>
-            markInternalQueryNavigation(
-              title.replace(/^Kategori\s+[A-Z]:\s*|^Golongan pokok\s+\d+:\s*/i, ""),
-            )
-          }
+        <OntologyQueryAction
+          query={title.replace(/^Kategori\s+[A-Z]:\s*|^Golongan pokok\s+\d+:\s*/i, "")}
+          onAskQuery={onAskQuery}
           className={`${BTN_NEUTRAL} shrink-0`}
         >
           <Search className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Cari data terkait</span>
-        </Link>
+        </OntologyQueryAction>
       </div>
 
       {middleError && (
@@ -427,6 +463,14 @@ export function OntologyExplorer({
   initialQuery,
   initialKbliCat,
   initialKbjiGroup,
+  embedded = false,
+  focusRequestKey,
+  isMaximized = false,
+  isResultPanelHiddenDesktop = false,
+  onCloseEmbedded,
+  onToggleMaximize,
+  onToggleResultPanelDesktop,
+  onAskQuery,
 }: OntologyExplorerProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab ?? "graph");
   const [downloadOpen, setDownloadOpen] = useState(false);
@@ -477,8 +521,39 @@ export function OntologyExplorer({
     [rawNodes],
   );
 
+  // Pitfall guard 2: allow parent chat buttons to refocus a concept while embedded panel is open
+  const prevConceptFocusRef = useRef<{ id?: string; key?: number }>({
+    id: initialConceptId,
+    key: focusRequestKey,
+  });
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    const prev = prevConceptFocusRef.current;
+    if (prev.id === initialConceptId && prev.key === focusRequestKey) return;
+    prevConceptFocusRef.current = { id: initialConceptId, key: focusRequestKey };
+    if (initialConceptId && nodeMap.has(initialConceptId)) {
+      setSelectedId(initialConceptId);
+      setActiveTab("graph");
+      setActiveGroup("all");
+      setGraphSearch("");
+      setRelFilter("all");
+    }
+  }, [initialConceptId, focusRequestKey, nodeMap]);
+
+  // Pitfall guard 3: select default KBLI/KBJI categories once async summary finishes loading
+  useEffect(() => {
+    if (selectedKbliCat === null && kbli2025Categories.length > 0) {
+      setSelectedKbliCat(kbli2025Categories[0]!.code);
+    }
+  }, [selectedKbliCat, kbli2025Categories]);
+
+  useEffect(() => {
+    if (selectedKbjiGp === null && kbji2026Groups.length > 0) {
+      setSelectedKbjiGp(kbji2026Groups[0]!.code);
+    }
+  }, [selectedKbjiGp, kbji2026Groups]);
+
+  useEffect(() => {
+    if (embedded || typeof window === "undefined") return;
     const params = new URLSearchParams();
     if (activeTab !== "graph") {
       params.set("tab", activeTab);
@@ -502,6 +577,7 @@ export function OntologyExplorer({
       window.history.replaceState(null, "", nextUrl);
     }
   }, [
+    embedded,
     activeTab,
     selectedId,
     graphSearch,
@@ -665,100 +741,35 @@ export function OntologyExplorer({
     document.getElementById(`tab-${TABS[target].id}`)?.focus();
   };
 
-  return (
-    <div className={PAGE_BG}>
-      <AppHeader
-        subtitle="Knowledge Graph Statistik"
-        navLabel="Navigasi knowledge graph"
-        homeTransitionTypes={["from-ontology"]}
-      >
-        <div className="relative" ref={downloadWrapRef}>
-          {/* <button
-            ref={downloadTriggerRef}
-            type="button"
-            onClick={() => setDownloadOpen((o) => !o)}
-            className={HEADER_BTN}
-            aria-expanded={downloadOpen}
-            aria-haspopup="menu"
-            aria-controls="download-menu"
-          >
-            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Unduh</span>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </button> */}
-          {downloadOpen && (
-            <div
-              id="download-menu"
-              role="menu"
-              aria-label="Format unduhan"
-              className={`${FLOATING} absolute right-0 mt-2 w-52 p-2`}
-            >
-              <a
-                role="menuitem"
-                href="/api/ontology?format=jsonld&download=1"
-                onClick={() => setDownloadOpen(false)}
-                className={`flex min-h-[44px] cursor-pointer items-center rounded-[10px] px-3.5 text-xs font-medium hover:bg-[var(--bg-elevated)] focus-visible:bg-[var(--bg-elevated)] ${FOCUS}`}
-              >
-                SKOS JSON-LD (.jsonld)
-              </a>
-              <a
-                role="menuitem"
-                href="/api/ontology?format=turtle&download=1"
-                onClick={() => setDownloadOpen(false)}
-                className={`flex min-h-[44px] cursor-pointer items-center rounded-[10px] px-3.5 text-xs font-medium hover:bg-[var(--bg-elevated)] focus-visible:bg-[var(--bg-elevated)] ${FOCUS}`}
-              >
-                RDF Turtle (.ttl)
-              </a>
-            </div>
-          )}
-        </div>
+  const useWideSplit = !embedded || Boolean(isMaximized);
 
-        <Link href="/" transitionTypes={["from-ontology"]} className={HEADER_BTN}>
-          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="hidden sm:inline">Pencarian</span>
-          <span className="sr-only sm:hidden">Kembali ke pencarian</span>
-        </Link>
-      </AppHeader>
+  const tabButtonsBar = (
+    <div
+      role="tablist"
+      aria-label="Tampilan knowledge graph"
+      className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto sm:flex-wrap"
+    >
+      {TABS.map((tab, idx) => (
+        <button
+          key={tab.id}
+          id={`tab-${tab.id}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === tab.id}
+          aria-controls={`panel-${tab.id}`}
+          tabIndex={activeTab === tab.id ? 0 : -1}
+          onClick={() => setActiveTab(tab.id)}
+          onKeyDown={(e) => onTabKeyDown(e, idx)}
+          className={`${CHIP} font-semibold ${activeTab === tab.id ? CHIP_ON : CHIP_OFF}`}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
 
-      <ViewTransition
-        enter={{ "to-ontology": "vt-nav-forward", default: "vt-reveal" }}
-        exit={{ "from-ontology": "vt-nav-back", default: "none" }}
-        default="none"
-      >
-        <div className="allstats-page-enter flex flex-1 flex-col">
-      <main className={`mx-auto w-full flex-1 ${PAGE_WIDTH.wide} space-y-6 sm:space-y-8 ${PAGE_MAIN_PADDING}`}>
-        {/* Tajuk ringkas selaras landing page */}
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-2xl">
-            <h1 className={TEXT.h1}>Knowledge Graph Statistik BPS</h1>
-            <p className={`mt-2 ${TEXT.muted}`}>
-              Jelajahi hubungan konsep statistik, standar metadata, KBLI 2025, dan KBJI 2026.
-            </p>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="Tampilan knowledge graph"
-            className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto sm:flex-wrap"
-          >
-            {TABS.map((tab, idx) => (
-              <button
-                key={tab.id}
-                id={`tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                aria-controls={`panel-${tab.id}`}
-                tabIndex={activeTab === tab.id ? 0 : -1}
-                onClick={() => setActiveTab(tab.id)}
-                onKeyDown={(e) => onTabKeyDown(e, idx)}
-                className={`${CHIP} font-semibold ${activeTab === tab.id ? CHIP_ON : CHIP_OFF}`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+  const explorerPanels = (
+    <>
 
         {/* TAB 1: GRAF KONSEP */}
         {activeTab === "graph" && (
@@ -871,8 +882,8 @@ export function OntologyExplorer({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
-              <div className={`${PANEL} order-1 overflow-hidden lg:order-2 lg:col-span-8`}>
+            <div className={useWideSplit ? "grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6" : "grid grid-cols-1 gap-4"}>
+              <div className={`${PANEL} overflow-hidden ${useWideSplit ? "order-1 lg:order-2 lg:col-span-8" : ""}`}>
                 <OntologyGraph3D
                   nodes={rawNodes}
                   edges={rawEdges}
@@ -884,6 +895,7 @@ export function OntologyExplorer({
                   fitSignal={fitSignal}
                   getNodeColor={groupColor}
                   onSummaryChange={setGraphSummary}
+                  compact={embedded && !isMaximized}
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-slate-200/70 px-5 py-3.5 text-xs text-[var(--text-secondary)] dark:border-slate-800">
@@ -916,7 +928,9 @@ export function OntologyExplorer({
               {/* Inspektor konsep */}
               <aside
                 aria-label="Detail konsep terpilih"
-                className={`${PANEL} order-2 space-y-5 overflow-y-auto p-6 sm:p-7 lg:order-1 lg:col-span-4 lg:max-h-[632px]`}
+                className={`${PANEL} space-y-5 overflow-y-auto p-5 sm:p-6 ${
+                  useWideSplit ? "order-2 lg:order-1 lg:col-span-4 lg:max-h-[632px] sm:p-7" : ""
+                }`}
               >
                 {selectedNode && (
                   <>
@@ -1052,9 +1066,9 @@ export function OntologyExplorer({
                       </p>
                     )}
 
-                    <Link
-                      href={`/?q=${encodeURIComponent(selectedNode.label)}`}
-                      onClick={() => markInternalQueryNavigation(selectedNode.label)}
+                    <OntologyQueryAction
+                      query={selectedNode.label}
+                      onAskQuery={onAskQuery}
                       className={`${BTN_PRIMARY} w-full`}
                     >
                       Cari data{" "}
@@ -1062,7 +1076,7 @@ export function OntologyExplorer({
                         ? selectedNode.altLabels[0]
                         : "ini"}{" "}
                       di Allstats
-                    </Link>
+                    </OntologyQueryAction>
 
                     {selectedGuide?.samplePrompts && selectedGuide.samplePrompts.length > 0 && (
                       <div className="border-t border-slate-200/70 pt-5 dark:border-slate-800">
@@ -1072,9 +1086,9 @@ export function OntologyExplorer({
                         <ul className="space-y-2">
                           {selectedGuide.samplePrompts.map((prompt) => (
                             <li key={prompt}>
-                              <Link
-                                href={`/?q=${encodeURIComponent(prompt)}`}
-                                onClick={() => markInternalQueryNavigation(prompt)}
+                              <OntologyQueryAction
+                                query={prompt}
+                                onAskQuery={onAskQuery}
                                 className={`${LIST_ROW} text-xs`}
                               >
                                 <Search
@@ -1084,7 +1098,7 @@ export function OntologyExplorer({
                                 <span className="leading-snug text-[var(--text-primary)]">
                                   {prompt}
                                 </span>
-                              </Link>
+                              </OntologyQueryAction>
                             </li>
                           ))}
                         </ul>
@@ -1253,14 +1267,14 @@ export function OntologyExplorer({
                             </p>
                           )}
                           <div className="mt-3">
-                            <Link
-                              href={`/?q=${encodeURIComponent(cl.label)}`}
-                              onClick={() => markInternalQueryNavigation(cl.label)}
-                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] bg-[var(--bg-elevated)] px-3 py-1 text-xs font-medium text-[#003c80] transition hover:bg-[var(--bg-app)] dark:text-sky-300"
+                            <OntologyQueryAction
+                              query={cl.label}
+                              onAskQuery={onAskQuery}
+                              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[8px] bg-[var(--bg-elevated)] px-3 py-1 text-xs font-medium text-[#003c80] transition hover:bg-[var(--bg-app)] dark:text-sky-300"
                             >
                               <Search className="h-3 w-3" aria-hidden="true" />
                               <span>Cari data terkait</span>
-                            </Link>
+                            </OntologyQueryAction>
                           </div>
                         </li>
                       ))}
@@ -1289,14 +1303,14 @@ export function OntologyExplorer({
                             {m.plainDefinition}
                           </p>
                           <div className="mt-3 flex flex-wrap gap-2">
-                            <Link
-                              href={`/?q=${encodeURIComponent(m.prefLabel)}`}
-                              onClick={() => markInternalQueryNavigation(m.prefLabel)}
+                            <OntologyQueryAction
+                              query={m.prefLabel}
+                              onAskQuery={onAskQuery}
                               className={BTN_NEUTRAL}
                             >
                               <Search className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>Cari data di Allstats Desk</span>
-                            </Link>
+                            </OntologyQueryAction>
                           </div>
                         </li>
                       ))}
@@ -1318,14 +1332,14 @@ export function OntologyExplorer({
                             {rec.definition}
                           </p>
                           <div className="mt-3">
-                            <Link
-                              href={`/?q=${encodeURIComponent(rec.prefLabel)}`}
-                              onClick={() => markInternalQueryNavigation(rec.prefLabel)}
+                            <OntologyQueryAction
+                              query={rec.prefLabel}
+                              onAskQuery={onAskQuery}
                               className={BTN_NEUTRAL}
                             >
                               <Search className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>Cari data di Allstats Desk</span>
-                            </Link>
+                            </OntologyQueryAction>
                           </div>
                         </li>
                       ))}
@@ -1461,8 +1475,8 @@ export function OntologyExplorer({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
-              <div className="lg:col-span-5">
+            <div className={useWideSplit ? "grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6" : "grid grid-cols-1 gap-4"}>
+              <div className={useWideSplit ? "lg:col-span-5" : ""}>
                 {filteredKbliCats.length === 0 ? (
                   <div className={`${PANEL} space-y-3 p-6`}>
                     <p className="text-sm text-[var(--text-primary)]">
@@ -1473,7 +1487,7 @@ export function OntologyExplorer({
                     </button>
                   </div>
                 ) : (
-                  <ul className="space-y-2 lg:max-h-[640px] lg:overflow-y-auto lg:pr-1">
+                  <ul className={`space-y-2 ${useWideSplit ? "lg:max-h-[640px] lg:overflow-y-auto lg:pr-1" : "max-h-[360px] overflow-y-auto pr-1"}`}>
                     {filteredKbliCats.map((cat) => {
                       const shifted =
                         Boolean(cat.correspondsTo[0]) &&
@@ -1528,7 +1542,9 @@ export function OntologyExplorer({
 
               <div
                 ref={kbliPanelRef}
-                className={`${PANEL} p-6 sm:p-7 lg:sticky lg:top-24 lg:col-span-7 lg:max-h-[640px] lg:self-start lg:overflow-y-auto`}
+                className={`${PANEL} p-5 sm:p-6 ${
+                  useWideSplit ? "lg:sticky lg:top-24 lg:col-span-7 lg:max-h-[640px] lg:self-start lg:overflow-y-auto sm:p-7" : ""
+                }`}
               >
                 {selectedKbliCat ? (
                   <DrillPanel
@@ -1537,6 +1553,7 @@ export function OntologyExplorer({
                     rootCode={selectedKbliCat}
                     title={`Kategori ${selectedKbliCat}: ${selectedKbliLabel}`}
                     middleHint="Klik golongan pokok 2-digit untuk membuka kelompok usaha 5-digit."
+                    onAskQuery={onAskQuery}
                   />
                 ) : (
                   <p className="text-sm text-[var(--text-secondary)]">
@@ -1602,8 +1619,8 @@ export function OntologyExplorer({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
-              <ul className="space-y-2 lg:col-span-5">
+            <div className={useWideSplit ? "grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6" : "grid grid-cols-1 gap-4"}>
+              <ul className={`space-y-2 ${useWideSplit ? "lg:col-span-5" : ""}`}>
                 {kbji2026Groups.map((gp) => {
                   const isOpen = selectedKbjiGp === gp.code;
                   return (
@@ -1646,7 +1663,9 @@ export function OntologyExplorer({
 
               <div
                 ref={kbjiPanelRef}
-                className={`${PANEL} p-6 sm:p-7 lg:sticky lg:top-24 lg:col-span-7 lg:max-h-[640px] lg:self-start lg:overflow-y-auto`}
+                className={`${PANEL} p-5 sm:p-6 ${
+                  useWideSplit ? "lg:sticky lg:top-24 lg:col-span-7 lg:max-h-[640px] lg:self-start lg:overflow-y-auto sm:p-7" : ""
+                }`}
               >
                 {selectedKbjiGp ? (
                   <DrillPanel
@@ -1655,6 +1674,7 @@ export function OntologyExplorer({
                     rootCode={selectedKbjiGp}
                     title={`Golongan pokok ${selectedKbjiGp}: ${selectedKbjiLabel}`}
                     middleHint="Klik unit jabatan 4-digit untuk membuka kode jabatan 6-digit."
+                    onAskQuery={onAskQuery}
                   />
                 ) : (
                   <p className="text-sm text-[var(--text-secondary)]">
@@ -1665,6 +1685,176 @@ export function OntologyExplorer({
             </div>
           </section>
         )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <section
+        aria-label="Knowledge Graph Statistik BPS"
+        className="flex h-full min-h-0 flex-col bg-[var(--bg-app)]"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-3 dark:border-slate-800 sm:pl-4">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {onCloseEmbedded && (
+              <button
+                type="button"
+                onClick={onCloseEmbedded}
+                aria-label="Kembali ke Panel Hasil"
+                title="Kembali ke Panel Hasil"
+                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold text-[#003c80] transition hover:bg-[var(--bg-elevated)] dark:text-sky-300 ${FOCUS}`}
+              >
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Panel Hasil</span>
+              </button>
+            )}
+            <span
+              aria-hidden="true"
+              className="hidden h-4 w-px bg-slate-200 dark:bg-slate-700 sm:inline-block"
+            />
+            <span className="hidden min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-[var(--text-secondary)] sm:inline-flex">
+              <Network
+                className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300"
+                aria-hidden="true"
+              />
+              <span className="truncate">Knowledge Graph</span>
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <Link
+              href={`/ontology?concept=${encodeURIComponent(selectedId)}`}
+              transitionTypes={["to-ontology"]}
+              aria-label="Buka Knowledge Graph di halaman penuh"
+              title="Buka halaman penuh"
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] ${FOCUS}`}
+            >
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </Link>
+
+            {onToggleMaximize && (
+              <button
+                type="button"
+                onClick={onToggleMaximize}
+                aria-label={
+                  isMaximized
+                    ? "Kembalikan tampilan terbagi"
+                    : "Perluas penuh Knowledge Graph"
+                }
+                aria-pressed={isMaximized}
+                title={
+                  isMaximized
+                    ? "Kembalikan tampilan terbagi (Esc)"
+                    : "Perluas penuh panel"
+                }
+                className={`hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] lg:inline-flex ${FOCUS}`}
+              >
+                {isMaximized ? (
+                  <Minimize2
+                    className="h-4 w-4 text-[#003c80] dark:text-sky-300"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            )}
+
+            {onToggleResultPanelDesktop && (
+              <button
+                type="button"
+                onClick={onToggleResultPanelDesktop}
+                aria-label={
+                  isResultPanelHiddenDesktop
+                    ? "Tampilkan panel kanan"
+                    : "Sembunyikan panel kanan"
+                }
+                aria-expanded={!isResultPanelHiddenDesktop}
+                title="Sembunyikan panel kanan"
+                className={`hidden h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] lg:inline-flex ${FOCUS}`}
+              >
+                <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+
+            <div className="hidden shrink-0 lg:inline-flex">
+              <ThemeToggle variant="adaptive" />
+            </div>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-4 sm:px-5 sm:py-5">
+          <div className="space-y-4 sm:space-y-5">
+            {tabButtonsBar}
+            {explorerPanels}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <div className={PAGE_BG}>
+      <AppHeader
+        subtitle="Knowledge Graph Statistik"
+        navLabel="Navigasi knowledge graph"
+        homeTransitionTypes={["from-ontology"]}
+      >
+        <div className="relative" ref={downloadWrapRef}>
+          {downloadOpen && (
+            <div
+              id="download-menu"
+              role="menu"
+              aria-label="Format unduhan"
+              className={`${FLOATING} absolute right-0 mt-2 w-52 p-2`}
+            >
+              <a
+                role="menuitem"
+                href="/api/ontology?format=jsonld&download=1"
+                onClick={() => setDownloadOpen(false)}
+                className={`flex min-h-[44px] cursor-pointer items-center rounded-[10px] px-3.5 text-xs font-medium hover:bg-[var(--bg-elevated)] focus-visible:bg-[var(--bg-elevated)] ${FOCUS}`}
+              >
+                SKOS JSON-LD (.jsonld)
+              </a>
+              <a
+                role="menuitem"
+                href="/api/ontology?format=turtle&download=1"
+                onClick={() => setDownloadOpen(false)}
+                className={`flex min-h-[44px] cursor-pointer items-center rounded-[10px] px-3.5 text-xs font-medium hover:bg-[var(--bg-elevated)] focus-visible:bg-[var(--bg-elevated)] ${FOCUS}`}
+              >
+                RDF Turtle (.ttl)
+              </a>
+            </div>
+          )}
+        </div>
+
+        <Link href="/" transitionTypes={["from-ontology"]} className={HEADER_BTN}>
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="hidden sm:inline">Pencarian</span>
+          <span className="sr-only sm:hidden">Kembali ke pencarian</span>
+        </Link>
+      </AppHeader>
+
+      <ViewTransition
+        enter={{ "to-ontology": "vt-nav-forward", default: "vt-reveal" }}
+        exit={{ "from-ontology": "vt-nav-back", default: "none" }}
+        default="none"
+      >
+        <div className="allstats-page-enter flex flex-1 flex-col">
+      <main className={`mx-auto w-full flex-1 ${PAGE_WIDTH.wide} space-y-6 sm:space-y-8 ${PAGE_MAIN_PADDING}`}>
+        {/* Tajuk ringkas selaras landing page */}
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-2xl">
+            <h1 className={TEXT.h1}>Knowledge Graph Statistik BPS</h1>
+            <p className={`mt-2 ${TEXT.muted}`}>
+              Jelajahi hubungan konsep statistik, standar metadata, KBLI 2025, dan KBJI 2026.
+            </p>
+          </div>
+
+          {tabButtonsBar}
+        </div>
+
+        {explorerPanels}
       </main>
 
       {/* Footer ringkas selaras landing page */}

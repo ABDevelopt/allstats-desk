@@ -309,6 +309,8 @@ interface ChatPanelProps {
   onSelectCitation?: (messageId: string) => void;
   onSelectTables?: (messageId: string) => void;
   onOpenResultTab?: (messageId: string, tab: AgentPreferredTab) => void;
+  activeOntologyConceptId?: string | null;
+  onOpenOntologyConcept?: (conceptId: string) => void;
   hasFloatingSidebarToggle?: boolean;
   hasFloatingResultToggle?: boolean;
 }
@@ -710,6 +712,8 @@ export function ChatPanel({
   onSelectCitation,
   onSelectTables,
   onOpenResultTab,
+  activeOntologyConceptId = null,
+  onOpenOntologyConcept,
   hasFloatingSidebarToggle = false,
   hasFloatingResultToggle = false,
 }: ChatPanelProps) {
@@ -1172,18 +1176,36 @@ export function ChatPanel({
                   msg.payload?.relatedConcepts &&
                   msg.payload.relatedConcepts.length > 0 && (
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      {msg.payload.relatedConcepts.slice(0, 2).map((concept) => (
-                        <Link
-                          key={concept.id}
-                          href={`/ontology?concept=${encodeURIComponent(concept.id)}`}
-                          transitionTypes={["to-ontology"]}
-                          title={concept.summary || `Lihat definisi ${concept.label} di Knowledge Graph BPS`}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[#003c80]/30 hover:text-[#003c80] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:hover:border-sky-400/35 dark:hover:text-sky-300"
-                        >
-                          <Network className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
-                          <span>Konsep: {concept.label}</span>
-                        </Link>
-                      ))}
+                      {msg.payload.relatedConcepts.slice(0, 2).map((concept) =>
+                        onOpenOntologyConcept ? (
+                          <button
+                            key={concept.id}
+                            type="button"
+                            onClick={() => onOpenOntologyConcept(concept.id)}
+                            aria-pressed={activeOntologyConceptId === concept.id}
+                            title={concept.summary || `Lihat definisi ${concept.label} di Knowledge Graph BPS`}
+                            className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 py-2 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+                              activeOntologyConceptId === concept.id
+                                ? "border-[#003c80] bg-[#003c80]/8 text-[#003c80] dark:border-sky-400 dark:bg-sky-400/12 dark:text-sky-200"
+                                : "border-slate-200/80 bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[#003c80]/30 hover:text-[#003c80] dark:border-slate-800 dark:hover:border-sky-400/35 dark:hover:text-sky-300"
+                            }`}
+                          >
+                            <Network className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                            <span>Konsep: {concept.label}</span>
+                          </button>
+                        ) : (
+                          <Link
+                            key={concept.id}
+                            href={`/ontology?concept=${encodeURIComponent(concept.id)}`}
+                            transitionTypes={["to-ontology"]}
+                            title={concept.summary || `Lihat definisi ${concept.label} di Knowledge Graph BPS`}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[#003c80]/30 hover:text-[#003c80] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:hover:border-sky-400/35 dark:hover:text-sky-300"
+                          >
+                            <Network className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                            <span>Konsep: {concept.label}</span>
+                          </Link>
+                        ),
+                      )}
                     </div>
                   )}
               </div>
