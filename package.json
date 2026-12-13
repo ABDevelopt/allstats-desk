@@ -52,5 +52,8 @@
     "tailwindcss": "^4.2.0",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "css-what": ">=8.1.0"
   }
 }
