@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEphemeralTestCredential } from "@/lib/test-utils/ephemeral-keys";
 import { GET, POST } from "../route";
 import {
   buildDynamicShareUrl,
@@ -46,7 +47,7 @@ describe("/api/bps/dynamic route", () => {
   const originalKey = process.env.BPS_API_KEY;
 
   beforeEach(() => {
-    process.env.BPS_API_KEY = "test-key";
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
   });
 
   afterEach(() => {

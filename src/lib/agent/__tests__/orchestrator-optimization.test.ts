@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEphemeralTestCredential } from "@/lib/test-utils/ephemeral-keys";
 
 const generateContentMock = vi.fn();
 
@@ -45,8 +46,8 @@ describe("Layer 4: Orchestrator Pre-Resolved Region Hint & Smart Auto-Table Reco
   });
 
   it("pre-resolves explicit region 'indonesia' -> 0000 and bypasses Auto-Table Recovery for conceptual questions", async () => {
-    process.env.GEMINI_API_KEY = "AIzaTestKeyForOrchestrator123456";
-    process.env.BPS_API_KEY = "bps-test-key";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
@@ -87,8 +88,8 @@ describe("Layer 4: Orchestrator Pre-Resolved Region Hint & Smart Auto-Table Reco
   });
 
   it("triggers Smart Auto-Table Recovery when Gemini stops at infographics with 0 tables on a data query", async () => {
-    process.env.GEMINI_API_KEY = "AIzaTestKeyForOrchestrator123456";
-    process.env.BPS_API_KEY = "bps-test-key";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     // Simulate Case 1: Gemini only calls search_bps_global (infographics) and returns text with 0 tables
     generateContentMock
@@ -220,8 +221,8 @@ describe("Layer 4: Orchestrator Pre-Resolved Region Hint & Smart Auto-Table Reco
   });
 
   it("prunes blatantly off-topic tables (Q15 BTS vs Rumah Siap Huni) and supersedes stale 2010-2014 static tables (Q07 IPM)", async () => {
-    process.env.GEMINI_API_KEY = "AIzaTestKeyForOrchestrator123456";
-    process.env.BPS_API_KEY = "bps-test-key";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     // Case A (Q15): Off-topic table returned for BTS query must be pruned
     generateContentMock

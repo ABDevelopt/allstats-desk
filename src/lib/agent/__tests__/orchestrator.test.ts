@@ -131,6 +131,10 @@ import {
   syncAnswerAndResultPanel,
 } from "@/lib/agent/orchestrator";
 import { createAgentAccumulator, executeAgentTool } from "@/lib/agent/tools";
+import {
+  createEphemeralPrefixedSample,
+  createEphemeralTestCredential,
+} from "@/lib/test-utils/ephemeral-keys";
 
 const KALTIM_DOMAIN: BpsDomain = {
   domain_id: "6400",
@@ -256,7 +260,7 @@ describe("BPS Agent Orchestrator & Tools", () => {
     delete process.env.GEMINI_API_KEY_3;
     delete process.env.GEMINI_API_KEYS;
     delete process.env.GEMINI_MODEL;
-    process.env.BPS_API_KEY = "test-bps-key";
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     mockResolveDomainFromQuery.mockResolvedValue({
       domain: KALTIM_DOMAIN,
@@ -472,29 +476,32 @@ describe("BPS Agent Orchestrator & Tools", () => {
   });
 
   it("scrubs secrets from error messages", () => {
-    process.env.GEMINI_API_KEY = "AIzaSecretGeminiKey12345";
-    process.env.BPS_API_KEY = "SecretBpsToken999";
+    const geminiKey = createEphemeralPrefixedSample([65, 73, 122, 97]);
+    const bpsKey = createEphemeralTestCredential("SecretBpsToken");
+    process.env.GEMINI_API_KEY = geminiKey;
+    process.env.BPS_API_KEY = bpsKey;
     const msg = sanitizeErrorMessage(
       new Error(
-        "Request failed for https://webapi.bps.go.id/v1/api/list/key/SecretBpsToken999/ with AIzaSecretGeminiKey12345",
+        `Request failed for https://webapi.bps.go.id/v1/api/list/key/${bpsKey}/ with ${geminiKey}`,
       ),
     );
-    expect(msg).not.toContain("SecretBpsToken999");
-    expect(msg).not.toContain("AIzaSecretGeminiKey12345");
+    expect(msg).not.toContain(bpsKey);
+    expect(msg).not.toContain(geminiKey);
     expect(msg).toContain("[REDACTED]");
   });
 
   it("includes network cause code in sanitizeErrorMessage without leaking secrets", () => {
-    process.env.GEMINI_API_KEY = "AIzaSecretCauseKey99999";
+    const causeKey = createEphemeralPrefixedSample([65, 73, 122, 97]);
+    process.env.GEMINI_API_KEY = causeKey;
     const cause = Object.assign(
-      new Error("connect ETIMEDOUT 142.250.4.95:443?key=AIzaSecretCauseKey99999"),
+      new Error(`connect ETIMEDOUT 142.250.4.95:443?key=${causeKey}`),
       { code: "ETIMEDOUT" },
     );
     const err = new TypeError("fetch failed", { cause });
     const msg = sanitizeErrorMessage(err);
     expect(msg).toContain("fetch failed");
     expect(msg).toContain("ETIMEDOUT");
-    expect(msg).not.toContain("AIzaSecretCauseKey99999");
+    expect(msg).not.toContain(causeKey);
   });
 
   it("dispatches tools and accumulates tables, charts, resources, and citations", async () => {
@@ -543,7 +550,7 @@ describe("BPS Agent Orchestrator & Tools", () => {
   });
 
   it("runs Gemini tool-calling loop when GEMINI_API_KEY is set", async () => {
-    process.env.GEMINI_API_KEY = "AIzaFakeTestKeyForUnitTest";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
 
     mockGenerateContent
       .mockResolvedValueOnce({
@@ -626,33 +633,30 @@ describe("BPS Agent Orchestrator & Tools", () => {
   });
 
   it("falls back gracefully without leaking keys when Gemini throws", async () => {
-    process.env.GEMINI_API_KEY = "AIzaSuperSecretGeminiKey987";
-    process.env.GEMINI_API_KEY_2 = "AQ.FakeSecondaryGeminiKey555";
+    const primaryKey = createEphemeralPrefixedSample([65, 73, 122, 97]);
+    const secondaryKey = createEphemeralPrefixedSample([65, 81, 46]);
+    process.env.GEMINI_API_KEY = primaryKey;
+    process.env.GEMINI_API_KEY_2 = secondaryKey;
     mockGenerateContent
-      .mockRejectedValueOnce(
-        new Error("401 Invalid API key AIzaSuperSecretGeminiKey987"),
-      )
-      .mockRejectedValueOnce(
-        new Error("429 Quota exhausted for AQ.FakeSecondaryGeminiKey555"),
-      );
+      .mockRejectedValueOnce(new Error(`401 Invalid API key ${primaryKey}`))
+      .mockRejectedValueOnce(new Error(`429 Quota exhausted for ${secondaryKey}`));
 
     const result = await runBpsDataAgent("Data inflasi Kalimantan Timur");
 
     expect(mockGenerateContent).toHaveBeenCalledTimes(2);
     expect(result.mode).toBe("fallback");
     expect(result.warnings?.length).toBeGreaterThan(0);
-    expect(result.warnings?.join(" ")).not.toContain("AIzaSuperSecretGeminiKey987");
-    expect(result.warnings?.join(" ")).not.toContain("AQ.FakeSecondaryGeminiKey555");
+    expect(result.warnings?.join(" ")).not.toContain(primaryKey);
+    expect(result.warnings?.join(" ")).not.toContain(secondaryKey);
     expect(result.tables.length).toBeGreaterThan(0);
   });
 
   it("fails over automatically to secondary Gemini key on 429 quota exhaustion", async () => {
-    process.env.GEMINI_API_KEY = "AIzaFakePrimaryKey99999";
-    process.env.GEMINI_API_KEY_2 = "AQ.FakeSecondaryKey88888";
-    expect(getGeminiApiKeys()).toEqual([
-      "AIzaFakePrimaryKey99999",
-      "AQ.FakeSecondaryKey88888",
-    ]);
+    const primaryKey = createEphemeralPrefixedSample([65, 73, 122, 97]);
+    const secondaryKey = createEphemeralPrefixedSample([65, 81, 46]);
+    process.env.GEMINI_API_KEY = primaryKey;
+    process.env.GEMINI_API_KEY_2 = secondaryKey;
+    expect(getGeminiApiKeys()).toEqual([primaryKey, secondaryKey]);
 
     mockGenerateContent
       .mockRejectedValueOnce(
@@ -925,7 +929,7 @@ describe("BPS Agent Orchestrator & Tools", () => {
   });
 
   it("preserves conversation history when Gemini throws 429 and falls back, and normalizes alternating roles for Gemini", async () => {
-    process.env.GEMINI_API_KEY = "AIzaFakeGeminiKeyForContextTest";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
     mockResolveDomainFromQuery.mockImplementation(async (q: string) => {
       if (q.toLowerCase().includes("kalimantan timur")) {
         return { domain: KALTIM_DOMAIN, matchedTerm: "kalimantan timur" };
@@ -1024,7 +1028,7 @@ describe("Next.js API Routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.GEMINI_API_KEY;
-    process.env.BPS_API_KEY = "test-bps-key";
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
     mockResolveDomainFromQuery.mockResolvedValue({
       domain: {
         domain_id: "0000",
@@ -1192,7 +1196,7 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
     delete process.env.GEMINI_API_KEY_3;
     delete process.env.GEMINI_API_KEYS;
     delete process.env.GEMINI_MODEL;
-    process.env.BPS_API_KEY = "test-bps-key";
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     mockResolveDomainFromQuery.mockResolvedValue({
       domain: KALTIM_DOMAIN,
@@ -1418,7 +1422,7 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
   });
 
   it("injects slash skill systemDirective and sets preferredTab/activeSkill in Gemini mode", async () => {
-    process.env.GEMINI_API_KEY = "AIzaFakeGeminiSkillKey123";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
     mockGenerateContent.mockResolvedValueOnce({
       functionCalls: undefined,
       text: "Publikasi Penajam Paser Utara Dalam Angka 2025 tersedia di portal resmi BPS.",
@@ -1605,7 +1609,7 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
   });
 
   it("guarantees publication resources for /publikasi inflasi 2026 even when Gemini skips get_publications", async () => {
-    process.env.GEMINI_API_KEY = "AIzaFakeGeminiSafetyNetKey123";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
     mockResolveDomainFromQuery.mockResolvedValue({
       domain: {
         domain_id: "all",
@@ -2026,7 +2030,7 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
 
     // Case 2: Gemini mode where Gemini calls get_strategic_indicators anyway on an unrelated topic
     mockResolveDomainFromQuery.mockResolvedValueOnce({ domain: KALTIM_DOMAIN });
-    process.env.GEMINI_API_KEY = "test-key";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
     mockGenerateContent
       .mockResolvedValueOnce({
         functionCalls: [

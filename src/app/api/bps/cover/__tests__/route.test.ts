@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEphemeralTestCredential } from "@/lib/test-utils/ephemeral-keys";
 
 const { safeFetchMock } = vi.hoisted(() => ({
   safeFetchMock: vi.fn(),
@@ -77,7 +78,7 @@ describe("/api/bps/cover route", () => {
   });
 
   it("auto-refreshes expired cover.php URLs via listPublications fallback", async () => {
-    process.env.BPS_API_KEY = "test-bps-key";
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     // 1. Stale URL returns 404 JSON
     safeFetchMock.mockResolvedValueOnce(

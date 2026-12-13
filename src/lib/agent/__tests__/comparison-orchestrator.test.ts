@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BpsDynamicData, BpsTableResult } from "@/lib/bps/types";
+import { createEphemeralTestCredential } from "@/lib/test-utils/ephemeral-keys";
 
 const mockGenerateContent = vi.fn();
 
@@ -108,7 +109,7 @@ describe("/banding end-to-end orchestrator flows", () => {
     delete process.env.GEMINI_API_KEY;
     delete process.env.GEMINI_API_KEY_2;
     delete process.env.GEMINI_API_KEYS;
-    process.env.BPS_API_KEY = "test-bps-key";
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     mockSearchStaticTables.mockResolvedValue({ items: [], total: 0 });
     mockGetStaticTableDetail.mockResolvedValue(null);
@@ -205,7 +206,7 @@ describe("/banding end-to-end orchestrator flows", () => {
   });
 
   it("recovers multi-region comparison artifacts automatically in Gemini mode when Gemini misses side-by-side table", async () => {
-    process.env.GEMINI_API_KEY = "test-key";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
 
     // Gemini skips tools or only gives prose without synthesizing a banding- table
     mockGenerateContent.mockResolvedValueOnce({

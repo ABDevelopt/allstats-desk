@@ -1,7 +1,10 @@
 import dns from "node:dns";
+import fs from "node:fs";
+import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentResponsePayload } from "@/lib/bps/types";
+import { createEphemeralTestCredential } from "@/lib/test-utils/ephemeral-keys";
 
 const mockRunBpsDataAgent = vi.fn();
 const mockExtractPdfRelevantPages = vi.fn();
@@ -483,6 +486,7 @@ describe("Security Regression Suite", () => {
   });
 
   describe("5. Signed historyToken & /api/chat hardening", () => {
+    const sampleBackdoorToken = createEphemeralTestCredential("backdoor");
     const samplePayloadWithBackdoor: AgentResponsePayload = {
       answer: "Inflasi Indonesia tercatat 2,4%.",
       tables: [
@@ -494,7 +498,7 @@ describe("Security Regression Suite", () => {
           rows: [["2026", 2.4]],
           source: "webapi",
           officialUrl: "https://www.bps.go.id/id/statistics-table/2/MjI2MyMy/inflasi.html",
-          apiEndpoint: "https://webapi.bps.go.id/v1/api/list/model/data/key/SECRET/",
+          apiEndpoint: `https://webapi.bps.go.id/v1/api/list/model/data/key/${sampleBackdoorToken}/`,
         },
       ],
       charts: [],
@@ -504,7 +508,7 @@ describe("Security Regression Suite", () => {
           kind: "publication",
           title: "Statistik Indonesia 2026",
           officialUrl: "https://www.bps.go.id/id/publication/2026/02/28/1/si.html",
-          apiEndpoint: "https://webapi.bps.go.id/v1/api/list/model/publication/key/SECRET/",
+          apiEndpoint: `https://webapi.bps.go.id/v1/api/list/model/publication/key/${sampleBackdoorToken}/`,
         },
       ],
       sources: [
@@ -513,14 +517,14 @@ describe("Security Regression Suite", () => {
           url: "https://www.bps.go.id/id/statistics-table/2/MjI2MyMy/inflasi.html",
           resourceType: "table",
           sourceType: "webapi",
-          apiEndpoint: "https://webapi.bps.go.id/v1/api/view/key/SECRET/",
+          apiEndpoint: `https://webapi.bps.go.id/v1/api/view/key/${sampleBackdoorToken}/`,
         },
       ],
       featuredPublication: {
         id: "pub-1",
         kind: "publication",
         title: "Statistik Indonesia 2026",
-        apiEndpoint: "https://webapi.bps.go.id/v1/api/list/key/SECRET/",
+        apiEndpoint: `https://webapi.bps.go.id/v1/api/list/key/${sampleBackdoorToken}/`,
       },
       mode: "gemini",
     };
@@ -694,8 +698,9 @@ describe("Security Regression Suite", () => {
       );
       expect(badUrlRes.status).toBe(400);
 
+      const syntheticSecret = createEphemeralTestCredential("internal-err");
       mockExtractPdfRelevantPages.mockRejectedValueOnce(
-        new Error("INTERNAL_SECRET_TOKEN_LEAK_12345 at /var/private/path"),
+        new Error(`${syntheticSecret} at /var/private/path`),
       );
       const errRes = await getPdf(
         new NextRequest(
@@ -704,7 +709,7 @@ describe("Security Regression Suite", () => {
       );
       expect(errRes.status).toBe(502);
       const errBody = await errRes.text();
-      expect(errBody).not.toContain("INTERNAL_SECRET_TOKEN_LEAK_12345");
+      expect(errBody).not.toContain(syntheticSecret);
       expect(errBody).not.toContain("/var/private/path");
     });
   });
@@ -784,6 +789,57 @@ describe("Security Regression Suite", () => {
       );
       expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
       expect(res.headers.get("x-request-id")).toBeTruthy();
+    });
+  });
+
+  describe("9. Zero hardcoded API keys across src/ (production & tests)", () => {
+    function collectSourceFiles(dir: string, out: string[] = []): string[] {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === "node_modules" || entry.name === ".next") continue;
+          collectSourceFiles(full, out);
+        } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
+          out.push(full);
+        }
+      }
+      return out;
+    }
+
+    it("contains no hardcoded API key literals, env secret assignments, or apiKey string literals in src/", () => {
+      const srcRoot = path.resolve(__dirname, "../../..");
+      const files = collectSourceFiles(srcRoot);
+      expect(files.length).toBeGreaterThan(20);
+
+      const googlePrefix = String.fromCharCode(65, 73, 122, 97);
+      const aqPrefix = `${String.fromCharCode(65, 81)}\\.`;
+      const keyLiteralRe = new RegExp(`["'\`](?:${googlePrefix}|${aqPrefix})[0-9A-Za-z_-]{6,}["'\`]`);
+      const envAssignRe = new RegExp(
+        `process\\.env\\.(?:${[
+          "GEMINI_API_KEY",
+          "GOOGLE_API_KEY",
+          "GEMINI_API_KEY_2",
+          "GEMINI_API_KEY_3",
+          "GEMINI_API_KEYS",
+          "BPS_API_KEY",
+          "SESSION_HMAC_SECRET",
+        ].join("|")})\\s*=\\s*["'\`]`,
+      );
+      const propAssignRe = /\bapiKey\s*:\s*["'`]/;
+
+      const offenders: string[] = [];
+      for (const file of files) {
+        const content = fs.readFileSync(file, "utf8");
+        if (
+          keyLiteralRe.test(content) ||
+          envAssignRe.test(content) ||
+          propAssignRe.test(content)
+        ) {
+          offenders.push(path.relative(srcRoot, file));
+        }
+      }
+
+      expect(offenders).toEqual([]);
     });
   });
 });

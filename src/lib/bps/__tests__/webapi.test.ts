@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEphemeralTestCredential } from "@/lib/test-utils/ephemeral-keys";
 import type { BpsDynamicData } from "../types";
 import {
   BPS_TOPIC_SYNONYMS,
@@ -53,6 +54,7 @@ describe("webapi", () => {
   });
 
   it("buildWebApiUrl constructs paired path-segment URLs with + for spaces and trailing slash", () => {
+    const sampleKey = createEphemeralTestCredential("bps");
     const url = buildWebApiUrl(
       "list",
       {
@@ -61,11 +63,11 @@ describe("webapi", () => {
         page: 1,
         keyword: "penduduk miskin",
       },
-      "secret123"
+      sampleKey
     );
 
     expect(url).toBe(
-      "https://webapi.bps.go.id/v1/api/list/model/publication/domain/6409/page/1/keyword/penduduk+miskin/key/secret123/"
+      `https://webapi.bps.go.id/v1/api/list/model/publication/domain/6409/page/1/keyword/penduduk+miskin/key/${sampleKey}/`
     );
   });
 
@@ -541,11 +543,12 @@ describe("webapi", () => {
 
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const staticList = await searchStaticTables("0000", "miskin", 1, "k1");
+    const testApiKey = createEphemeralTestCredential("bps");
+    const staticList = await searchStaticTables("0000", "miskin", 1, testApiKey);
     expect(staticList.total).toBe(1);
     expect(staticList.items[0].table_id).toBe("148");
 
-    const staticDetail = await getStaticTableDetail("0000", "148", "k1");
+    const staticDetail = await getStaticTableDetail("0000", "148", testApiKey);
     expect(staticDetail?.headers).toEqual(["Wilayah", "2025"]);
     expect(staticDetail?.rows).toEqual([["Indonesia", 8.57]]);
     expect(staticDetail?.officialUrl).toBe(
@@ -553,36 +556,36 @@ describe("webapi", () => {
     );
     expect(staticDetail?.apiEndpoint).toContain("/model/statictable/lang/ind/id/148/");
 
-    const vars = await listDynamicVars("0000", "penduduk", 1, "k1");
+    const vars = await listDynamicVars("0000", "penduduk", 1, testApiKey);
     expect(vars.items[0].var_id).toBe(23);
 
-    const dyn = await getDynamicData("0000", 23, "125", "k1");
+    const dyn = await getDynamicData("0000", 23, "125", testApiKey);
     expect(dyn?.table?.rows).toEqual([["Indonesia", 281600000]]);
     expect(dyn?.table?.officialUrl).toBe(
       "https://www.bps.go.id/id/statistics-table/2/MjMjMg==/jumlah-penduduk.html"
     );
     expect(dyn?.table?.apiEndpoint).toContain("/list/model/data/domain/0000/var/23/");
 
-    const pubs = await listPublications("0000", "statistik", 1, "k1");
+    const pubs = await listPublications("0000", "statistik", 1, testApiKey);
     expect(pubs[0].pub_id).toBe("pub-1");
     expect(pubs[0].officialUrl).toBe(
       "https://www.bps.go.id/id/publication/2026/02/28/pub-1/statistik-indonesia-2026.html"
     );
 
-    const pubDetail = await getPublicationDetail("0000", "pub-1", "k1");
+    const pubDetail = await getPublicationDetail("0000", "pub-1", testApiKey);
     expect(pubDetail?.pdf).toBe("https://www.bps.go.id/pub.pdf");
     expect(pubDetail?.officialUrl).toBe("https://www.bps.go.id/pub.pdf");
 
-    const brs = await listPressReleases("0000", "inflasi", 1, "k1");
+    const brs = await listPressReleases("0000", "inflasi", 1, testApiKey);
     expect(brs[0].brs_id).toBe("brs-1");
     expect(brs[0].officialUrl).toBe(
       "https://www.bps.go.id/id/pressrelease/2026/12/01/brs-1/inflasi-november-2026.html"
     );
 
-    const brsDetail = await getPressReleaseDetail("0000", "brs-1", "k1");
+    const brsDetail = await getPressReleaseDetail("0000", "brs-1", testApiKey);
     expect(brsDetail?.slide).toBe("https://www.bps.go.id/brs-slide.pdf");
 
-    const indicators = await getStrategicIndicators("0000", "k1");
+    const indicators = await getStrategicIndicators("0000", testApiKey);
     expect(indicators[0].value).toBe(3.01);
     expect(indicators[0].period).toBe("November 2026");
     expect(indicators[0].officialUrl).toBe(
@@ -652,9 +655,10 @@ describe("webapi", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const hits = await searchBpsContent("all", "tablestatistic", "kemiskinan", { apiKey: "k1" });
+    const testApiKey = createEphemeralTestCredential("bps");
+    const hits = await searchBpsContent("all", "tablestatistic", "kemiskinan", { apiKey: testApiKey });
     expect(String(fetchMock.mock.calls[0][0])).toContain(
-      "https://webapi.bps.go.id/v1/searching/content/model/tablestatistic/key/k1/"
+      `https://webapi.bps.go.id/v1/searching/content/model/tablestatistic/key/${testApiKey}/`
     );
     expect(String(fetchMock.mock.calls[0][0])).not.toContain("/domain/all/");
     expect(hits[0].domain).toBe("6409");
@@ -689,12 +693,13 @@ describe("webapi", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const pubs = await searchBpsContent("6400", "publication", "kaltim", { apiKey: "k1" });
+    const testApiKey = createEphemeralTestCredential("bps");
+    const pubs = await searchBpsContent("6400", "publication", "kaltim", { apiKey: testApiKey });
     expect(pubs[0].url).toBe(
       "https://kaltim.bps.go.id/id/publication/2026/03/01/77/publikasi-kalimantan-timur.html"
     );
 
-    const tables = await searchBpsContent("0000", "tablestatistic", "inflasi", { apiKey: "k1" });
+    const tables = await searchBpsContent("0000", "tablestatistic", "inflasi", { apiKey: testApiKey });
     const inflasiTable = tables.find((t) => t.id === "88");
     expect(inflasiTable?.url).toBe(
       `https://www.bps.go.id/id/statistics-table/1/${Buffer.from("88#1", "utf8").toString("base64")}/inflasi-indonesia.html`
@@ -758,7 +763,8 @@ describe("webapi", () => {
     });
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const list = await listCsaTables("6400", 12, 1, 10, "k1");
+    const testApiKey = createEphemeralTestCredential("bps");
+    const list = await listCsaTables("6400", 12, 1, 10, testApiKey);
     expect(list).toEqual([
       {
         id: "yb-1",
@@ -768,14 +774,14 @@ describe("webapi", () => {
       },
     ]);
 
-    const htmlDetail = await getCsaTableDetail("6400", "yb-1", 2025, "k1");
+    const htmlDetail = await getCsaTableDetail("6400", "yb-1", 2025, testApiKey);
     expect(htmlDetail?.source).toBe("yearbook");
     expect(htmlDetail?.rows).toEqual([[2025, 845.2]]);
     expect(htmlDetail?.officialUrl).toBe(
       `https://kaltim.bps.go.id/id/statistics-table/3/${Buffer.from("yb-1#3", "utf8").toString("base64")}/pdrb-kalimantan-timur.html`
     );
 
-    const arrayDetail = await getCsaTableDetail("6400", "yb-2", undefined, "k1");
+    const arrayDetail = await getCsaTableDetail("6400", "yb-2", undefined, testApiKey);
     expect(arrayDetail?.source).toBe("yearbook");
     expect(arrayDetail?.headers).toEqual(["Wilayah", "Nilai"]);
     expect(arrayDetail?.rows).toEqual([["PPU", 12.5]]);
@@ -863,14 +869,15 @@ describe("webapi", () => {
     });
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const pubs = await listPublications("0000", "ekspor", 1, "k1");
+    const testApiKey = createEphemeralTestCredential("bps");
+    const pubs = await listPublications("0000", "ekspor", 1, testApiKey);
     expect(pubs[0]?.cover).toBe("https://webapi.bps.go.id/cover.php?f=cov1");
     expect(pubs[1]?.cover).toBeUndefined();
 
     const pubRes = publicationToResource(pubs[0]);
     expect(pubRes.coverUrl).toBe("https://webapi.bps.go.id/cover.php?f=cov1");
 
-    const deepHits = await searchBpsContent("6400", "publication", "ekspor", { apiKey: "k1" });
+    const deepHits = await searchBpsContent("6400", "publication", "ekspor", { apiKey: testApiKey });
     expect(deepHits[0]?.coverUrl).toBe("https://webapi.bps.go.id/cover.php?f=deepcov1");
 
     const hitRes = searchHitToResource(deepHits[0], 0);
@@ -1063,16 +1070,17 @@ describe("webapi", () => {
     });
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const pdrbRes = await searchRankedDynamicVars("6409", "pertumbuhan ekonomi pdrb", 1, "k1");
+    const testApiKey = createEphemeralTestCredential("bps");
+    const pdrbRes = await searchRankedDynamicVars("6409", "pertumbuhan ekonomi pdrb", 1, testApiKey);
     expect(pdrbRes.items.map((i) => i.var_id)).toEqual([102, 101, 901]);
     expect(pdrbRes.items[0].score).toBeGreaterThan(pdrbRes.items[2].score);
     expect(fetchedUrls.some((u) => u.includes("/keyword/pdrb/") && u.includes("/page/2/"))).toBe(true);
 
-    const demoRes = await searchRankedDynamicVars("6409", "usia produktif", 1, "k1");
+    const demoRes = await searchRankedDynamicVars("6409", "usia produktif", 1, testApiKey);
     expect(demoRes.items.length).toBeGreaterThanOrEqual(2);
     expect(demoRes.items[0].var_id).toBe(201);
 
-    const depRes = await listDynamicVars("6409", "ketergantungan", 1, "k1");
+    const depRes = await listDynamicVars("6409", "ketergantungan", 1, testApiKey);
     expect(depRes.items[0].var_id).toBe(201);
   });
 
@@ -1151,7 +1159,8 @@ describe("webapi", () => {
     });
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const dims = await getDynamicDimensions("6409", 500, "k1");
+    const testApiKey = createEphemeralTestCredential("bps");
+    const dims = await getDynamicDimensions("6409", 500, testApiKey);
     expect(dims.vervar).toEqual([
       { val: 1, label: "Babulu" },
       { val: 2, label: "Penajam" },
@@ -1175,7 +1184,7 @@ describe("webapi", () => {
         turtahun: "1",
         yearCount: 99,
       },
-      "k1"
+      testApiKey
     );
     expect(dynFiltered?.table?.dynamicMeta?.varId).toBe(500);
     expect(dynFiltered?.table?.rows).toEqual([["Babulu", 15200]]);
@@ -1191,14 +1200,14 @@ describe("webapi", () => {
       "6409",
       500,
       { yearCount: 0 },
-      "k1"
+      testApiKey
     );
     expect(dynClampedLow).not.toBeNull();
     const lowThSegment = dataUrls[1].match(/\/th\/([^/]+)\//)?.[1] ?? "";
     expect(lowThSegment.split(";")).toEqual(["126"]);
 
     // Backward-compatible string th parameter still works
-    const dynLegacy = await getDynamicData("6409", 500, "125;126", "k1");
+    const dynLegacy = await getDynamicData("6409", 500, "125;126", testApiKey);
     expect(dynLegacy).not.toBeNull();
     expect(dataUrls[2]).toContain("/th/125;126/");
   });
@@ -1245,7 +1254,7 @@ describe("webapi", () => {
       ),
     );
 
-    const dyn = await getDynamicData("0000", 70, "122;123", "k1");
+    const dyn = await getDynamicData("0000", 70, "122;123", createEphemeralTestCredential("bps"));
     expect(dyn).not.toBeNull();
     expect(dyn?.labelvervar).toBe("38 Provinsi");
     expect(dyn?.notes).toBe("Sumber: BPS, IHK. Catatan: Periode 2022-2023");

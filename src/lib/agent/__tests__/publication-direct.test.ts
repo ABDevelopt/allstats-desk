@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEphemeralTestCredential } from "@/lib/test-utils/ephemeral-keys";
 
 const generateContentMock = vi.fn();
 const extractCatalogMock = vi.fn();
@@ -40,8 +41,8 @@ describe("Direct publication matching & cover hydration", () => {
   });
 
   it("hydrates cover & metadata for an exact publication match and skips unrelated dynamic table recovery", async () => {
-    process.env.GEMINI_API_KEY = "AIzaTestKeyForPublicationDirect123";
-    process.env.BPS_API_KEY = "bps-test-key";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     generateContentMock
       .mockResolvedValueOnce({
@@ -147,7 +148,7 @@ describe("Direct publication matching & cover hydration", () => {
   });
 
   it("falls back to extracting og:image cover from the official BPS publication page when Web API cover is absent", async () => {
-    process.env.GEMINI_API_KEY = "AIzaTestKeyForPublicationDirect456";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
     delete process.env.BPS_API_KEY;
 
     generateContentMock
@@ -220,7 +221,7 @@ describe("Direct publication matching & cover hydration", () => {
     delete process.env.GEMINI_API_KEY_2;
     delete process.env.GEMINI_API_KEY_3;
     delete process.env.GEMINI_API_KEYS;
-    process.env.BPS_API_KEY = "bps-test-key";
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     const fetchMock = vi.fn(
       async (
@@ -278,8 +279,8 @@ describe("Direct publication matching & cover hydration", () => {
   });
 
   it("falls back to listPublications when /view/model/publication returns HTTP 503", async () => {
-    process.env.GEMINI_API_KEY = "AIzaTestKeyForPublication503Fallback";
-    process.env.BPS_API_KEY = "bps-test-key";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     generateContentMock
       .mockResolvedValueOnce({
@@ -371,8 +372,8 @@ describe("Direct publication matching & cover hydration", () => {
   });
 
   it("automatically extracts primary PDF tables and table catalog when a matched publication has a PDF", async () => {
-    process.env.GEMINI_API_KEY = "AIzaTestKeyForAutoPdfTables123";
-    process.env.BPS_API_KEY = "bps-test-key";
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    process.env.BPS_API_KEY = createEphemeralTestCredential("bps");
 
     generateContentMock
       .mockResolvedValueOnce({

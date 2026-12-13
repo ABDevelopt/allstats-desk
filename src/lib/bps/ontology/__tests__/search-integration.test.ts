@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEphemeralTestCredential } from "@/lib/test-utils/ephemeral-keys";
 import { globalSearchBps } from "../../scraper";
 import { setRerankerScorerForTest } from "../../semantic-reranker";
 import {
@@ -138,7 +139,7 @@ describe("Layer 3: Allstats Desk Search Engine & Deep Search Integration", () =>
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
     const hits = await searchBpsContent("0000", "pressrelease", "inflasi 2025", {
-      apiKey: "test-key",
+      apiKey: createEphemeralTestCredential("bps"),
     });
     expect(hits).toHaveLength(1);
     const parsedUrl = new URL(calledUrls[0]);
@@ -187,7 +188,7 @@ describe("Layer 3: Allstats Desk Search Engine & Deep Search Integration", () =>
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
     const hits = await searchBpsContent("6409", "publication", "dalam angka", {
-      apiKey: "test-key",
+      apiKey: createEphemeralTestCredential("bps"),
     });
     expect(hits).toHaveLength(1);
     expect(hits[0].title).toBe("Kabupaten Penajam Paser Utara Dalam Angka 2026");
@@ -252,7 +253,7 @@ describe("Layer 3: Allstats Desk Search Engine & Deep Search Integration", () =>
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
     const hits = await searchBpsContent("all", "tablestatistic", "kesenjangan kaya miskin", {
-      apiKey: "test-key",
+      apiKey: createEphemeralTestCredential("bps"),
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(hits[0].id).toBe("tbl-nat");
@@ -358,21 +359,22 @@ describe("Layer 3: Allstats Desk Search Engine & Deep Search Integration", () =>
     });
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const brs2025 = await listPressReleases("0000", "inflasi 2025", 1, "test-key");
+    const runtimeTestKey = createEphemeralTestCredential("bps");
+    const brs2025 = await listPressReleases("0000", "inflasi 2025", 1, runtimeTestKey);
     expect(brs2025).toHaveLength(1);
     expect(brs2025[0].title).toBe("Inflasi November 2025");
 
-    const staticRes = await searchStaticTables("5100", "tingkat isian hotel", 1, "test-key");
+    const staticRes = await searchStaticTables("5100", "tingkat isian hotel", 1, runtimeTestKey);
     expect(staticRes.items[0].title).toContain("Tingkat Penghunian Kamar (TPK)");
 
-    const pubRes = await listPublications("0000", "kualitas hidup masyarakat", 1, "test-key");
+    const pubRes = await listPublications("0000", "kualitas hidup masyarakat", 1, runtimeTestKey);
     expect(pubRes[0].title).toContain("Indeks Pembangunan Manusia");
 
     // Verify Stage-2 Cross-Encoder lifts Laju Pertumbuhan PDRB above Indeks Implisit PDRB
     setRerankerScorerForTest(async (_q, docs) =>
       docs.map((d) => (d.includes("Laju Pertumbuhan PDRB") ? 0.97 : 0.12)),
     );
-    const dynRes = await searchRankedDynamicVars("6409", "pertumbuhan ekonomi lapangan usaha", 1, "test-key");
+    const dynRes = await searchRankedDynamicVars("6409", "pertumbuhan ekonomi lapangan usaha", 1, runtimeTestKey);
     expect(dynRes.items[0].var_id).toBe(102);
   });
 });
