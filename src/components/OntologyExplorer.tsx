@@ -779,108 +779,110 @@ export function OntologyExplorer({
             aria-labelledby="tab-graph"
             className="space-y-5 sm:space-y-6"
           >
-            <div className={`${PANEL} space-y-4 p-5 sm:p-6`}>
-              <div className="flex flex-wrap items-end gap-3 sm:gap-4">
-                <div className="min-w-[220px] flex-1">
-                  <label htmlFor="graph-search" className={FIELD_LABEL}>
-                    Cari konsep
-                  </label>
-                  <div className="relative">
-                    <Search
-                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="graph-search"
-                      type="search"
-                      value={graphSearch}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setGraphSearch(val);
-                        const q = val.trim().toLowerCase();
-                        if (q) {
-                          const hit = rawNodes.find(
-                            (n) =>
-                              n.label.toLowerCase().includes(q) ||
-                              n.altLabels.some((a) => a.toLowerCase().includes(q)) ||
-                              n.hiddenLabels.some((h) => h.toLowerCase().includes(q)),
-                          );
-                          if (hit) setSelectedId(hit.id);
-                        }
-                      }}
-                      placeholder="Contoh: IPM, inflasi, NTP, Susenas..."
-                      className={`${INPUT} pl-10`}
-                    />
+            {!embedded && (
+              <div className={`${PANEL} space-y-4 p-5 sm:p-6`}>
+                <div className="flex flex-wrap items-end gap-3 sm:gap-4">
+                  <div className="min-w-[220px] flex-1">
+                    <label htmlFor="graph-search" className={FIELD_LABEL}>
+                      Cari konsep
+                    </label>
+                    <div className="relative">
+                      <Search
+                        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="graph-search"
+                        type="search"
+                        value={graphSearch}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setGraphSearch(val);
+                          const q = val.trim().toLowerCase();
+                          if (q) {
+                            const hit = rawNodes.find(
+                              (n) =>
+                                n.label.toLowerCase().includes(q) ||
+                                n.altLabels.some((a) => a.toLowerCase().includes(q)) ||
+                                n.hiddenLabels.some((h) => h.toLowerCase().includes(q)),
+                            );
+                            if (hit) setSelectedId(hit.id);
+                          }
+                        }}
+                        placeholder="Contoh: IPM, inflasi, NTP, Susenas..."
+                        className={`${INPUT} pl-10`}
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <div className="w-full sm:w-52">
-                  <label htmlFor="rel-filter" className={FIELD_LABEL}>
-                    Jenis relasi
-                  </label>
-                  <select
-                    id="rel-filter"
-                    value={relFilter}
-                    onChange={(e) => setRelFilter(e.target.value as RelFilter)}
-                    className={`${INPUT} cursor-pointer`}
-                  >
-                    <option value="all">Semua relasi</option>
-                    <option value="hierarchy">Hierarki & komponen</option>
-                    <option value="confusedWith">Sering tertukar</option>
-                    <option value="related">Terkait</option>
-                  </select>
-                </div>
+                  <div className="w-full sm:w-52">
+                    <label htmlFor="rel-filter" className={FIELD_LABEL}>
+                      Jenis relasi
+                    </label>
+                    <select
+                      id="rel-filter"
+                      value={relFilter}
+                      onChange={(e) => setRelFilter(e.target.value as RelFilter)}
+                      className={`${INPUT} cursor-pointer`}
+                    >
+                      <option value="all">Semua relasi</option>
+                      <option value="hierarchy">Hierarki & komponen</option>
+                      <option value="confusedWith">Sering tertukar</option>
+                      <option value="related">Terkait</option>
+                    </select>
+                  </div>
 
-                {hasGraphFilter && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveGroup("all");
-                      setGraphSearch("");
-                      setRelFilter("all");
-                      setFitSignal((s) => s + 1);
-                    }}
-                    className={BTN_NEUTRAL}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Reset</span>
-                  </button>
-                )}
-              </div>
-
-              <div
-                role="group"
-                aria-label="Kelompok konsep"
-                className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto sm:flex-wrap"
-              >
-                <button
-                  type="button"
-                  aria-pressed={activeGroup === "all"}
-                  onClick={() => setActiveGroup("all")}
-                  className={`${CHIP} ${activeGroup === "all" ? CHIP_ON : CHIP_OFF}`}
-                >
-                  Semua
-                </button>
-                {(Object.keys(GROUPS) as GroupId[]).map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    aria-pressed={activeGroup === g}
-                    onClick={() => setActiveGroup(g)}
-                    className={`${CHIP} ${activeGroup === g ? CHIP_ON : CHIP_OFF}`}
-                  >
-                    <span
-                      className={`h-2 w-2 shrink-0 ${g === "sensus" ? "rotate-45" : "rounded-full"}`}
-                      style={{
-                        backgroundColor: activeGroup === g ? "#ffffff" : GROUPS[g].light,
+                  {hasGraphFilter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveGroup("all");
+                        setGraphSearch("");
+                        setRelFilter("all");
+                        setFitSignal((s) => s + 1);
                       }}
-                      aria-hidden="true"
-                    />
-                    <span>{GROUPS[g].label}</span>
+                      className={BTN_NEUTRAL}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Kelompok konsep"
+                  className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto sm:flex-wrap"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={activeGroup === "all"}
+                    onClick={() => setActiveGroup("all")}
+                    className={`${CHIP} ${activeGroup === "all" ? CHIP_ON : CHIP_OFF}`}
+                  >
+                    Semua
                   </button>
-                ))}
+                  {(Object.keys(GROUPS) as GroupId[]).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      aria-pressed={activeGroup === g}
+                      onClick={() => setActiveGroup(g)}
+                      className={`${CHIP} ${activeGroup === g ? CHIP_ON : CHIP_OFF}`}
+                    >
+                      <span
+                        className={`h-2 w-2 shrink-0 ${g === "sensus" ? "rotate-45" : "rounded-full"}`}
+                        style={{
+                          backgroundColor: activeGroup === g ? "#ffffff" : GROUPS[g].light,
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span>{GROUPS[g].label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className={useWideSplit ? "grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6" : "grid grid-cols-1 gap-4"}>
               <div className={`${PANEL} overflow-hidden ${useWideSplit ? "order-1 lg:order-2 lg:col-span-8" : ""}`}>

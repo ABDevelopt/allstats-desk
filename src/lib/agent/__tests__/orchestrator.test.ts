@@ -123,6 +123,7 @@ import {
   isAbortError,
   isFollowUpQuery,
   resetGeminiKeyCooldowns,
+  resolveCanonicalSearchKeyword,
   resolveConversationContext,
   runBpsDataAgent,
   sanitizeErrorMessage,
@@ -131,6 +132,8 @@ import {
   syncAnswerAndResultPanel,
 } from "@/lib/agent/orchestrator";
 import { createAgentAccumulator, executeAgentTool } from "@/lib/agent/tools";
+import { ALL_DOMAIN } from "@/lib/bps/domain-resolver";
+import { resolveBpsOntology } from "@/lib/bps/ontology";
 import {
   createEphemeralPrefixedSample,
   createEphemeralTestCredential,
@@ -2062,5 +2065,1684 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
     expect(geminiOut.tables.some((t) => t.id.startsWith("indicators-"))).toBe(false);
     expect(geminiOut.resources.some((r) => r.kind === "indicator")).toBe(false);
     expect(geminiOut.sources.some((s) => s.toolUsed === "get_strategic_indicators")).toBe(false);
+  });
+
+  it("maps PMTB typo/layman phrasing via ontology, canonical search keyword, and row-level table relevance", () => {
+    const ontoWithParen = resolveBpsOntology("PMTB (penyertaan modal tambah bruto)");
+    expect(ontoWithParen.matches[0]?.concept.id).toBe("bps:pmtb");
+
+    const ontoLaymanOnly = resolveBpsOntology("penyertaan modal tambah bruto");
+    expect(ontoLaymanOnly.matches[0]?.concept.id).toBe("bps:pmtb");
+
+    expect(
+      resolveCanonicalSearchKeyword("pmtb penyertaan modal tambah bruto", ontoWithParen),
+    ).toBe("pmtb");
+
+    const pmtbTableScore = scoreTableRelevance(
+      {
+        ...SAMPLE_STATIC_TABLE,
+        id: "stat-pdrb-pengeluaran",
+        title: "Produk Domestik Regional Bruto Menurut Pengeluaran",
+        subject: "Neraca Ekonomi",
+        headers: ["Komponen", "2024"],
+        rows: [["Pembentukan Modal Tetap Bruto", "120000"]],
+      },
+      "pmtb penyertaan modal tambah bruto",
+    );
+    const inflasiTableScore = scoreTableRelevance(
+      {
+        ...SAMPLE_STATIC_TABLE,
+        id: "stat-inflasi",
+        title: "Indeks Harga Konsumen dan Inflasi Bulanan",
+        subject: "Inflasi",
+        headers: ["Kelompok", "2025"],
+        rows: [["Inflasi Umum", "2.15"]],
+      },
+      "pmtb penyertaan modal tambah bruto",
+    );
+
+    expect(pmtbTableScore).toBeGreaterThan(inflasiTableScore);
+    expect(pmtbTableScore).toBeGreaterThan(0);
+  });
+
+  it("isolates standalone topic switch from inflasi to PMTB in fallback mode and resets working memory", async () => {
+    const inflasiMemory = {
+      activeDomainId: "6400",
+      activeDomainName: "Kalimantan Timur",
+      activeYears: ["2025"],
+      activeTopic: "inflasi",
+      activeIndicators: ["Inflasi Tahunan (y-on-y)"],
+      recentTableIds: ["stat-inflasi-6400", "indicators-6400"],
+      topicSummary: "inflasi | Kalimantan Timur | 2025",
+    };
+    const history = [
+      {
+        id: "u1",
+        role: "user" as const,
+        content: "inflasi Kalimantan Timur 2025",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        content: "Inflasi Kalimantan Timur tahun 2025 tercatat sebesar 2,15%.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ];
+
+    mockResolveDomainFromQuery.mockReset();
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    const ctx = await resolveConversationContext(
+      "PMTB (penyertaan modal tambah bruto)",
+      history,
+      inflasiMemory,
+      { localOnly: true },
+    );
+    expect(ctx.topicSwitched).toBe(true);
+    expect(ctx.previousTopic).toBe("inflasi");
+    expect(ctx.inheritedTopic).toBe(false);
+    expect(ctx.inheritedRegion).toBe(false);
+    expect(ctx.isFollowUp).toBe(false);
+    expect(ctx.domain.domain_id).toBe("all");
+
+    const pmtbTable: BpsTableResult = {
+      ...SAMPLE_STATIC_TABLE,
+      id: "stat-pmtb-0000",
+      domain: "0000",
+      domainName: "Indonesia",
+      title: "Pembentukan Modal Tetap Bruto (PMTB) Atas Dasar Harga Berlaku",
+      subject: "Produk Domestik Bruto (Pengeluaran)",
+      officialUrl: "https://www.bps.go.id/id/statistics-table/1/pmtb.html",
+    };
+
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    mockSearchStaticTables.mockResolvedValue({
+      items: [{ table_id: pmtbTable.id, title: pmtbTable.title }],
+      total: 1,
+    });
+    mockGetStaticTableDetail.mockResolvedValue(pmtbTable);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockGetStrategicIndicators.mockResolvedValue([
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-inflasi-2025",
+        title: "Inflasi Tahunan (y-on-y)",
+        category: "Inflasi",
+        value: "2.15",
+        unit: "%",
+        period: "2025",
+      },
+    ]);
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockScrapeStatisticsTables.mockResolvedValue([]);
+    mockScrapePublications.mockResolvedValue([]);
+    mockScrapePressReleases.mockResolvedValue([]);
+
+    const out = await runBpsDataAgent("PMTB (penyertaan modal tambah bruto)", history, {
+      memory: inflasiMemory,
+    });
+
+    expect(mockSearchStaticTables).toHaveBeenCalled();
+    const searchKeywords = mockSearchStaticTables.mock.calls.map((c) => String(c[1] ?? ""));
+    expect(searchKeywords.some((k) => k === "pmtb")).toBe(true);
+    expect(searchKeywords.some((k) => /inflasi/i.test(k))).toBe(false);
+    expect(out.tables.some((t) => /pmtb|pembentukan modal/i.test(t.title))).toBe(true);
+    expect(out.tables.some((t) => /inflasi/i.test(t.title) || t.id.startsWith("indicators-"))).toBe(
+      false,
+    );
+    expect(out.answer).not.toMatch(/inflasi/i);
+    expect(out.workingMemory?.activeTopic).toBe("pmtb");
+    expect(out.workingMemory?.activeDomainId).toBeUndefined();
+    expect(out.workingMemory?.activeYears).toBeUndefined();
+    expect(out.workingMemory?.activeIndicators).not.toContain("Inflasi Tahunan (y-on-y)");
+    expect(out.workingMemory?.recentTableIds).not.toContain("stat-inflasi-6400");
+  });
+
+  it("handles region-preserving follow-up topic switch without leaking prior inflasi topic in fallback and Gemini modes", async () => {
+    const inflasiMemory = {
+      activeDomainId: "6400",
+      activeDomainName: "Kalimantan Timur",
+      activeYears: ["2025"],
+      activeTopic: "inflasi",
+      activeIndicators: ["Inflasi Tahunan (y-on-y)"],
+      recentTableIds: ["stat-inflasi-6400", "indicators-6400"],
+      topicSummary: "inflasi | Kalimantan Timur | 2025",
+    };
+    const history = [
+      {
+        id: "u1",
+        role: "user" as const,
+        content: "inflasi Kalimantan Timur 2025",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        content: "Inflasi Kalimantan Timur tahun 2025 adalah 2,15%.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ];
+
+    const followUpMsg = "Bagaimana dengan PMTB (penyertaan modal tambah bruto)?";
+    expect(isFollowUpQuery(followUpMsg, extractExplicitTopicKeyword(followUpMsg))).toBe(true);
+
+    const ctx = await resolveConversationContext(followUpMsg, history, inflasiMemory, {
+      localOnly: true,
+    });
+    expect(ctx.isFollowUp).toBe(true);
+    expect(ctx.topicSwitched).toBe(true);
+    expect(ctx.previousTopic).toBe("inflasi");
+    expect(ctx.inheritedTopic).toBe(false);
+    expect(ctx.inheritedRegion).toBe(true);
+    expect(ctx.domain.domain_id).toBe("6400");
+
+    const pmtbKaltimTable: BpsTableResult = {
+      ...SAMPLE_STATIC_TABLE,
+      id: "stat-pmtb-6400",
+      title: "Pembentukan Modal Tetap Bruto (PMTB) Kalimantan Timur",
+      subject: "Produk Domestik Regional Bruto (Pengeluaran)",
+      officialUrl: "https://kaltim.bps.go.id/id/statistics-table/1/pmtb.html",
+    };
+
+    // 1. Fallback mode preserves region 6400 while searching PMTB and dropping inflasi
+    mockResolveDomainFromQuery.mockReset();
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    mockSearchStaticTables.mockResolvedValue({
+      items: [{ table_id: pmtbKaltimTable.id, title: pmtbKaltimTable.title }],
+      total: 1,
+    });
+    mockGetStaticTableDetail.mockResolvedValue(pmtbKaltimTable);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockGetStrategicIndicators.mockResolvedValue([
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-inflasi-6400",
+        title: "Inflasi Tahunan Kalimantan Timur",
+        category: "Inflasi",
+        value: "2.15",
+        unit: "%",
+        period: "2025",
+      },
+    ]);
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockScrapeStatisticsTables.mockResolvedValue([]);
+    mockScrapePublications.mockResolvedValue([]);
+    mockScrapePressReleases.mockResolvedValue([]);
+
+    const fallbackOut = await runBpsDataAgent(followUpMsg, history, {
+      memory: inflasiMemory,
+    });
+    expect(fallbackOut.workingMemory?.activeDomainId).toBe("6400");
+    expect(fallbackOut.workingMemory?.activeTopic).toBe("pmtb");
+    expect(fallbackOut.workingMemory?.activeYears).toBeUndefined();
+    expect(fallbackOut.workingMemory?.activeIndicators).not.toContain("Inflasi Tahunan (y-on-y)");
+    expect(fallbackOut.workingMemory?.recentTableIds).not.toContain("stat-inflasi-6400");
+    expect(fallbackOut.tables.some((t) => /inflasi/i.test(t.title))).toBe(false);
+
+    // 2. Gemini mode scrubs inflasi working memory/history noise while preserving alternating roles
+    const capturedFollowUpCalls: Array<{
+      systemInstruction: string;
+      contents: Array<{ role?: string; parts?: Array<{ text?: string }> }>;
+    }> = [];
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    mockGenerateContent.mockReset();
+    mockGenerateContent
+      .mockImplementationOnce(async (args: {
+        config?: { systemInstruction?: string };
+        contents?: Array<{ role?: string; parts?: Array<{ text?: string }> }>;
+      }) => {
+        capturedFollowUpCalls.push({
+          systemInstruction: args.config?.systemInstruction ?? "",
+          contents: structuredClone(args.contents ?? []),
+        });
+        return {
+          functionCalls: [
+            {
+              id: "call-pmtb-static",
+              name: "get_static_tables",
+              args: { domain: "6400", keyword: "pmtb" },
+            },
+          ],
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [
+                  {
+                    functionCall: {
+                      id: "call-pmtb-static",
+                      name: "get_static_tables",
+                      args: { domain: "6400", keyword: "pmtb" },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        };
+      })
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "PMTB Kalimantan Timur tersedia pada tabel Pembentukan Modal Tetap Bruto (PMTB) Kalimantan Timur.",
+      });
+
+    const geminiOut = await runBpsDataAgent(followUpMsg, history, {
+      memory: inflasiMemory,
+    });
+
+    const firstCallArgs = capturedFollowUpCalls[0];
+    const sysInstruction = firstCallArgs?.systemInstruction ?? "";
+    expect(sysInstruction).not.toContain('Topik aktif sebelumnya: "inflasi"');
+    expect(sysInstruction).not.toContain("Tahun terakhir dibahas: 2025");
+    expect(sysInstruction).toContain("PERGANTIAN TOPIK TERDETEKSI");
+    expect(firstCallArgs?.contents.map((c) => c.role)).toEqual(["user", "model", "user"]);
+    expect(JSON.stringify(firstCallArgs?.contents ?? [])).not.toMatch(/inflasi|2025/i);
+
+    expect(geminiOut.answer).toMatch(/PMTB|Pembentukan Modal Tetap Bruto/i);
+    expect(geminiOut.answer).not.toMatch(/inflasi/i);
+    expect(geminiOut.workingMemory?.activeTopic).toBe("pmtb");
+    expect(geminiOut.workingMemory?.activeDomainId).toBe("6400");
+    expect(geminiOut.workingMemory?.activeIndicators).not.toContain("Inflasi Tahunan (y-on-y)");
+
+    // 3. Topic switch with explicit NEW region omits stale prior history completely in Gemini mode
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Data PMTB Jawa Barat tersedia di katalog BPS.",
+    });
+    await runBpsDataAgent("Kalau PMTB di Jawa Barat?", history, {
+      memory: inflasiMemory,
+    });
+    const newRegionArgs = mockGenerateContent.mock.calls[0]?.[0] as {
+      contents?: Array<{ role?: string; parts?: Array<{ text?: string }> }>;
+    };
+    expect(newRegionArgs.contents).toHaveLength(1);
+    expect(JSON.stringify(newRegionArgs.contents)).not.toMatch(/inflasi|kalimantan timur/i);
+  });
+
+  it("strips negated prior topic, separates shared-word ontology concepts, and recovers if Gemini tries to return inflasi on a PMTB switch", async () => {
+    const inflasiMemory = {
+      activeDomainId: "6400",
+      activeDomainName: "Kalimantan Timur",
+      activeYears: ["2025"],
+      activeTopic: "inflasi",
+      activeIndicators: ["Inflasi Bulanan"],
+      recentTableIds: ["stat-inflasi-6400"],
+      topicSummary: "inflasi | Kalimantan Timur | 2025",
+    };
+    const history = [
+      {
+        id: "u1",
+        role: "user" as const,
+        content: "inflasi Kalimantan Timur 2025",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        content: "Inflasi Kalimantan Timur tahun 2025 sebesar 2,15%.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ];
+
+    // 1. Negation phrasing drops prior inflasi topic and filler words cleanly
+    const negatedCtx = await resolveConversationContext(
+      "bukan inflasi, saya tanya PMTB (penyertaan modal tambah bruto)",
+      history,
+      inflasiMemory,
+      { localOnly: true },
+    );
+    expect(negatedCtx.keyword).not.toMatch(/inflasi|bukan|saya|tanya/i);
+    expect(negatedCtx.keyword).toContain("pmtb");
+    expect(
+      resolveCanonicalSearchKeyword(
+        negatedCtx.keyword,
+        resolveBpsOntology(negatedCtx.keyword),
+      ),
+    ).toBe("pmtb");
+    expect(negatedCtx.topicSwitched).toBe(true);
+    expect(negatedCtx.inheritedTopic).toBe(false);
+
+    const negatedAcronymCtx = await resolveConversationContext(
+      "bukan inflasi, saya tanya PMTB",
+      history,
+      inflasiMemory,
+      { localOnly: true },
+    );
+    expect(negatedAcronymCtx.keyword).toBe("pmtb");
+    expect(negatedAcronymCtx.topicSwitched).toBe(true);
+
+    // Distinct ontology concepts sharing a generic token ("bruto") still switch topic
+    const pdrbToPmtbCtx = await resolveConversationContext(
+      "Pembentukan Modal Tetap Bruto",
+      [
+        {
+          id: "u-pdrb",
+          role: "user",
+          content: "Produk Domestik Regional Bruto Kalimantan Timur",
+          createdAt: "2026-12-03T00:00:00Z",
+        },
+        {
+          id: "a-pdrb",
+          role: "assistant",
+          content: "PDRB Kaltim tersedia.",
+          createdAt: "2026-12-03T00:00:05Z",
+        },
+      ],
+      undefined,
+      { localOnly: true },
+    );
+    expect(pdrbToPmtbCtx.topicSwitched).toBe(true);
+
+    // 2. Standalone Gemini topic switch omits prior inflasi history completely
+    const pmtbNationalTable: BpsTableResult = {
+      ...SAMPLE_STATIC_TABLE,
+      id: "stat-pmtb-0000",
+      domain: "0000",
+      domainName: "Indonesia",
+      title: "Pembentukan Modal Tetap Bruto (PMTB) Atas Dasar Harga Berlaku",
+      officialUrl: "https://www.bps.go.id/id/statistics-table/1/pmtb.html",
+    };
+
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    mockSearchStaticTables.mockResolvedValue({
+      items: [{ table_id: pmtbNationalTable.id, title: pmtbNationalTable.title }],
+      total: 1,
+    });
+    mockGetStaticTableDetail.mockResolvedValue(pmtbNationalTable);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockGetStrategicIndicators.mockResolvedValue([
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-inflasi-0000",
+        title: "Inflasi Tahunan Nasional",
+        category: "Inflasi",
+        value: "2.40",
+        unit: "%",
+        period: "2025",
+      },
+    ]);
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockScrapeStatisticsTables.mockResolvedValue([]);
+    mockScrapePublications.mockResolvedValue([]);
+    mockScrapePressReleases.mockResolvedValue([]);
+
+    const capturedStandaloneContents: Array<
+      Array<{ role?: string; parts?: Array<{ text?: string }> }>
+    > = [];
+    mockGenerateContent.mockReset();
+    mockGenerateContent
+      .mockImplementationOnce(async (args: {
+        contents?: Array<{ role?: string; parts?: Array<{ text?: string }> }>;
+      }) => {
+        capturedStandaloneContents.push(structuredClone(args.contents ?? []));
+        return {
+          functionCalls: [
+            {
+              id: "call-pmtb-alone",
+              name: "get_static_tables",
+              args: { domain: "0000", keyword: "pmtb" },
+            },
+          ],
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [
+                  {
+                    functionCall: {
+                      id: "call-pmtb-alone",
+                      name: "get_static_tables",
+                      args: { domain: "0000", keyword: "pmtb" },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        };
+      })
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "Data PMTB (Pembentukan Modal Tetap Bruto) ditemukan pada tabel nasional.",
+      });
+
+    const standaloneGeminiOut = await runBpsDataAgent(
+      "PMTB (penyertaan modal tambah bruto)",
+      history,
+      { memory: inflasiMemory },
+    );
+    expect(capturedStandaloneContents[0]).toHaveLength(1);
+    expect(JSON.stringify(capturedStandaloneContents[0])).not.toMatch(/inflasi/i);
+    expect(standaloneGeminiOut.answer).not.toMatch(/inflasi/i);
+
+    // 3. Guardrail catches Gemini returning stale inflasi indicator/prose on "Kalau PMTB?"
+    mockGenerateContent.mockReset();
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            id: "call-wrong-ind",
+            name: "get_strategic_indicators",
+            args: { domain: "6400" },
+          },
+        ],
+        candidates: [
+          {
+            content: {
+              role: "model",
+              parts: [
+                {
+                  functionCall: {
+                    id: "call-wrong-ind",
+                    name: "get_strategic_indicators",
+                    args: { domain: "6400" },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "Inflasi Kalimantan Timur tahun 2025 adalah 2,15%.",
+      });
+
+    const guardrailOut = await runBpsDataAgent("Kalau PMTB?", history, {
+      memory: inflasiMemory,
+    });
+    expect(guardrailOut.tables.some((t) => /inflasi/i.test(t.title))).toBe(false);
+    expect(guardrailOut.resources.some((r) => r.kind === "indicator")).toBe(false);
+    expect(guardrailOut.answer).not.toMatch(/2,15%/);
+    expect(guardrailOut.answer).toMatch(/PMTB|Pembentukan Modal Tetap Bruto/i);
+  });
+
+  it("preserves refinement-only follow-ups and blocks stale region leak past a standalone national turn", async () => {
+    const inflasiMemory = {
+      activeDomainId: "6400",
+      activeDomainName: "Kalimantan Timur",
+      activeYears: ["2025"],
+      activeTopic: "inflasi",
+      activeIndicators: ["Inflasi Bulanan"],
+      recentTableIds: ["stat-inflasi-6400"],
+      topicSummary: "inflasi | Kalimantan Timur | 2025",
+    };
+    const historyInflasi = [
+      {
+        id: "u1",
+        role: "user" as const,
+        content: "inflasi Kalimantan Timur 2025",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        content: "Inflasi Kalimantan Timur 2,15%.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ];
+
+    for (const refinementPrompt of [
+      "Bagaimana tahun 2024?",
+      "Berapa nilainya?",
+      "Bagaimana grafiknya?",
+      "Kalau bulan Oktober?",
+    ]) {
+      const ctx = await resolveConversationContext(refinementPrompt, historyInflasi, inflasiMemory, {
+        localOnly: true,
+      });
+      expect(ctx.topicSwitched).toBe(false);
+      expect(ctx.inheritedTopic).toBe(true);
+      expect(ctx.keyword).toBe("inflasi");
+      expect(ctx.domain.domain_id).toBe("6400");
+    }
+
+    // After switching standalone to PMTB (no explicit region), a year-only follow-up stays "all" (not 6400)
+    const afterStandalonePmtbHistory = [
+      ...historyInflasi,
+      {
+        id: "u2",
+        role: "user" as const,
+        content: "PMTB (penyertaan modal tambah bruto)",
+        createdAt: "2026-12-03T00:01:00Z",
+      },
+      {
+        id: "a2",
+        role: "assistant" as const,
+        content: "PMTB Nasional adalah Rp 6.000 triliun.",
+        createdAt: "2026-12-03T00:01:05Z",
+      },
+    ];
+    const pmtbMemory = {
+      activeTopic: "pmtb",
+      recentTableIds: ["stat-pmtb-0000"],
+      topicSummary: "Topik: pmtb",
+    };
+
+    const yearFollowUp = await resolveConversationContext(
+      "Bagaimana tahun 2024?",
+      afterStandalonePmtbHistory,
+      pmtbMemory,
+      { localOnly: true },
+    );
+    expect(yearFollowUp.domain.domain_id).toBe("all");
+    expect(yearFollowUp.inheritedRegion).toBe(false);
+    expect(yearFollowUp.inheritedTopic).toBe(true);
+    expect(yearFollowUp.keyword).toContain("pmtb");
+    expect(yearFollowUp.topicSwitched).toBe(false);
+  });
+
+  it("maintains topic isolation across multi-turn POST /api/chat calls with signed historyToken", async () => {
+    const inflasiTable: BpsTableResult = {
+      ...SAMPLE_STATIC_TABLE,
+      id: "stat-inflasi-6400",
+      title: "Inflasi Bulanan Provinsi Kalimantan Timur",
+      subject: "Inflasi",
+      officialUrl: "https://kaltim.bps.go.id/id/statistics-table/1/inflasi.html",
+    };
+    const pmtbTable: BpsTableResult = {
+      ...SAMPLE_STATIC_TABLE,
+      id: "stat-pmtb-0000",
+      domain: "0000",
+      domainName: "Indonesia",
+      title: "Pembentukan Modal Tetap Bruto (PMTB) Indonesia",
+      subject: "Produk Domestik Bruto (Pengeluaran)",
+      officialUrl: "https://www.bps.go.id/id/statistics-table/1/pmtb.html",
+    };
+
+    // Turn 1: inflasi Kalimantan Timur 2025
+    mockResolveDomainFromQuery.mockReset();
+    mockResolveDomainFromQuery.mockResolvedValue({
+      domain: KALTIM_DOMAIN,
+      matchedTerm: "kalimantan timur",
+    });
+    mockSearchStaticTables.mockResolvedValue({
+      items: [{ table_id: inflasiTable.id, title: inflasiTable.title }],
+      total: 1,
+    });
+    mockGetStaticTableDetail.mockResolvedValue(inflasiTable);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockGetStrategicIndicators.mockResolvedValue([]);
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockScrapeStatisticsTables.mockResolvedValue([]);
+    mockScrapePublications.mockResolvedValue([]);
+    mockScrapePressReleases.mockResolvedValue([]);
+
+    const req1 = new Request("http://localhost:3000/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "inflasi Kalimantan Timur 2025" }),
+    });
+    const res1 = await chatPost(req1);
+    expect(res1.status).toBe(200);
+    const body1 = (await res1.json()) as {
+      answer: string;
+      historyToken?: string;
+      workingMemory?: unknown;
+      tables?: Array<{ title: string }>;
+    };
+    expect(body1.historyToken).toBeTruthy();
+    expect(body1.workingMemory).toBeUndefined();
+    expect(body1.tables?.some((t) => /inflasi/i.test(t.title))).toBe(true);
+
+    // Turn 2: switch to standalone PMTB (penyertaan modal tambah bruto) with Turn 1 token
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    mockSearchStaticTables.mockResolvedValue({
+      items: [{ table_id: pmtbTable.id, title: pmtbTable.title }],
+      total: 1,
+    });
+    mockGetStaticTableDetail.mockResolvedValue(pmtbTable);
+
+    const req2 = new Request("http://localhost:3000/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "PMTB (penyertaan modal tambah bruto)",
+        historyToken: body1.historyToken,
+      }),
+    });
+    const res2 = await chatPost(req2);
+    expect(res2.status).toBe(200);
+    const body2 = (await res2.json()) as {
+      answer: string;
+      tables?: Array<{ title: string }>;
+      sources?: Array<{ title: string }>;
+    };
+    expect(body2.tables?.some((t) => /pmtb|pembentukan modal/i.test(t.title))).toBe(true);
+    expect(body2.tables?.some((t) => /inflasi/i.test(t.title))).toBe(false);
+    expect(body2.sources?.some((s) => /inflasi/i.test(s.title))).toBe(false);
+    expect(body2.answer).not.toMatch(/inflasi/i);
+  });
+
+  it("handles multi-word and alternate Indonesian negations while preserving 'Bukan Angkatan Kerja'", async () => {
+    const mkHist = (userText: string, assistantText = "Data sebelumnya tersedia.") => [
+      {
+        id: "u1",
+        role: "user" as const,
+        content: userText,
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        content: assistantText,
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ];
+
+    const multiWordNeg = await resolveConversationContext(
+      "bukan inflasi, saya tanya PMTB",
+      mkHist("laju inflasi Kalimantan Timur 2025"),
+      undefined,
+      { localOnly: true },
+    );
+    expect(multiWordNeg.keyword).toBe("pmtb");
+    expect(multiWordNeg.topicSwitched).toBe(true);
+
+    const altNegations: Array<[string, RegExp]> = [
+      ["jangan tampilkan inflasi, saya mau PMTB", /^pmtb$/i],
+      ["tidak perlu inflasi, tampilkan PMTB", /^pmtb$/i],
+      ["tidak mau inflasi, cari PMTB", /^pmtb$/i],
+      ["alih-alih inflasi, PMTB", /^pmtb$/i],
+      ["selain inflasi, bagaimana PMTB?", /^pmtb$/i],
+      ["jangan bahas inflasi lagi, cari TPT", /^tpt$/i],
+    ];
+    for (const [prompt, expectedKwRe] of altNegations) {
+      const ctx = await resolveConversationContext(
+        prompt,
+        mkHist("inflasi Kalimantan Timur 2025"),
+        undefined,
+        { localOnly: true },
+      );
+      expect(ctx.topicSwitched).toBe(true);
+      expect(ctx.keyword).not.toMatch(/inflasi|lagi/i);
+      expect(ctx.keyword).toMatch(expectedKwRe);
+    }
+
+    const nonOntologyDesireCases: Array<[string, string]> = [
+      ["jangan tampilkan inflasi, saya mau komoditas xyz", "komoditas xyz"],
+      ["tidak perlu inflasi, saya butuh komoditas xyz", "komoditas xyz"],
+      ["bukan inflasi, saya ingin komoditas xyz", "komoditas xyz"],
+    ];
+    for (const [prompt, expectedKw] of nonOntologyDesireCases) {
+      const ctx = await resolveConversationContext(
+        prompt,
+        mkHist("inflasi Kalimantan Timur 2025"),
+        undefined,
+        { localOnly: true },
+      );
+      expect(ctx.topicSwitched).toBe(true);
+      expect(ctx.keyword).toBe(expectedKw);
+    }
+
+    const negOnlyNoReplacement = await resolveConversationContext(
+      "bukan inflasi, tahun 2024",
+      mkHist("inflasi Kalimantan Timur 2025"),
+      undefined,
+      { localOnly: true },
+    );
+    expect(negOnlyNoReplacement.topicSwitched).toBe(true);
+    expect(negOnlyNoReplacement.inheritedTopic).toBe(false);
+    expect(negOnlyNoReplacement.keyword).toBe("");
+
+    // Preserve official BPS concept whose prefLabel starts with "Bukan"
+    const bakWithRegion = await resolveConversationContext(
+      "bukan angkatan kerja di Jawa Barat",
+      mkHist("angkatan kerja Kalimantan Timur"),
+      undefined,
+      { localOnly: true },
+    );
+    expect(bakWithRegion.keyword).toMatch(/bukan angkatan kerja/i);
+
+    const bakStandalone = await resolveConversationContext(
+      "bukan angkatan kerja",
+      mkHist("angkatan kerja Kalimantan Timur"),
+      undefined,
+      { localOnly: true },
+    );
+    expect(bakStandalone.keyword).toMatch(/bukan angkatan kerja/i);
+  });
+
+  it("separates distinct topics sharing generic heads/coarse concepts while keeping genuine continuations related", async () => {
+    const mkHist = (userText: string) => [
+      {
+        id: "u1",
+        role: "user" as const,
+        content: userText,
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        content: "Data sebelumnya tersedia.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ];
+
+    for (const [prev, curr] of [
+      ["pertumbuhan ekonomi Kalimantan Timur", "pertumbuhan penduduk"],
+      ["harga beras Kalimantan Timur", "harga cabai"],
+      ["ekspor batu bara Kalimantan Timur", "ekspor sawit"],
+      ["produksi padi Kalimantan Timur", "produksi jagung"],
+    ]) {
+      const ctx = await resolveConversationContext(curr, mkHist(prev), undefined, {
+        localOnly: true,
+      });
+      expect(ctx.topicSwitched).toBe(true);
+    }
+
+    for (const [prev, curr] of [
+      ["inflasi Kalimantan Timur", "inflasi inti"],
+      ["inflasi Kalimantan Timur", "kenaikan harga barang"],
+      ["harga beras Kalimantan Timur", "harga beras medium"],
+      ["ekspor Kalimantan Timur", "ekspor sawit"],
+      ["pdrb Kalimantan Timur", "pdrb harga berlaku"],
+      ["inflasi Kalimantan Timur", "Sekarang bandingkan dengan PMTB"],
+    ]) {
+      const ctx = await resolveConversationContext(curr, mkHist(prev), undefined, {
+        localOnly: true,
+      });
+      expect(ctx.topicSwitched, `"${prev}" -> "${curr}"`).toBe(false);
+    }
+
+    // 3-turn chain: inflasi Kaltim -> Kalau PMTB? -> Bagaimana tahun 2024?
+    const threeTurnHist = [
+      ...mkHist("inflasi Kalimantan Timur 2025"),
+      {
+        id: "u2",
+        role: "user" as const,
+        content: "Bagaimana dengan PMTB?",
+        createdAt: "2026-12-03T00:01:00Z",
+      },
+      {
+        id: "a2",
+        role: "assistant" as const,
+        content: "PMTB Kalimantan Timur tersedia.",
+        createdAt: "2026-12-03T00:01:05Z",
+      },
+    ];
+    const turn3 = await resolveConversationContext(
+      "Bagaimana tahun 2024?",
+      threeTurnHist,
+      { activeDomainId: "6400", activeDomainName: "Kalimantan Timur", activeTopic: "pmtb" },
+      { localOnly: true },
+    );
+    expect(turn3.topicSwitched).toBe(false);
+    expect(turn3.inheritedTopic).toBe(true);
+    expect(turn3.keyword).toContain("pmtb");
+    expect(turn3.domain.domain_id).toBe("6400");
+  });
+
+  it("blocks negated-clause year/indicator leaks in fallback mode and strips mixed stale prose in Gemini mode", async () => {
+    const inflasiMemory = {
+      activeDomainId: "6400",
+      activeDomainName: "Kalimantan Timur",
+      activeYears: ["2025"],
+      activeTopic: "inflasi",
+      activeIndicators: ["Inflasi Tahunan (y-on-y)"],
+      recentTableIds: ["indicators-6400"],
+      topicSummary: "inflasi | Kalimantan Timur | 2025",
+    };
+    const history = [
+      {
+        id: "u1",
+        role: "user" as const,
+        content: "inflasi Kalimantan Timur 2025",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        content: "Inflasi Kalimantan Timur tahun 2025 sebesar 2,15%.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ];
+
+    mockResolveDomainFromQuery.mockReset();
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    mockSearchStaticTables.mockResolvedValue({ items: [], total: 0 });
+    mockGetStaticTableDetail.mockResolvedValue(null);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockScrapeStatisticsTables.mockResolvedValue([]);
+    mockScrapePublications.mockResolvedValue([]);
+    mockScrapePressReleases.mockResolvedValue([]);
+
+    // 1. Fallback negated switch with only inflasi indicator drops inflasi completely and drops negated year 2025
+    mockGetStrategicIndicators.mockResolvedValue([
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-inflasi-only",
+        title: "Inflasi Tahunan (y-on-y)",
+        category: "Inflasi",
+        value: "2.15",
+        unit: "%",
+        period: "2025",
+        domain: "6400",
+      },
+    ]);
+    const negFallbackOnly = await runBpsDataAgent(
+      "bukan inflasi 2025, saya tanya PMTB",
+      history,
+      { memory: inflasiMemory },
+    );
+    expect(negFallbackOnly.tables).toHaveLength(0);
+    expect(negFallbackOnly.resources).toHaveLength(0);
+    expect(negFallbackOnly.answer).not.toMatch(/inflasi/i);
+    expect(negFallbackOnly.answer).toMatch(/kemiskinan/i);
+    expect(negFallbackOnly.workingMemory?.activeTopic).toBe("pmtb");
+    expect(negFallbackOnly.workingMemory?.activeYears).toBeUndefined();
+
+    // 2. Fallback negated switch with mixed indicators keeps only PMTB and never leaks inflasi or year 2025
+    const mixedIndicators = [
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-inflasi-mix",
+        title: "Inflasi Tahunan (y-on-y)",
+        category: "Inflasi",
+        value: "2.15",
+        unit: "%",
+        period: "2025",
+        domain: "6400",
+      },
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-pmtb-mix",
+        title: "Pembentukan Modal Tetap Bruto",
+        category: "PDRB Pengeluaran",
+        value: "120000",
+        unit: "Miliar Rupiah",
+        period: "2025",
+        domain: "6400",
+      },
+    ];
+    mockGetStrategicIndicators.mockResolvedValue(mixedIndicators);
+    const negFallbackMixed = await runBpsDataAgent(
+      "bukan inflasi 2025, saya tanya PMTB",
+      history,
+      { memory: inflasiMemory },
+    );
+    expect(negFallbackMixed.tables).toHaveLength(1);
+    expect(negFallbackMixed.tables[0]?.rows).toHaveLength(1);
+    expect(negFallbackMixed.tables[0]?.rows[0]?.[0]).toBe("Pembentukan Modal Tetap Bruto");
+    expect(negFallbackMixed.tables[0]?.title).not.toMatch(/inflasi/i);
+    expect(negFallbackMixed.answer).not.toMatch(/2\.15|2,15|inflasi/i);
+    expect(negFallbackMixed.workingMemory?.activeYears).toBeUndefined();
+
+    // 3. Gemini mixed false-negative answer + mixed indicators table on "Kalau PMTB?"
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    mockResolveDomainFromQuery.mockResolvedValue({
+      domain: KALTIM_DOMAIN,
+      matchedTerm: "kalimantan timur",
+    });
+    const capturedContents: Array<Array<{ role?: string; parts?: Array<{ text?: string }> }>> = [];
+    mockGenerateContent.mockReset();
+    mockGenerateContent
+      .mockImplementationOnce(async (args: {
+        contents?: Array<{ role?: string; parts?: Array<{ text?: string }> }>;
+      }) => {
+        capturedContents.push(structuredClone(args.contents ?? []));
+        return {
+          functionCalls: [
+            { id: "c-mix-1", name: "get_strategic_indicators", args: { domain: "6400" } },
+          ],
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [
+                  {
+                    functionCall: {
+                      id: "c-mix-1",
+                      name: "get_strategic_indicators",
+                      args: { domain: "6400" },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        };
+      })
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "Data PMTB belum tersedia secara langsung. Sebagai referensi, inflasi Kalimantan Timur tahun 2025 sebesar 2,15%.",
+      });
+    const geminiFalseNeg = await runBpsDataAgent("Kalau PMTB?", history, {
+      memory: inflasiMemory,
+    });
+    expect(capturedContents[0]?.map((c) => c.role)).toEqual(["user", "model", "user"]);
+    expect(JSON.stringify(capturedContents[0])).not.toMatch(/inflasi|2025/i);
+    expect(geminiFalseNeg.tables).toHaveLength(1);
+    expect(geminiFalseNeg.tables[0]?.rows[0]?.[0]).toBe("Pembentukan Modal Tetap Bruto");
+    expect(geminiFalseNeg.answer).toMatch(/Pembentukan Modal Tetap Bruto/i);
+    expect(geminiFalseNeg.answer).not.toMatch(/inflasi|2,15%/i);
+
+    // 4. Gemini prose-preserving mixed answer strips only the stale inflasi sentence
+    mockGenerateContent.mockReset();
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          { id: "c-mix-2", name: "get_strategic_indicators", args: { domain: "6400" } },
+        ],
+        candidates: [
+          {
+            content: {
+              role: "model",
+              parts: [
+                {
+                  functionCall: {
+                    id: "c-mix-2",
+                    name: "get_strategic_indicators",
+                    args: { domain: "6400" },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "PMTB Kalimantan Timur tercatat 120000 Miliar Rupiah. Sebagai referensi, inflasi Kalimantan Timur tahun 2025 sebesar 2,15%.",
+      });
+    const geminiProseMixed = await runBpsDataAgent("Kalau PMTB?", history, {
+      memory: inflasiMemory,
+    });
+    expect(geminiProseMixed.answer).toContain("PMTB Kalimantan Timur tercatat 120000 Miliar Rupiah.");
+    expect(geminiProseMixed.answer).not.toMatch(/inflasi|2,15%/i);
+
+    // 5. Gemini negated switch strips negated clause and year from user turn sent to model & workingMemory
+    const capturedNegContents: Array<Array<{ role?: string; parts?: Array<{ text?: string }> }>> = [];
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockImplementationOnce(async (args: {
+      contents?: Array<{ role?: string; parts?: Array<{ text?: string }> }>;
+    }) => {
+      capturedNegContents.push(structuredClone(args.contents ?? []));
+      return {
+        functionCalls: undefined,
+        text: "Data PMTB sedang ditelusuri pada katalog nasional.",
+      };
+    });
+    const geminiNeg = await runBpsDataAgent(
+      "bukan inflasi 2025, saya tanya PMTB",
+      history,
+      { memory: inflasiMemory },
+    );
+    expect(capturedNegContents[0]).toHaveLength(1);
+    expect(JSON.stringify(capturedNegContents[0])).not.toMatch(/inflasi|2025/i);
+    expect(geminiNeg.workingMemory?.activeTopic).toBe("pmtb");
+    expect(geminiNeg.workingMemory?.activeYears).toBeUndefined();
+  });
+
+  it("strips single-sentence mixed stale clauses while preserving valid new-topic clauses and parentheticals", async () => {
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    const inflasiMemory = {
+      activeDomainId: "6400",
+      activeDomainName: "Kalimantan Timur",
+      activeYears: ["2025"],
+      activeTopic: "inflasi",
+      topicSummary: "inflasi | Kalimantan Timur | 2025",
+    };
+    const history = [
+      {
+        id: "u1",
+        role: "user" as const,
+        content: "inflasi Kalimantan Timur 2025",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        content: "Inflasi Kalimantan Timur tahun 2025 sebesar 2,15%.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ];
+
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    mockGetStrategicIndicators.mockResolvedValue([]);
+    mockSearchStaticTables.mockResolvedValue({ items: [], total: 0 });
+    mockGetStaticTableDetail.mockResolvedValue(null);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockScrapeStatisticsTables.mockResolvedValue([]);
+    mockScrapePublications.mockResolvedValue([]);
+    mockScrapePressReleases.mockResolvedValue([]);
+
+    const inflasiOnlyToolResp = {
+      functionCalls: [
+        { id: "c-stale-1", name: "get_strategic_indicators", args: { domain: "6400" } },
+      ],
+      candidates: [
+        {
+          content: {
+            role: "model",
+            parts: [
+              {
+                functionCall: {
+                  id: "c-stale-1",
+                  name: "get_strategic_indicators",
+                  args: { domain: "6400" },
+                },
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const inflasiOnlyIndicator = [
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-inflasi-clause",
+        title: "Inflasi Tahunan (y-on-y)",
+        category: "Inflasi",
+        value: "2.15",
+        unit: "%",
+        period: "2025",
+        domain: "6400",
+      },
+    ];
+    const mixedClauseIndicators = [
+      ...inflasiOnlyIndicator,
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-pmtb-clause",
+        title: "Pembentukan Modal Tetap Bruto",
+        category: "PDRB Pengeluaran",
+        value: "120000.50",
+        unit: "Miliar Rupiah",
+        period: "2025",
+        domain: "6400",
+      },
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-inflasi-clause-2",
+        title: "Inflasi Inti",
+        category: "Inflasi",
+        value: "3.10",
+        unit: "%",
+        period: "2025",
+        domain: "6400",
+      },
+    ];
+
+    const mixedCases: Array<{
+      draft: string;
+      indicators: typeof mixedClauseIndicators;
+      expectContain: string[];
+      expectNotMatch: RegExp;
+    }> = [
+      {
+        draft: "PMTB tidak ada, inflasi 2,15%.",
+        indicators: inflasiOnlyIndicator,
+        expectContain: ["PMTB tidak ada."],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+      {
+        draft: "Data PMTB belum tersedia, sedangkan inflasi Kalimantan Timur 2025 sebesar 2,15%.",
+        indicators: inflasiOnlyIndicator,
+        expectContain: ["Data PMTB belum tersedia."],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+      {
+        draft: "Data PMTB belum tersedia, sedangkan inflasi Kalimantan Timur 2025 sebesar 2,15%.",
+        indicators: mixedClauseIndicators,
+        expectContain: ["Pembentukan Modal Tetap Bruto"],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+      {
+        draft: "PMTB Kalimantan Timur tercatat 120.000,50 Miliar Rupiah (sumber: BPS, 2025), sedangkan inflasi 2025 sebesar 2,15% dan 3,10%.",
+        indicators: mixedClauseIndicators,
+        expectContain: ["120.000,50 Miliar Rupiah", "(sumber: BPS, 2025)"],
+        expectNotMatch: /inflasi|2,15%|3,10%/i,
+      },
+      {
+        draft: "Inflasi 2,15%, sedangkan PMTB Kalimantan Timur tercatat 120.000,50 Miliar Rupiah.",
+        indicators: mixedClauseIndicators,
+        expectContain: ["PMTB Kalimantan Timur tercatat 120.000,50 Miliar Rupiah."],
+        expectNotMatch: /inflasi|2,15%|sedangkan/i,
+      },
+      {
+        draft: "PMTB tidak ada. Sebagai referensi, inflasi Kalimantan Timur 2025 sebesar 2,15%.",
+        indicators: inflasiOnlyIndicator,
+        expectContain: ["PMTB tidak ada."],
+        expectNotMatch: /sebagai referensi|inflasi|2,15%/i,
+      },
+      {
+        draft: "PMTB belum tersedia; inflasi 2,15%.",
+        indicators: inflasiOnlyIndicator,
+        expectContain: ["PMTB belum tersedia."],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+    ];
+
+    for (const tc of mixedCases) {
+      mockGetStrategicIndicators.mockResolvedValue(tc.indicators);
+      mockGenerateContent.mockReset();
+      mockGenerateContent
+        .mockResolvedValueOnce(inflasiOnlyToolResp)
+        .mockResolvedValueOnce({
+          functionCalls: undefined,
+          text: tc.draft,
+        });
+      const res = await runBpsDataAgent("Kalau PMTB?", history, {
+        memory: inflasiMemory,
+      });
+      for (const expected of tc.expectContain) {
+        expect(res.answer).toContain(expected);
+      }
+      expect(res.answer).not.toMatch(tc.expectNotMatch);
+    }
+
+    // Also verifies Gemini empty-result fallback after stale rejection hides the old topic example
+    mockGetStrategicIndicators.mockResolvedValue(inflasiOnlyIndicator);
+    mockGenerateContent.mockReset();
+    mockGenerateContent
+      .mockResolvedValueOnce(inflasiOnlyToolResp)
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "Inflasi Kalimantan Timur tahun 2025 sebesar 2,15%.",
+      });
+    const staleRejectedEmpty = await runBpsDataAgent("Kalau PMTB?", history, {
+      memory: inflasiMemory,
+    });
+    expect(staleRejectedEmpty.answer).not.toMatch(/inflasi|2,15%/i);
+    expect(staleRejectedEmpty.answer).toMatch(/kemiskinan/i);
+  });
+
+  it("drops dangling user turns and post-isError user turns in safeHistory during topic switches", async () => {
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    const inflasiMemory = {
+      activeDomainId: "6400",
+      activeDomainName: "Kalimantan Timur",
+      activeYears: ["2025"],
+      activeTopic: "inflasi",
+      topicSummary: "inflasi | Kalimantan Timur | 2025",
+    };
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    mockGetStrategicIndicators.mockResolvedValue([]);
+    mockSearchStaticTables.mockResolvedValue({ items: [], total: 0 });
+    mockGetStaticTableDetail.mockResolvedValue(null);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockScrapeStatisticsTables.mockResolvedValue([]);
+    mockScrapePublications.mockResolvedValue([]);
+    mockScrapePressReleases.mockResolvedValue([]);
+
+    // 1. Dangling user turn immediately followed by an assistant isError message
+    const capturedWithError: Array<Array<{ role?: string; parts?: Array<{ text?: string }> }>> = [];
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockImplementationOnce(async (args: {
+      contents?: Array<{ role?: string; parts?: Array<{ text?: string }> }>;
+    }) => {
+      capturedWithError.push(structuredClone(args.contents ?? []));
+      return { functionCalls: undefined, text: "Data PMTB sedang ditelusuri." };
+    });
+    await runBpsDataAgent(
+      "Kalau PMTB?",
+      [
+        { id: "u1", role: "user", content: "inflasi Kalimantan Timur 2025", createdAt: "2026-12-03T00:00:00Z" },
+        { id: "a1", role: "assistant", content: "Inflasi 2,15%.", createdAt: "2026-12-03T00:00:05Z" },
+        { id: "u2", role: "user", content: "inflasi Kalimantan Timur 2024", createdAt: "2026-12-03T00:01:00Z" },
+        { id: "a2", role: "assistant", content: "Terjadi gangguan jaringan", createdAt: "2026-12-03T00:01:05Z", isError: true },
+      ],
+      { memory: inflasiMemory },
+    );
+    expect(capturedWithError[0]?.map((c) => c.role)).toEqual(["user", "model", "user"]);
+    expect(capturedWithError[0]?.[2]?.parts?.[0]?.text).toBe("Kalau PMTB?");
+    expect(JSON.stringify(capturedWithError[0])).not.toMatch(/inflasi|2024|2025/i);
+
+    // 2. Single turn ending in isError leaves only the current clean prompt
+    const capturedOnlyError: Array<Array<{ role?: string; parts?: Array<{ text?: string }> }>> = [];
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockImplementationOnce(async (args: {
+      contents?: Array<{ role?: string; parts?: Array<{ text?: string }> }>;
+    }) => {
+      capturedOnlyError.push(structuredClone(args.contents ?? []));
+      return { functionCalls: undefined, text: "Data PMTB sedang ditelusuri." };
+    });
+    await runBpsDataAgent(
+      "Kalau PMTB?",
+      [
+        { id: "u1", role: "user", content: "inflasi Kalimantan Timur 2025", createdAt: "2026-12-03T00:00:00Z" },
+        { id: "a1", role: "assistant", content: "Gagal memuat", createdAt: "2026-12-03T00:00:05Z", isError: true },
+      ],
+      { memory: inflasiMemory },
+    );
+    expect(capturedOnlyError[0]).toHaveLength(1);
+    expect(capturedOnlyError[0]?.[0]?.role).toBe("user");
+    expect(capturedOnlyError[0]?.[0]?.parts?.[0]?.text).toBe("Kalau PMTB?");
+    expect(JSON.stringify(capturedOnlyError[0])).not.toMatch(/inflasi|2025/i);
+
+    // 3. Raw dangling user turn at tail (without trailing assistant message) is also popped
+    const capturedDangling: Array<Array<{ role?: string; parts?: Array<{ text?: string }> }>> = [];
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockImplementationOnce(async (args: {
+      contents?: Array<{ role?: string; parts?: Array<{ text?: string }> }>;
+    }) => {
+      capturedDangling.push(structuredClone(args.contents ?? []));
+      return { functionCalls: undefined, text: "Data PMTB sedang ditelusuri." };
+    });
+    await runBpsDataAgent(
+      "Kalau PMTB?",
+      [
+        { id: "u1", role: "user", content: "inflasi Kalimantan Timur 2025", createdAt: "2026-12-03T00:00:00Z" },
+        { id: "a1", role: "assistant", content: "Inflasi 2,15%.", createdAt: "2026-12-03T00:00:05Z" },
+        { id: "u2", role: "user", content: "inflasi Samarinda 2023", createdAt: "2026-12-03T00:01:00Z" },
+      ],
+      { memory: inflasiMemory },
+    );
+    expect(capturedDangling[0]?.map((c) => c.role)).toEqual(["user", "model", "user"]);
+    expect(capturedDangling[0]?.[2]?.parts?.[0]?.text).toBe("Kalau PMTB?");
+    expect(JSON.stringify(capturedDangling[0])).not.toMatch(/inflasi|samarinda|2023|2025/i);
+  });
+
+  it("sanitizes negation and forwards working memory in slash-skill safety net", async () => {
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    const inflasiMemory = {
+      activeDomainId: "6400",
+      activeDomainName: "Kalimantan Timur",
+      activeYears: ["2025"],
+      activeTopic: "inflasi",
+      topicSummary: "inflasi | Kalimantan Timur | 2025",
+    };
+
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    mockGetStrategicIndicators.mockResolvedValue([]);
+    mockSearchStaticTables.mockResolvedValue({ items: [], total: 0 });
+    mockGetStaticTableDetail.mockResolvedValue(null);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockListPublications.mockClear();
+    mockListPublications.mockResolvedValue([]);
+    mockSearchBpsContent.mockClear();
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockScrapePublications.mockClear();
+    mockScrapePublications.mockResolvedValue([]);
+
+    // 1. Standalone negated topic switch uses sanitized keyword "pmtb" without inheriting stale region "6400"
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Menelusuri publikasi PMTB.",
+    });
+    await runBpsDataAgent(
+      "/publikasi bukan inflasi 2025, saya mau PMTB",
+      [],
+      { memory: inflasiMemory },
+    );
+    expect(mockListPublications).toHaveBeenCalledWith("0000", "pmtb", 1);
+    expect(mockSearchBpsContent).toHaveBeenCalledWith(
+      "all",
+      "publication",
+      "pmtb",
+      expect.anything(),
+    );
+    expect(JSON.stringify(mockListPublications.mock.calls)).not.toMatch(/inflasi|2025|mau/i);
+    expect(JSON.stringify(mockSearchBpsContent.mock.calls)).not.toMatch(/inflasi|2025|mau/i);
+
+    // 1b. Follow-up negated topic switch forwards working memory domain "6400" and sanitized keyword "pmtb"
+    mockListPublications.mockClear();
+    mockSearchBpsContent.mockClear();
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Menelusuri publikasi PMTB.",
+    });
+    await runBpsDataAgent(
+      "/publikasi bukan inflasi 2025, kalau mau PMTB?",
+      [],
+      { memory: inflasiMemory },
+    );
+    expect(mockListPublications).toHaveBeenCalledWith("6400", "pmtb", 1);
+    expect(mockSearchBpsContent).toHaveBeenCalledWith(
+      "6400",
+      "publication",
+      "pmtb",
+      expect.anything(),
+    );
+    expect(JSON.stringify(mockListPublications.mock.calls)).not.toMatch(/inflasi|2025|mau/i);
+    expect(JSON.stringify(mockSearchBpsContent.mock.calls)).not.toMatch(/inflasi|2025|mau/i);
+
+    // 2. Pure negation without replacement skips slash-skill safety net searches completely
+    mockListPublications.mockClear();
+    mockSearchBpsContent.mockClear();
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Silakan sebutkan topik pengganti.",
+    });
+    await runBpsDataAgent(
+      "/publikasi bukan inflasi 2025",
+      [],
+      { memory: inflasiMemory },
+    );
+    expect(mockListPublications).not.toHaveBeenCalled();
+    expect(mockSearchBpsContent).not.toHaveBeenCalled();
+
+    // 3. Domain-less memory still reaches resolveConversationContext(topicQuery, history, memory) inside safety net
+    mockListPublications.mockClear();
+    mockSearchBpsContent.mockClear();
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: KALTIM_DOMAIN });
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Menelusuri publikasi PMTB.",
+    });
+    await runBpsDataAgent(
+      "/publikasi bukan inflasi 2025, saya mau PMTB",
+      [],
+      { memory: { activeTopic: "inflasi" } },
+    );
+    expect(mockListPublications).toHaveBeenCalledWith("6400", "pmtb", 1);
+    expect(mockSearchBpsContent).toHaveBeenCalledWith(
+      "6400",
+      "publication",
+      "pmtb",
+      expect.anything(),
+    );
+    expect(JSON.stringify(mockListPublications.mock.calls)).not.toMatch(/inflasi|2025|mau/i);
+    expect(JSON.stringify(mockSearchBpsContent.mock.calls)).not.toMatch(/inflasi|2025|mau/i);
+  });
+
+  it("handles parenthetical leaks, dangling intros, orphan list numbers, unmodeled dan-clauses, colloquial negations, and pure-negation fallback short-circuit", async () => {
+    const inflasiMemory = {
+      activeDomainId: "6400",
+      activeDomainName: "Kalimantan Timur",
+      activeYears: ["2025"],
+      activeTopic: "inflasi",
+      topicSummary: "inflasi | Kalimantan Timur | 2025",
+    };
+    const history = [
+      {
+        id: "u1",
+        role: "user" as const,
+        content: "inflasi Kalimantan Timur 2025",
+        createdAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        content: "Inflasi Kalimantan Timur tahun 2025 sebesar 2,15%.",
+        createdAt: "2026-12-03T00:00:05Z",
+      },
+    ];
+
+    // 1. Additional negation forms ("tidak butuh", "gak mau", "nggak usah", chained negated years)
+    for (const [prompt, expectedKw] of [
+      ["tidak butuh inflasi, saya butuh PMTB", "pmtb"],
+      ["tidak menginginkan inflasi, saya mau komoditas xyz", "komoditas xyz"],
+      ["gak mau inflasi, saya mau PMTB", "pmtb"],
+      ["nggak usah inflasi, cari komoditas xyz", "komoditas xyz"],
+      ["jangan tampilkan inflasi 2024 dan 2025, saya mau PMTB", "pmtb"],
+    ] as const) {
+      const ctx = await resolveConversationContext(prompt, history, inflasiMemory, {
+        localOnly: true,
+      });
+      expect(ctx.topicSwitched, prompt).toBe(true);
+      expect(ctx.keyword, prompt).toBe(expectedKw);
+    }
+
+    // 2. Fallback pure negation short-circuits without calling BPS APIs or printing empty keyword
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    mockSearchStaticTables.mockClear();
+    mockListDynamicVars.mockClear();
+    mockListPublications.mockClear();
+    mockListPressReleases.mockClear();
+    mockGlobalSearchBps.mockClear();
+    mockSearchBpsContent.mockClear();
+    mockScrapeStatisticsTables.mockClear();
+    mockScrapePublications.mockClear();
+    mockScrapePressReleases.mockClear();
+    mockGetStrategicIndicators.mockClear();
+
+    const pureNegFallback = await runBpsDataAgent("bukan inflasi 2025", history, {
+      memory: inflasiMemory,
+    });
+    expect(mockSearchStaticTables).not.toHaveBeenCalled();
+    expect(mockListDynamicVars).not.toHaveBeenCalled();
+    expect(mockListPublications).not.toHaveBeenCalled();
+    expect(mockListPressReleases).not.toHaveBeenCalled();
+    expect(mockGlobalSearchBps).not.toHaveBeenCalled();
+    expect(mockSearchBpsContent).not.toHaveBeenCalled();
+    expect(mockScrapeStatisticsTables).not.toHaveBeenCalled();
+    expect(mockScrapePublications).not.toHaveBeenCalled();
+    expect(mockScrapePressReleases).not.toHaveBeenCalled();
+    expect(pureNegFallback.answer).not.toMatch(/inflasi|""/i);
+    expect(pureNegFallback.answer).toMatch(/sebutkan topik/i);
+    expect(pureNegFallback.workingMemory?.activeTopic).toBeUndefined();
+    expect(pureNegFallback.workingMemory?.activeYears).toBeUndefined();
+
+    const pureNegFollowUpFallback = await (async () => {
+      mockResolveDomainFromQuery.mockImplementation(async (q: string) =>
+        /kalimantan timur|6400/i.test(q)
+          ? { domain: KALTIM_DOMAIN, matchedTerm: "kalimantan timur" }
+          : { domain: ALL_DOMAIN },
+      );
+      return runBpsDataAgent("kalau bukan inflasi 2025", history, {
+        memory: inflasiMemory,
+      });
+    })();
+    mockResolveDomainFromQuery.mockResolvedValue({ domain: ALL_DOMAIN });
+    expect(mockSearchStaticTables).not.toHaveBeenCalled();
+    expect(pureNegFollowUpFallback.resolvedDomain?.domain_id).toBe("6400");
+    expect(pureNegFollowUpFallback.answer).toMatch(/Kalimantan Timur/i);
+    expect(pureNegFollowUpFallback.answer).not.toMatch(/inflasi|""/i);
+    expect(pureNegFollowUpFallback.workingMemory?.activeTopic).toBeUndefined();
+    expect(pureNegFollowUpFallback.workingMemory?.activeYears).toBeUndefined();
+
+    // 3. Gemini mixed-sentence edge cases (parentheticals, dangling intro, orphan numbering, unmodeled dan-clause, markdown link comma, false-negative with real figure)
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    mockSearchStaticTables.mockResolvedValue({ items: [], total: 0 });
+    mockGetStaticTableDetail.mockResolvedValue(null);
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockListPublications.mockResolvedValue([]);
+    mockListPressReleases.mockResolvedValue([]);
+    mockGlobalSearchBps.mockResolvedValue([]);
+    mockSearchBpsContent.mockResolvedValue([]);
+    mockScrapeStatisticsTables.mockResolvedValue([]);
+    mockScrapePublications.mockResolvedValue([]);
+    mockScrapePressReleases.mockResolvedValue([]);
+
+    const mixedIndicators = [
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-inflasi-e",
+        title: "Inflasi Tahunan (y-on-y)",
+        category: "Inflasi",
+        value: "2.15",
+        unit: "%",
+        period: "2025",
+        domain: "6400",
+      },
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-pmtb-e",
+        title: "Pembentukan Modal Tetap Bruto",
+        category: "PDRB Pengeluaran",
+        value: "120000.50",
+        unit: "Miliar Rupiah",
+        period: "2025",
+        domain: "6400",
+      },
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-xyz-e",
+        title: "Komoditas XYZ",
+        category: "Lainnya",
+        value: "5",
+        unit: "%",
+        period: "2025",
+        domain: "6400",
+      },
+      {
+        ...SAMPLE_INDICATOR,
+        id: "ind-pmtb-share-e",
+        title: "Porsi PMTB terhadap PDRB",
+        category: "PDRB Pengeluaran",
+        value: "10.5",
+        unit: "%",
+        period: "2025",
+        domain: "6400",
+      },
+    ];
+    const toolCallResp = {
+      functionCalls: [
+        { id: "c-edge-1", name: "get_strategic_indicators", args: { domain: "6400" } },
+      ],
+      candidates: [
+        {
+          content: {
+            role: "model",
+            parts: [
+              {
+                functionCall: {
+                  id: "c-edge-1",
+                  name: "get_strategic_indicators",
+                  args: { domain: "6400" },
+                },
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const edgeCases: Array<{
+      draft: string;
+      indicators: typeof mixedIndicators;
+      expectContain: string[];
+      expectNotMatch: RegExp;
+    }> = [
+      {
+        draft: "PMTB tercatat 120.000,50 Miliar Rupiah (inflasi 2,15%).",
+        indicators: mixedIndicators,
+        expectContain: ["PMTB tercatat 120.000,50 Miliar Rupiah."],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+      {
+        draft: "PMTB tercatat 120.000,50 Miliar Rupiah (10,5% dari PDRB, inflasi 2,15%).",
+        indicators: mixedIndicators,
+        expectContain: ["PMTB tercatat 120.000,50 Miliar Rupiah (10,5% dari PDRB)."],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+      {
+        draft: "PMTB tidak ada (sumber: BPS, 2025; inflasi 2,15%).",
+        indicators: [mixedIndicators[0]!],
+        expectContain: ["PMTB tidak ada (sumber: BPS, 2025)."],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+      {
+        draft: "PMTB tidak ada (sebagai referensi, inflasi 2,15%).",
+        indicators: [mixedIndicators[0]!],
+        expectContain: ["PMTB tidak ada."],
+        expectNotMatch: /sebagai referensi|inflasi|2,15%/i,
+      },
+      {
+        draft: "PMTB tidak ada, tetapi sebagai referensi, inflasi 2,15%.",
+        indicators: [mixedIndicators[0]!],
+        expectContain: ["PMTB tidak ada."],
+        expectNotMatch: /sebagai referensi|tetapi|inflasi|2,15%/i,
+      },
+      {
+        draft: "PMTB tidak ada, sementara itu, inflasi 2,15%.",
+        indicators: [mixedIndicators[0]!],
+        expectContain: ["PMTB tidak ada."],
+        expectNotMatch: /sementara itu|inflasi|2,15%/i,
+      },
+      {
+        draft: "1. Inflasi 2,15%.\n2. PMTB tercatat 120.000,50 Miliar Rupiah.",
+        indicators: mixedIndicators,
+        expectContain: ["2. PMTB tercatat 120.000,50 Miliar Rupiah."],
+        expectNotMatch: /(^|\n)1\.\s*($|\n)|inflasi|2,15%/i,
+      },
+      {
+        draft: "Data PMTB tidak ditemukan, inflasi Kalimantan Timur 2025 sebesar 2,15% dan komoditas xyz naik 5%.",
+        indicators: [mixedIndicators[0]!, mixedIndicators[2]!],
+        expectContain: ["Data PMTB tidak ditemukan", "komoditas xyz naik 5%."],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+      {
+        draft: "PMTB kabupaten belum tersedia, tetapi PMTB Provinsi Kalimantan Timur tercatat 120.000,50 Miliar Rupiah. Inflasi 2,15%.",
+        indicators: mixedIndicators,
+        expectContain: ["120.000,50 Miliar Rupiah."],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+      {
+        draft: "PMTB tercatat 120.000,50 Miliar Rupiah ([sumber](https://www.bps.go.id/id/table/1,2)), inflasi 2,15%.",
+        indicators: mixedIndicators,
+        expectContain: ["[sumber](https://www.bps.go.id/id/table/1,2)"],
+        expectNotMatch: /inflasi|2,15%/i,
+      },
+    ];
+
+    for (const tc of edgeCases) {
+      mockGetStrategicIndicators.mockResolvedValue(tc.indicators);
+      mockGenerateContent.mockReset();
+      mockGenerateContent
+        .mockResolvedValueOnce(toolCallResp)
+        .mockResolvedValueOnce({
+          functionCalls: undefined,
+          text: tc.draft,
+        });
+      const res = await runBpsDataAgent("Kalau PMTB?", history, {
+        memory: inflasiMemory,
+      });
+      for (const expected of tc.expectContain) {
+        expect(res.answer, tc.draft).toContain(expected);
+      }
+      expect(res.answer, tc.draft).not.toMatch(tc.expectNotMatch);
+    }
+
+    // 4. Negated year in prompt ("bukan inflasi 2025, saya mau PMTB") must NOT ground "2025" in Gemini prose
+    mockGetStrategicIndicators.mockResolvedValue([]);
+    mockGenerateContent.mockReset();
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "PMTB tahun 2025 belum ditemukan di katalog nasional.",
+      })
+      .mockResolvedValueOnce({
+        functionCalls: undefined,
+        text: "Data PMTB belum ditemukan di katalog nasional.",
+      });
+    const ungroundedNegYear = await runBpsDataAgent(
+      "bukan inflasi 2025, saya mau PMTB",
+      history,
+      { memory: inflasiMemory },
+    );
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+    expect(ungroundedNegYear.answer).not.toMatch(/2025|inflasi/i);
+    expect(ungroundedNegYear.workingMemory?.activeYears).toBeUndefined();
   });
 });

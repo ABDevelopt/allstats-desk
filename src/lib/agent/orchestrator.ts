@@ -234,6 +234,32 @@ const INDONESIAN_STOPWORDS = new Set([
   "kemudian",
   "sebelumnya",
   "tadi",
+  "saya",
+  "aku",
+  "kami",
+  "kita",
+  "tanya",
+  "menanyakan",
+  "mau",
+  "ingin",
+  "pengen",
+  "pengin",
+  "pingin",
+  "hendak",
+  "butuh",
+  "perlu",
+  "menginginkan",
+  "membutuhkan",
+  "bahas",
+  "membahas",
+  "menampilkan",
+  "mencari",
+  "hanya",
+  "cuma",
+  "cuman",
+  "tapi",
+  "tetapi",
+  "melainkan",
   "saja",
   "aja",
   "kah",
@@ -1006,7 +1032,20 @@ export function scoreTableRelevance(
       titleOntScore < 0.8
         ? scoreTextAgainstOntology((table.headers ?? []).join(" "), ontologyRes) * 0.8
         : 0;
-    const semanticScore = Math.max(titleOntScore, headerOntScore);
+    let rowOntScore = 0;
+    if (Math.max(titleOntScore, headerOntScore) < 0.72 && (table.rows?.length ?? 0) > 0) {
+      const rowSampleText = (table.rows ?? [])
+        .slice(0, 40)
+        .map((r) => `${r[0] ?? ""} ${r[1] ?? ""}`.trim())
+        .filter(Boolean)
+        .join(" ")
+        .slice(0, 2000);
+      const rawRowOnt = scoreTextAgainstOntology(rowSampleText, ontologyRes);
+      if (rawRowOnt >= 0.85) {
+        rowOntScore = rawRowOnt * 0.72;
+      }
+    }
+    const semanticScore = Math.max(titleOntScore, headerOntScore, rowOntScore);
     if (semanticScore > score) {
       score = Math.min(1, semanticScore);
     }
@@ -1728,6 +1767,8 @@ async function runGeminiDataTableRecovery(
   ontologyRes: ReturnType<typeof resolveBpsOntology>,
   hasExplicitRegion: boolean,
   skillCommand?: string,
+  keywordHint?: string,
+  forceRecovery = false,
 ): Promise<boolean> {
   const onlyStaleTables = areExistingTablesStale(acc.tables, effectiveQuery);
   if (acc.tables.length > 0 && !onlyStaleTables) return false;
@@ -1742,11 +1783,12 @@ async function runGeminiDataTableRecovery(
   if (isConceptualOnlyQuery(effectiveQuery, hasExplicitRegion)) {
     return false;
   }
-  if (!ontologyRes.activated && acc.toolsCalled.length === 0) {
+  if (!forceRecovery && !ontologyRes.activated && acc.toolsCalled.length === 0) {
     return false;
   }
 
-  const rawKw = extractSearchKeyword(effectiveQuery, acc.resolvedDomain);
+  const rawKw =
+    keywordHint?.trim() || extractSearchKeyword(effectiveQuery, acc.resolvedDomain);
   const searchKw =
     ontologyRes.activated && ontologyRes.expandedKeywords.length > 0
       ? ontologyRes.expandedKeywords[0]
@@ -1921,6 +1963,8 @@ export function stripGenericBpsLinks(text: string): string {
 interface FallbackContextInfo {
   inheritedTopic?: boolean;
   inheritedRegion?: boolean;
+  topicSwitched?: boolean;
+  previousTopic?: string;
 }
 
 function buildFallbackAnswer(
@@ -1933,6 +1977,57 @@ function buildFallbackAnswer(
     ? formatRegionLabel(acc.resolvedDomain.domain_id, acc.resolvedDomain.domain_name)
     : "Semua Wilayah";
 
+  const buildEmptySuggestionsHint = (): string => {
+    const baseSuggestions = [
+      "kemiskinan",
+      "inflasi",
+      "pengangguran",
+      "pertumbuhan ekonomi",
+      "ekspor impor",
+    ];
+    const suggestions = contextInfo?.topicSwitched
+      ? (() => {
+          const prev = contextInfo.previousTopic?.trim();
+          if (!prev) return [];
+          const prevTokens = extractCoreRelevanceTokens(prev);
+          const prevOnt = resolveBpsOntology(prev);
+          return baseSuggestions.filter((item) => {
+            const itemNorm = normalizeRelevanceText(item);
+            const itemWords = itemNorm ? itemNorm.split(" ") : [];
+            if (prevTokens.some((tok) => tokenMatchesText(tok, itemNorm, itemWords))) {
+              return false;
+            }
+            if (prevOnt.activated && scoreTextAgainstOntology(item, prevOnt) >= 0.72) {
+              return false;
+            }
+            return true;
+          });
+        })()
+      : baseSuggestions;
+    return suggestions.length > 0
+      ? ` (misalnya: ${suggestions
+          .slice(0, -1)
+          .map((s) => `*${s}*`)
+          .join(", ")}${suggestions.length > 2 ? ", atau " : suggestions.length === 2 ? " atau " : ""}*${
+          suggestions[suggestions.length - 1]
+        }*)`
+      : " atau nama lengkap indikator tanpa singkatan";
+  };
+
+  if (
+    contextInfo?.topicSwitched &&
+    !keyword.trim() &&
+    acc.tables.length === 0 &&
+    acc.resources.length === 0 &&
+    acc.sources.length === 0
+  ) {
+    const regionNote = contextInfo.inheritedRegion
+      ? ` untuk wilayah **${domainLabel}**`
+      : "";
+    return `Silakan sebutkan topik atau indikator statistik BPS yang ingin dicari${regionNote}${buildEmptySuggestionsHint()}.`;
+  }
+
+  const displayKeyword = keyword.trim() || query.trim();
   const sections: string[] = [];
   const inheritedParts: string[] = [];
   if (contextInfo?.inheritedTopic && keyword) {
@@ -1947,7 +2042,9 @@ function buildFallbackAnswer(
       : "";
 
   sections.push(
-    `Hasil penelusuran data resmi BPS untuk wilayah **${domainLabel}** dengan kata kunci **"${keyword || query}"**:${contextLine}`,
+    displayKeyword
+      ? `Hasil penelusuran data resmi BPS untuk wilayah **${domainLabel}** dengan kata kunci **"${displayKeyword}"**:${contextLine}`
+      : `Hasil penelusuran data resmi BPS untuk wilayah **${domainLabel}**:${contextLine}`,
   );
 
   if (acc.tables.length > 0) {
@@ -2030,8 +2127,9 @@ function buildFallbackAnswer(
     acc.resources.length === 0 &&
     acc.sources.length === 0
   ) {
+    const suggestionHint = buildEmptySuggestionsHint();
     sections.push(
-      `Belum ditemukan tabel, publikasi, atau BRS yang cocok untuk kata kunci **"${keyword || query}"** di wilayah ${domainLabel}. Coba gunakan kata kunci statistik yang lebih spesifik (misalnya: *kemiskinan*, *inflasi*, *pengangguran*, *pertumbuhan ekonomi*, atau *ekspor impor*).`,
+      `Belum ditemukan tabel, publikasi, atau BRS yang cocok untuk kata kunci **"${displayKeyword}"** di wilayah ${domainLabel}. Coba gunakan kata kunci statistik yang lebih spesifik${suggestionHint}.`,
     );
   } else if (acc.sources.length > 0) {
     const citeLines = acc.sources.slice(0, 6).map((s) => {
@@ -2080,6 +2178,791 @@ const NON_REFERENTIAL_NYA_WORDS = new Set([
 const FOLLOW_UP_PHRASE_RE =
   /(?:^|\s)(?:kalau|gimana|bagaimana\s+dengan|gimana\s+dengan|bagaimana\s+untuk|bandingkan|dibanding|dibandingkan|perbandingan|wilayah\s+(?:tersebut|itu|sama)|daerah\s+(?:tersebut|itu|sama)|provinsi\s+(?:tersebut|itu|sama)|kabupaten\s+(?:tersebut|itu|sama)|kota\s+(?:tersebut|itu|sama)|di\s+sana|disana|di\s+situ|disitu|lalu|terus|selain\s+itu|kemudian|sekarang\s+bagaimana|what\s+about|how\s+about|compared?\s+to|same\s+region|same\s+province)(?:\s|$|[?!.,])/i;
 
+const CROSS_TURN_COMPARISON_RE =
+  /\b(?:bandingkan|dibanding|dibandingkan|perbandingan|vs|versus|compared?\s+to)\b/i;
+
+const FOLLOW_UP_MODIFIER_ONLY_TOKENS = new Set([
+  "nilai",
+  "grafik",
+  "rincian",
+  "detail",
+  "tren",
+  "perkembangan",
+  "penjelasan",
+  "maksud",
+  "alasan",
+  "dampak",
+  "penyebab",
+  "faktor",
+  "sumber",
+  "definisi",
+  "pengertian",
+  "ringkasan",
+  "rangkuman",
+  "lanjut",
+  "selengkapnya",
+  "lengkap",
+  "tambahan",
+  "jelaskan",
+  "lebih",
+  "kenapa",
+  "mengapa",
+  "bisa",
+  "naik",
+  "turun",
+  "stabil",
+  "seperti",
+  "begitu",
+  "demikian",
+  "menurut",
+  "berdasarkan",
+  "per",
+  "masing",
+  "bulanan",
+  "tahunan",
+  "triwulanan",
+  "semester",
+  "semesteran",
+  "januari",
+  "februari",
+  "maret",
+  "april",
+  "mei",
+  "juni",
+  "juli",
+  "agustus",
+  "september",
+  "oktober",
+  "november",
+  "desember",
+  "yoy",
+  "mtm",
+  "ytd",
+  "qtq",
+  "ctc",
+  "q1",
+  "q2",
+  "q3",
+  "q4",
+  "tw1",
+  "tw2",
+  "tw3",
+  "tw4",
+  "sekarang",
+  "kemarin",
+  "sebelum",
+  "sesudah",
+  "terakhir",
+  "akhir",
+  "awal",
+]);
+
+function isTopicRefinementOnly(
+  explicitTopic: string | undefined,
+  ontologyRes?: OntologyResolutionResult,
+): boolean {
+  const trimmed = explicitTopic?.trim();
+  if (!trimmed) return true;
+  if (ontologyRes?.activated) return false;
+  const tokens = normalizeRelevanceText(trimmed)
+    .split(" ")
+    .filter(Boolean)
+    .map(normalizeIndonesianToken);
+  return tokens.length > 0 && tokens.every((t) => FOLLOW_UP_MODIFIER_ONLY_TOKENS.has(t));
+}
+
+const GENERIC_TOPIC_HEAD_TOKENS = new Set([
+  "pertumbuhan",
+  "perkembangan",
+  "tingkat",
+  "laju",
+  "indeks",
+  "nilai",
+  "jumlah",
+  "angka",
+  "persentase",
+  "persen",
+  "rasio",
+  "rata",
+  "total",
+  "volume",
+  "harga",
+  "produksi",
+  "pendapatan",
+  "pengeluaran",
+  "belanja",
+  "konsumsi",
+  "ekspor",
+  "impor",
+]);
+
+function conceptContainsTokenPhrase(
+  concept: OntologyResolutionResult["matches"][number]["concept"],
+  tokens: string[],
+): boolean {
+  if (tokens.length === 0) return false;
+  const hay = normalizeRelevanceText(
+    [
+      concept.prefLabel,
+      ...concept.acronyms,
+      ...concept.altLabels,
+      ...concept.laymanTerms,
+      ...concept.catalogKeywords,
+    ].join(" "),
+  );
+  const words = hay ? hay.split(" ") : [];
+  return tokens.every((tok) => tokenMatchesText(tok, hay, words));
+}
+
+function areTopicsRelated(
+  currentTopic: string,
+  currentOntology: OntologyResolutionResult,
+  prevTopic: string,
+  prevOntology: OntologyResolutionResult,
+): boolean {
+  const currTokens = extractCoreRelevanceTokens(currentTopic).filter(
+    (t) => !FOLLOW_UP_MODIFIER_ONLY_TOKENS.has(t),
+  );
+  const prevTokens = extractCoreRelevanceTokens(prevTopic).filter(
+    (t) => !FOLLOW_UP_MODIFIER_ONLY_TOKENS.has(t),
+  );
+  const currSpecific = currTokens.filter((t) => !GENERIC_TOPIC_HEAD_TOKENS.has(t));
+  const prevSpecific = prevTokens.filter((t) => !GENERIC_TOPIC_HEAD_TOKENS.has(t));
+
+  const sharesSpecificToken = (() => {
+    if (currSpecific.length === 0 || prevSpecific.length === 0) return false;
+    const prevNorm = prevSpecific.join(" ");
+    return currSpecific.some((tok) => tokenMatchesText(tok, prevNorm, prevSpecific));
+  })();
+
+  if (currentOntology.activated && prevOntology.activated) {
+    const prevIds = new Set(prevOntology.matches.map((m) => m.concept.id));
+    const sharedMatch = currentOntology.matches.find((m) => prevIds.has(m.concept.id));
+    if (sharedMatch) {
+      // Switching specific qualifiers under a shared broad head (e.g. "ekspor batu bara" -> "ekspor sawit")
+      // is a topic switch even when both map to the same coarse ontology bucket.
+      const sharesGenericHead = currTokens.some(
+        (t) => GENERIC_TOPIC_HEAD_TOKENS.has(t) && prevTokens.includes(t),
+      );
+      if (
+        sharesGenericHead &&
+        currSpecific.length > 0 &&
+        prevSpecific.length > 0 &&
+        !sharesSpecificToken &&
+        !conceptContainsTokenPhrase(sharedMatch.concept, currSpecific) &&
+        !conceptContainsTokenPhrase(sharedMatch.concept, prevSpecific)
+      ) {
+        return false;
+      }
+      return true;
+    }
+    const currTop = currentOntology.matches[0];
+    const prevTop = prevOntology.matches[0];
+    if (currTop && prevTop && currTop.score >= 0.72 && prevTop.score >= 0.72) {
+      return false;
+    }
+  }
+
+  if (currSpecific.length > 0 && prevSpecific.length > 0) {
+    return sharesSpecificToken;
+  }
+
+  if (currTokens.length > 0 && prevTokens.length > 0) {
+    const prevNorm = prevTokens.join(" ");
+    for (const tok of currTokens) {
+      if (tokenMatchesText(tok, prevNorm, prevTokens)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function stripNegatedPreviousClause(
+  message: string,
+  previousTopic?: string,
+): string {
+  if (!previousTopic || !message) return message;
+  const prevTokens = extractCoreRelevanceTokens(previousTopic).filter(
+    (t) => !FOLLOW_UP_MODIFIER_ONLY_TOKENS.has(t),
+  );
+  if (prevTokens.length === 0) return message;
+
+  const phraseSet = new Set<string>([prevTokens.join(" ")]);
+  if (prevTokens.length > 1) {
+    for (const tok of prevTokens) {
+      if (tok.length >= 4 && !GENERIC_TOPIC_HEAD_TOKENS.has(tok)) {
+        phraseSet.add(tok);
+      }
+    }
+  }
+  const prevOnt = resolveBpsOntology(previousTopic);
+  if (prevOnt.activated && prevOnt.matches[0]) {
+    for (const acr of prevOnt.matches[0].concept.acronyms) {
+      const normAcr = normalizeRelevanceText(acr);
+      if (normAcr.length >= 2) phraseSet.add(normAcr);
+    }
+  }
+
+  const phrases = Array.from(phraseSet)
+    .sort((a, b) => b.length - a.length)
+    .map((p) => p.split(" ").map(escapeRegExp).join("\\s+"));
+  const negatedRe = new RegExp(
+    `\\b(?:bukanlah|bukan|jangan|tanpa|alih-?alih|selain|(?:tidak|tak|gak|nggak|ga|enggak|engga)(?:\\s+(?:lagi|sedang|perlu|usah|mau|ingin|pengen|pengin|pingin|hendak|butuh|menginginkan|membutuhkan|minta|menanyakan|tanya|bahas|tampilkan|cari|ambil))?)(?:\\s+(?:tentang|mengenai|soal|bahas|membahas|tampilkan|menampilkan|cari|mencari|ambil|data|angka|nilai|info|informasi|hasil|topik|masalah|lagi))*\\s+(?:${phrases.join("|")})(?:\\s+(?:tahun\\s+)?(?:19|20)\\d{2}(?:(?:\\s+dan\\s+|\\s*[-–,]\\s*)(?:tahun\\s+)?(?:19|20)\\d{2})*)?(?:\\s+lagi)?\\b`,
+    "gi",
+  );
+  const replaced = message.replace(negatedRe, (match) => {
+    const rawMatch = match.trim().toLowerCase();
+    const matchOnt = resolveBpsOntology(rawMatch);
+    // Preserve official BPS concepts whose own label starts with "bukan" (e.g. "Bukan Angkatan Kerja").
+    if (
+      matchOnt.activated &&
+      matchOnt.matches.some(
+        (m) =>
+          m.concept.prefLabel.toLowerCase() === rawMatch ||
+          m.concept.altLabels.some((a) => a.toLowerCase() === rawMatch),
+      )
+    ) {
+      return match;
+    }
+    return " ";
+  });
+  if (replaced === message) {
+    return message;
+  }
+  const stripped = replaced
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/,\s*([.!?])/g, "$1")
+    .replace(/^[\s,;:]+|[\s,;:]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return stripped;
+}
+
+export function resolveCanonicalSearchKeyword(
+  keyword: string,
+  ontologyRes: OntologyResolutionResult,
+): string {
+  const trimmed = keyword.trim();
+  if (!ontologyRes.activated || ontologyRes.expandedKeywords.length === 0) {
+    return trimmed;
+  }
+  const topMatch = ontologyRes.matches[0];
+  if (topMatch?.matchType === "layman") {
+    return ontologyRes.expandedKeywords[0];
+  }
+  const lowerRaw = trimmed.toLowerCase();
+  const matchedLayman = ontologyRes.matches.some((m) =>
+    m.concept.laymanTerms.some((lt) => {
+      const normLt = lt.toLowerCase().trim();
+      return normLt.length >= 6 && lowerRaw.includes(normLt);
+    }),
+  );
+  if (matchedLayman) {
+    return ontologyRes.expandedKeywords[0];
+  }
+  const alreadyCanonical = ontologyRes.expandedKeywords.some((kw) =>
+    lowerRaw.includes(kw.toLowerCase()),
+  );
+  return alreadyCanonical ? trimmed : ontologyRes.expandedKeywords[0];
+}
+
+function mentionsCurrentTopic(
+  text: string,
+  currTokens: string[],
+  currOntology: OntologyResolutionResult,
+): boolean {
+  const norm = normalizeRelevanceText(text);
+  const words = norm ? norm.split(" ") : [];
+  if (currTokens.some((tok) => tokenMatchesText(tok, norm, words))) {
+    return true;
+  }
+  return currOntology.activated && scoreTextAgainstOntology(text, currOntology) >= 0.55;
+}
+
+function isStaleTopicOnlyText(
+  text: string,
+  currTokens: string[],
+  currOntology: OntologyResolutionResult,
+  prevTokens: string[],
+  prevOntology: OntologyResolutionResult,
+): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (mentionsCurrentTopic(trimmed, currTokens, currOntology)) {
+    return false;
+  }
+  const norm = normalizeRelevanceText(trimmed);
+  const words = norm ? norm.split(" ") : [];
+
+  if (prevTokens.some((tok) => tokenMatchesText(tok, norm, words))) {
+    return true;
+  }
+  if (prevOntology.activated && scoreTextAgainstOntology(trimmed, prevOntology) >= 0.72) {
+    return true;
+  }
+  return false;
+}
+
+function computeTopicComparisonSets(
+  effectiveQuery: string,
+  extractedKw: string,
+  previousTopic?: string,
+) {
+  const sanitizedQuery = stripNegatedPreviousClause(effectiveQuery, previousTopic);
+  const currTokens = extractCoreRelevanceTokens(sanitizedQuery, extractedKw).filter(
+    (t) => !FOLLOW_UP_MODIFIER_ONLY_TOKENS.has(t),
+  );
+  const currTokenSet = new Set(currTokens);
+  const prevTokens = previousTopic
+    ? extractCoreRelevanceTokens(previousTopic).filter(
+        (t) => !FOLLOW_UP_MODIFIER_ONLY_TOKENS.has(t) && !currTokenSet.has(t),
+      )
+    : [];
+  const prevOntology = previousTopic
+    ? resolveBpsOntology(previousTopic)
+    : ({ activated: false, matches: [] } as unknown as OntologyResolutionResult);
+  return { currTokens, prevTokens, prevOntology };
+}
+
+function pruneStaleTopicArtifacts(
+  acc: AgentAccumulator,
+  effectiveQuery: string,
+  extractedKw: string,
+  currOntology: OntologyResolutionResult,
+  previousTopic?: string,
+): void {
+  if (!previousTopic) return;
+  const { currTokens, prevTokens, prevOntology } = computeTopicComparisonSets(
+    effectiveQuery,
+    extractedKw,
+    previousTopic,
+  );
+  if (prevTokens.length === 0 && !prevOntology.activated) return;
+
+  const isStale = (text: string) =>
+    isStaleTopicOnlyText(text, currTokens, currOntology, prevTokens, prevOntology);
+
+  const keptTables = acc.tables.filter(
+    (t) => !isStale(`${t.title} ${t.subject ?? ""} ${t.notes ?? ""}`),
+  );
+  if (keptTables.length !== acc.tables.length) {
+    acc.tables = keptTables;
+    const keptChartIds = new Set(acc.tables.map((t) => `chart-${t.id}`));
+    acc.charts = acc.charts.filter((c) => keptChartIds.has(c.id));
+  }
+
+  acc.resources = acc.resources.filter(
+    (r) => !isStale(`${r.title} ${r.abstract ?? ""}`),
+  );
+  acc.sources = acc.sources.filter((s) => !isStale(s.title));
+}
+
+function isAnswerStuckOnPreviousTopic(
+  answerText: string,
+  effectiveQuery: string,
+  extractedKw: string,
+  currOntology: OntologyResolutionResult,
+  previousTopic?: string,
+  tables: BpsTableResult[] = [],
+): boolean {
+  if (!answerText.trim() || !previousTopic) return false;
+  const { currTokens, prevTokens, prevOntology } = computeTopicComparisonSets(
+    effectiveQuery,
+    extractedKw,
+    previousTopic,
+  );
+  if (prevTokens.length === 0 && !prevOntology.activated) return false;
+
+  const normAnswer = normalizeRelevanceText(answerText);
+  const answerWords = normAnswer ? normAnswer.split(" ") : [];
+
+  if (currTokens.some((tok) => tokenMatchesText(tok, normAnswer, answerWords))) {
+    return false;
+  }
+  if (currOntology.activated && scoreTextAgainstOntology(answerText, currOntology) >= 0.55) {
+    return false;
+  }
+  if (
+    tables.length > 0 &&
+    tables.some((t) => scoreTableMatchInAnswer(t, answerText) >= 2)
+  ) {
+    return false;
+  }
+
+  if (prevTokens.some((tok) => tokenMatchesText(tok, normAnswer, answerWords))) {
+    return true;
+  }
+  if (prevOntology.activated && scoreTextAgainstOntology(answerText, prevOntology) >= 0.72) {
+    return true;
+  }
+  return false;
+}
+
+const CLAUSE_PUNCT_SEP_RE =
+  /^[,;]\s+(?:(?:sedangkan|sementara(?:\s+itu)?|namun(?:\s+demikian)?|(?:akan\s+)?tetapi|tapi|melainkan|padahal|adapun|sebaliknya|di\s+sisi\s+lain|dan|serta|lalu|kemudian)(?:,\s+|\s+))?/i;
+const CLAUSE_CONJ_SEP_RE =
+  /^\s+(?:sedangkan|sementara(?:\s+itu)?|namun(?:\s+demikian)?|(?:akan\s+)?tetapi|tapi|melainkan|padahal|adapun|sebaliknya|di\s+sisi\s+lain|dan|serta)\s+/i;
+const DANGLING_INTRO_CLAUSE_RE =
+  /^(?:(?:tetapi|tapi|namun(?:\s+demikian)?|akan\s+tetapi|sedangkan|sementara(?:\s+itu)?|di\s+sisi\s+lain|sebaliknya|padahal|adapun)\s+)?(?:sebagai\s+(?:referensi|perbandingan|catatan|tambahan|gambaran|informasi|konteks|pembanding|acuan|info)|untuk\s+(?:referensi|diketahui|perbandingan|catatan)|perlu\s+diketahui(?:\s+bahwa)?|catatan|tambahan|di\s+sisi\s+lain|sementara\s+itu|namun\s+demikian|akan\s+tetapi|sebaliknya)$/i;
+const CONTINUATION_FILLER_TOKENS = new Set([
+  "sebesar",
+  "tercatat",
+  "mencapai",
+  "persen",
+  "poin",
+  "yoy",
+  "mtm",
+  "ytd",
+  "qtq",
+  "ctc",
+  "rupiah",
+  "rp",
+  "miliar",
+  "triliun",
+  "juta",
+  "ribu",
+  "ton",
+  "kg",
+  "unit",
+  "jiwa",
+  "orang",
+  "indeks",
+  "laju",
+  "nilai",
+  "rata",
+]);
+
+function splitSentenceIntoClauses(text: string): Array<{ sep: string; text: string }> {
+  const clauses: Array<{ sep: string; text: string }> = [];
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let start = 0;
+  let pendingSep = "";
+
+  for (let i = 0; i < text.length; ) {
+    const ch = text[i];
+    if (ch === "(") {
+      parenDepth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === ")") {
+      parenDepth = Math.max(0, parenDepth - 1);
+      i += 1;
+      continue;
+    }
+    if (ch === "[") {
+      bracketDepth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "]") {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+      i += 1;
+      continue;
+    }
+    if (parenDepth === 0 && bracketDepth === 0) {
+      const rest = text.slice(i);
+      const sepMatch =
+        ch === "," || ch === ";"
+          ? CLAUSE_PUNCT_SEP_RE.exec(rest)
+          : /\s/.test(ch)
+            ? CLAUSE_CONJ_SEP_RE.exec(rest)
+            : null;
+      if (sepMatch) {
+        clauses.push({ sep: pendingSep, text: text.slice(start, i) });
+        pendingSep = sepMatch[0];
+        i += sepMatch[0].length;
+        start = i;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  clauses.push({ sep: pendingSep, text: text.slice(start) });
+  return clauses;
+}
+
+function hasDistinctOntologyConcept(
+  text: string,
+  prevOntology: OntologyResolutionResult,
+): boolean {
+  const ont = resolveBpsOntology(text);
+  if (!ont.activated || !ont.matches[0]) return false;
+  if (!prevOntology.activated || !prevOntology.matches[0]) return true;
+  return ont.matches[0].concept.id !== prevOntology.matches[0].concept.id;
+}
+
+function isBareContinuationClause(text: string): boolean {
+  const localDom = resolveLocalDomainFromQuery(text);
+  const { topicTokens } = buildFilteredTopicTokens(
+    text,
+    localDom.domain,
+    localDom.matchedTerm,
+  );
+  return topicTokens.every(
+    (tok) =>
+      /^\d+$/.test(tok) ||
+      FOLLOW_UP_MODIFIER_ONLY_TOKENS.has(tok) ||
+      CONTINUATION_FILLER_TOKENS.has(tok),
+  );
+}
+
+function stripStaleClausesFromSentence(
+  sentence: string,
+  currTokens: string[],
+  currOntology: OntologyResolutionResult,
+  prevTokens: string[],
+  prevOntology: OntologyResolutionResult,
+): { text: string; stripped: boolean } {
+  const leadMatch = /^(\s*(?:[-*+]|\d+\.)\s+)/.exec(sentence);
+  const leadPrefix = leadMatch ? leadMatch[1] : "";
+  const afterLead = leadMatch ? sentence.slice(leadPrefix.length) : sentence;
+  const punctMatch = /([.!?]+)$/.exec(afterLead);
+  const trailingPunct = punctMatch ? punctMatch[1] : "";
+  const body = punctMatch ? afterLead.slice(0, -trailingPunct.length) : afterLead;
+
+  const clauses = splitSentenceIntoClauses(body);
+  if (clauses.length <= 1) {
+    return { text: sentence, stripped: false };
+  }
+
+  const staleFlags = clauses.map(
+    (c) =>
+      /\d/.test(c.text) &&
+      isStaleTopicOnlyText(c.text, currTokens, currOntology, prevTokens, prevOntology),
+  );
+  // Propagate stale drop across "dan"/"serta" continuations only when the tail is bare
+  // (e.g. "inflasi 2,15% dan 3,10%"), preserving unrelated non-ontology clauses.
+  for (let i = 1; i < clauses.length; i++) {
+    if (
+      staleFlags[i - 1] &&
+      /^\s*(?:dan|serta)\s+/i.test(clauses[i].sep) &&
+      !mentionsCurrentTopic(clauses[i].text, currTokens, currOntology) &&
+      !hasDistinctOntologyConcept(clauses[i].text, prevOntology) &&
+      isBareContinuationClause(clauses[i].text)
+    ) {
+      staleFlags[i] = true;
+    }
+  }
+  // Drop dangling intro/reference clauses directly preceding a stripped stale clause.
+  for (let i = clauses.length - 1; i >= 1; i--) {
+    if (!staleFlags[i]) continue;
+    const prevClause = clauses[i - 1].text.trim();
+    if (
+      !staleFlags[i - 1] &&
+      !/\d/.test(prevClause) &&
+      !mentionsCurrentTopic(prevClause, currTokens, currOntology) &&
+      DANGLING_INTRO_CLAUSE_RE.test(prevClause)
+    ) {
+      staleFlags[i - 1] = true;
+    }
+  }
+
+  if (!staleFlags.some(Boolean)) {
+    return { text: sentence, stripped: false };
+  }
+  const kept = clauses.filter((_, idx) => !staleFlags[idx]);
+  if (kept.length === 0) {
+    return { text: "", stripped: true };
+  }
+
+  const startedUpper = /^[A-Z]/.test(afterLead.trim());
+  const firstText = kept[0].text.trimStart();
+  const normalizedFirst =
+    clauses[0] !== kept[0] && startedUpper && /^[a-z]/.test(firstText)
+      ? firstText[0].toUpperCase() + firstText.slice(1)
+      : firstText;
+  const joined =
+    normalizedFirst +
+    kept
+      .slice(1)
+      .map((c) => `${c.sep}${c.text}`)
+      .join("");
+  return {
+    text: `${leadPrefix}${joined.trimEnd()}${trailingPunct}`,
+    stripped: true,
+  };
+}
+
+function stripStaleParentheticals(
+  text: string,
+  currTokens: string[],
+  currOntology: OntologyResolutionResult,
+  prevTokens: string[],
+  prevOntology: OntologyResolutionResult,
+): { text: string; stripped: boolean } {
+  let out = "";
+  let stripped = false;
+
+  for (let i = 0; i < text.length; ) {
+    if (text[i] === "(" && (i === 0 || text[i - 1] !== "]")) {
+      let depth = 1;
+      let j = i + 1;
+      while (j < text.length && depth > 0) {
+        if (text[j] === "(") depth += 1;
+        else if (text[j] === ")") depth -= 1;
+        j += 1;
+      }
+      if (depth === 0) {
+        const inner = text.slice(i + 1, j - 1);
+        const innerCheck = stripStaleClausesFromSentence(
+          inner,
+          currTokens,
+          currOntology,
+          prevTokens,
+          prevOntology,
+        );
+        if (innerCheck.stripped) {
+          stripped = true;
+          if (innerCheck.text.trim()) {
+            out += `(${innerCheck.text.trim()})`;
+          } else {
+            out = out.replace(/[ \t]+$/, "");
+          }
+          i = j;
+          continue;
+        }
+        if (
+          /\d/.test(inner) &&
+          isStaleTopicOnlyText(inner, currTokens, currOntology, prevTokens, prevOntology)
+        ) {
+          stripped = true;
+          out = out.replace(/[ \t]+$/, "");
+          i = j;
+          continue;
+        }
+        out += text.slice(i, j);
+        i = j;
+        continue;
+      }
+    }
+    out += text[i];
+    i += 1;
+  }
+
+  if (!stripped) {
+    return { text, stripped: false };
+  }
+  return {
+    text: out.replace(/[,;]\s*([.!?]+)$/g, "$1").trim(),
+    stripped: true,
+  };
+}
+
+function stripStalePreviousTopicLeak(
+  answerText: string,
+  effectiveQuery: string,
+  extractedKw: string,
+  currOntology: OntologyResolutionResult,
+  previousTopic?: string,
+  hasCurrentTables = false,
+): { text: string; stripped: boolean } {
+  if (!answerText.trim() || !previousTopic) {
+    return { text: answerText, stripped: false };
+  }
+  const { currTokens, prevTokens, prevOntology } = computeTopicComparisonSets(
+    effectiveQuery,
+    extractedKw,
+    previousTopic,
+  );
+  if (prevTokens.length === 0 && !prevOntology.activated) {
+    return { text: answerText, stripped: false };
+  }
+
+  let stripped = false;
+  const keptLines: string[] = [];
+  for (const line of answerText.split("\n")) {
+    const trimmed = line.trim();
+    if (
+      !trimmed ||
+      trimmed.startsWith("#") ||
+      /^\|[\s:|-]+\|$/.test(trimmed)
+    ) {
+      keptLines.push(line);
+      continue;
+    }
+    if (trimmed.startsWith("|")) {
+      if (
+        /\d/.test(trimmed) &&
+        isStaleTopicOnlyText(trimmed, currTokens, currOntology, prevTokens, prevOntology)
+      ) {
+        stripped = true;
+        continue;
+      }
+      keptLines.push(line);
+      continue;
+    }
+
+    const listLeadMatch = /^(\s*\d+\.\s+)/.exec(line);
+    const listLead = listLeadMatch ? listLeadMatch[1] : "";
+    const lineBody = listLead ? line.slice(listLead.length) : line;
+    const sentences = lineBody.split(/(?<=[.!?])\s+/);
+    const keptSentences: string[] = [];
+    for (const sentence of sentences) {
+      if (
+        /\d/.test(sentence) &&
+        isStaleTopicOnlyText(sentence, currTokens, currOntology, prevTokens, prevOntology)
+      ) {
+        stripped = true;
+        continue;
+      }
+      let nextSentence = sentence;
+      const clauseCheck = stripStaleClausesFromSentence(
+        nextSentence,
+        currTokens,
+        currOntology,
+        prevTokens,
+        prevOntology,
+      );
+      if (clauseCheck.stripped) {
+        stripped = true;
+        nextSentence = clauseCheck.text;
+      }
+      if (nextSentence) {
+        const parenCheck = stripStaleParentheticals(
+          nextSentence,
+          currTokens,
+          currOntology,
+          prevTokens,
+          prevOntology,
+        );
+        if (parenCheck.stripped) {
+          stripped = true;
+          nextSentence = parenCheck.text;
+        }
+      }
+      if (nextSentence) {
+        keptSentences.push(nextSentence);
+      }
+    }
+    if (keptSentences.length > 0) {
+      keptLines.push(`${listLead}${keptSentences.join(" ")}`);
+    }
+  }
+
+  if (!stripped) {
+    return { text: answerText, stripped: false };
+  }
+  const cleaned = keptLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const hasNonYearFigure = /\d/.test(cleaned.replace(/\b(?:19|20)\d{2}\b/g, ""));
+  if (
+    !cleaned ||
+    (hasCurrentTables &&
+      !hasNonYearFigure &&
+      /\b(?:belum\s+(?:tersedia|ditemukan)|tidak\s+(?:tersedia|ditemukan))\b/i.test(cleaned))
+  ) {
+    return { text: "", stripped: true };
+  }
+  return { text: cleaned, stripped: true };
+}
+
 /**
  * Determines whether a prompt is a referential follow-up rather than a fresh standalone query.
  */
@@ -2101,6 +2984,10 @@ export function isFollowUpQuery(message: string, explicitTopic?: string): boolea
     if ((tok.endsWith("-nya") && tok.length > 5) || (tok.endsWith("nya") && tok.length >= 6)) {
       return true;
     }
+  }
+
+  if (isTopicRefinementOnly(explicitTopic, resolveBpsOntology(message))) {
+    return true;
   }
   return false;
 }
@@ -2127,6 +3014,12 @@ export interface ResolvedConversationContext {
   inheritedRegion: boolean;
   inheritedTopic: boolean;
   isFollowUp: boolean;
+  previousTopic?: string;
+  topicSwitched: boolean;
+}
+
+export interface ResolveConversationContextOptions {
+  localOnly?: boolean;
 }
 
 function getRecentUserPrompts(
@@ -2281,9 +3174,12 @@ export function buildNextWorkingMemory(
   ctx: {
     keyword?: string;
     isFollowUp?: boolean;
+    topicSwitched?: boolean;
   } = {},
 ): ConversationWorkingMemory | undefined {
   const isFollowUp = Boolean(ctx.isFollowUp);
+  const topicSwitched = Boolean(ctx.topicSwitched);
+  const inheritTopicContext = isFollowUp && !topicSwitched;
   const resolved = acc.resolvedDomain;
   const hasSpecificDomain = Boolean(resolved && resolved.domain_id !== "all");
 
@@ -2302,7 +3198,7 @@ export function buildNextWorkingMemory(
   const activeYears =
     queryYears.length > 0
       ? queryYears
-      : isFollowUp && prevMemory?.activeYears?.length
+      : inheritTopicContext && prevMemory?.activeYears?.length
         ? prevMemory.activeYears
         : undefined;
 
@@ -2310,7 +3206,7 @@ export function buildNextWorkingMemory(
   const activeTopic =
     trimmedKw && trimmedKw.length > 0
       ? trimmedKw
-      : isFollowUp
+      : inheritTopicContext
         ? prevMemory?.activeTopic
         : undefined;
 
@@ -2319,7 +3215,7 @@ export function buildNextWorkingMemory(
   for (const tbl of acc.tables.slice(0, 3)) {
     if (tbl.subject) indicatorCandidates.push(tbl.subject);
   }
-  if (isFollowUp && prevMemory?.activeIndicators) {
+  if (inheritTopicContext && prevMemory?.activeIndicators) {
     indicatorCandidates.push(...prevMemory.activeIndicators);
   }
   const seenIndicators = new Set<string>();
@@ -2337,7 +3233,7 @@ export function buildNextWorkingMemory(
   const recentTableIds = [
     ...new Set([
       ...acc.tables.slice(0, 4).map((t) => String(t.id).slice(0, 80)),
-      ...(isFollowUp && prevMemory?.recentTableIds ? prevMemory.recentTableIds : []),
+      ...(inheritTopicContext && prevMemory?.recentTableIds ? prevMemory.recentTableIds : []),
     ]),
   ]
     .filter(Boolean)
@@ -2369,19 +3265,24 @@ export function buildNextWorkingMemory(
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
-function formatWorkingMemoryPrompt(memory?: ConversationWorkingMemory | null): string | null {
+function formatWorkingMemoryPrompt(
+  memory?: ConversationWorkingMemory | null,
+  options: { topicSwitched?: boolean; suppressRegion?: boolean } = {},
+): string | null {
   if (!memory) return null;
   const parts: string[] = [];
-  if (memory.activeDomainId && memory.activeDomainId !== "all") {
+  if (!options.suppressRegion && memory.activeDomainId && memory.activeDomainId !== "all") {
     parts.push(
       `Wilayah aktif sebelumnya: ${memory.activeDomainName ?? memory.activeDomainId} (domain="${memory.activeDomainId}")`,
     );
   }
-  if (memory.activeTopic) {
-    parts.push(`Topik aktif sebelumnya: "${memory.activeTopic}"`);
-  }
-  if (memory.activeYears && memory.activeYears.length > 0) {
-    parts.push(`Tahun terakhir dibahas: ${memory.activeYears.join(", ")}`);
+  if (!options.topicSwitched) {
+    if (memory.activeTopic) {
+      parts.push(`Topik aktif sebelumnya: "${memory.activeTopic}"`);
+    }
+    if (memory.activeYears && memory.activeYears.length > 0) {
+      parts.push(`Tahun terakhir dibahas: ${memory.activeYears.join(", ")}`);
+    }
   }
   if (parts.length === 0) return null;
   return `MEMORI KERJA PERCAKAPAN (gunakan hanya bila pertanyaan pengguna saat ini bersifat lanjutan / follow-up): ${parts.join("; ")}.`;
@@ -2389,67 +3290,91 @@ function formatWorkingMemoryPrompt(memory?: ConversationWorkingMemory | null): s
 
 /**
  * Resolves effective BPS domain and search topic across up to 3 previous user prompts
- * and structured working memory, isolating standalone fresh queries from inheriting
- * stale regional context.
+ * and structured working memory, isolating standalone fresh queries and topic switches
+ * from inheriting stale topic or regional context.
  */
 export async function resolveConversationContext(
   message: string,
   history?: ChatMessage[],
   memory?: ConversationWorkingMemory | null,
+  options: ResolveConversationContextOptions = {},
 ): Promise<ResolvedConversationContext> {
-  const currentResolution = await resolveDomainFromQuery(message);
+  const resolveDomain = (q: string) =>
+    options.localOnly
+      ? Promise.resolve(resolveLocalDomainFromQuery(q))
+      : resolveDomainFromQuery(q);
+
+  const currentResolution = await resolveDomain(message);
   let domain = currentResolution.domain;
   let matchedTerm = currentResolution.matchedTerm;
   const hasExplicitRegionInCurrent =
     Boolean(matchedTerm) || domain.domain_id !== "all";
 
-  let keyword = extractExplicitTopicKeyword(message, domain, matchedTerm);
-  const isFollowUp = isFollowUpQuery(message, keyword);
+  const priorUserPrompts = getRecentUserPrompts(message, history);
   let inheritedRegion = false;
   let inheritedTopic = false;
+  let previousTopic: string | undefined;
+  let hitStandaloneAllBoundary = false;
 
+  const rawCurrentTopic = extractExplicitTopicKeyword(message, domain, matchedTerm);
+  const currentOntology = resolveBpsOntology(message);
+  const refinementOnly = isTopicRefinementOnly(rawCurrentTopic, currentOntology);
+  const isFollowUp = isFollowUpQuery(message, rawCurrentTopic);
   const needsRegionFromHistory = !hasExplicitRegionInCurrent && isFollowUp;
-  const needsTopicFromHistory = !keyword;
 
-  const priorUserPrompts = getRecentUserPrompts(message, history);
-  if ((needsRegionFromHistory || needsTopicFromHistory) && priorUserPrompts.length > 0) {
+  if (priorUserPrompts.length > 0) {
     for (let i = priorUserPrompts.length - 1; i >= 0; i--) {
       const prevPrompt = priorUserPrompts[i];
-      const prevRes = await resolveDomainFromQuery(prevPrompt);
+      const prevRes = await resolveDomain(prevPrompt);
       const prevHasRegion =
         Boolean(prevRes.matchedTerm) || prevRes.domain.domain_id !== "all";
+      const prevTopicRaw = extractExplicitTopicKeyword(
+        prevPrompt,
+        prevRes.domain,
+        prevRes.matchedTerm,
+      );
+      const prevOnt = resolveBpsOntology(prevPrompt);
+      const prevIsSubstantiveTopic =
+        Boolean(prevTopicRaw) && !isTopicRefinementOnly(prevTopicRaw, prevOnt);
 
-      if (needsRegionFromHistory && !inheritedRegion && prevHasRegion) {
-        domain = prevRes.domain;
-        matchedTerm = undefined;
-        inheritedRegion = true;
+      if (!previousTopic && prevIsSubstantiveTopic) {
+        previousTopic = prevTopicRaw;
       }
 
-      if (needsTopicFromHistory && !inheritedTopic) {
-        const prevTopic = extractExplicitTopicKeyword(
-          prevPrompt,
-          prevRes.domain,
-          prevRes.matchedTerm,
-        );
-        if (prevTopic) {
-          keyword = prevTopic;
-          inheritedTopic = true;
+      if (needsRegionFromHistory && !inheritedRegion && !hitStandaloneAllBoundary) {
+        if (prevHasRegion) {
+          domain = prevRes.domain;
+          matchedTerm = undefined;
+          inheritedRegion = true;
+        } else if (
+          prevIsSubstantiveTopic &&
+          !isFollowUpQuery(prevPrompt, prevTopicRaw)
+        ) {
+          // Prior turn was a standalone all-domain query; do not reach behind it for an older region.
+          hitStandaloneAllBoundary = true;
         }
       }
 
       if (
-        (!needsRegionFromHistory || inheritedRegion) &&
-        (!needsTopicFromHistory || inheritedTopic)
+        previousTopic &&
+        (!needsRegionFromHistory || inheritedRegion || hitStandaloneAllBoundary)
       ) {
         break;
       }
     }
   }
 
-  if (needsRegionFromHistory && !inheritedRegion) {
+  if (!previousTopic && memory?.activeTopic) {
+    const memTopic = memory.activeTopic.trim();
+    if (memTopic && !isTopicRefinementOnly(memTopic, resolveBpsOntology(memTopic))) {
+      previousTopic = memTopic;
+    }
+  }
+
+  if (needsRegionFromHistory && !inheritedRegion && !hitStandaloneAllBoundary) {
     const assistantCodes = getRecentAssistantDomainCodes(history);
     if (assistantCodes.length > 0) {
-      const assistantRes = await resolveDomainFromQuery(assistantCodes[0]);
+      const assistantRes = await resolveDomain(assistantCodes[0]);
       if (assistantRes.domain.domain_id !== "all") {
         domain = assistantRes.domain;
         matchedTerm = undefined;
@@ -2459,8 +3384,14 @@ export async function resolveConversationContext(
   }
 
   // Fallback to signed structured working memory for follow-ups beyond 3 turns
-  if (needsRegionFromHistory && !inheritedRegion && memory?.activeDomainId && memory.activeDomainId !== "all") {
-    const memRes = await resolveDomainFromQuery(memory.activeDomainId);
+  if (
+    needsRegionFromHistory &&
+    !inheritedRegion &&
+    !hitStandaloneAllBoundary &&
+    memory?.activeDomainId &&
+    memory.activeDomainId !== "all"
+  ) {
+    const memRes = await resolveDomain(memory.activeDomainId);
     if (memRes.domain.domain_id !== "all") {
       domain = memRes.domain;
       matchedTerm = undefined;
@@ -2482,12 +3413,59 @@ export async function resolveConversationContext(
     }
   }
 
-  if (needsTopicFromHistory && !inheritedTopic && memory?.activeTopic) {
-    keyword = memory.activeTopic;
-    inheritedTopic = true;
+  const sanitizedMessage = stripNegatedPreviousClause(message, previousTopic);
+  const didStripNegation = sanitizedMessage !== message;
+  const candidateTopic = didStripNegation
+    ? sanitizedMessage
+      ? extractExplicitTopicKeyword(sanitizedMessage, domain, matchedTerm)
+      : ""
+    : rawCurrentTopic;
+  const cleanedCurrentTopic = didStripNegation ? candidateTopic : rawCurrentTopic;
+  const effectiveOntology =
+    didStripNegation && candidateTopic
+      ? resolveBpsOntology(sanitizedMessage)
+      : didStripNegation
+        ? ({ activated: false, matches: [] } as unknown as OntologyResolutionResult)
+        : currentOntology;
+  const effectiveRefinementOnly =
+    didStripNegation && candidateTopic
+      ? isTopicRefinementOnly(cleanedCurrentTopic, effectiveOntology)
+      : refinementOnly;
+  const currentHasSubstantiveTopic =
+    Boolean(cleanedCurrentTopic) && !effectiveRefinementOnly;
+
+  let keyword = cleanedCurrentTopic;
+  let topicSwitched = false;
+
+  if (didStripNegation && !candidateTopic) {
+    // Explicit negation without a replacement topic (e.g. "bukan inflasi, tahun 2024"):
+    // reject the negated topic instead of resurrecting it.
+    inheritedTopic = false;
+    topicSwitched = true;
+    keyword = "";
+  } else if (!currentHasSubstantiveTopic) {
+    if (previousTopic) {
+      keyword = previousTopic;
+      inheritedTopic = true;
+    } else {
+      keyword = extractSearchKeyword(message, domain, matchedTerm);
+    }
+  } else if (previousTopic) {
+    const prevOnt = resolveBpsOntology(previousTopic);
+    const related = areTopicsRelated(
+      cleanedCurrentTopic,
+      effectiveOntology,
+      previousTopic,
+      prevOnt,
+    );
+    const isCrossTurnComparison =
+      !related &&
+      CROSS_TURN_COMPARISON_RE.test(message) &&
+      resolveAllLocalDomainsFromQuery(message, 2).length < 2;
+    topicSwitched = !related && !isCrossTurnComparison;
   }
 
-  if (!keyword) {
+  if (!keyword && !didStripNegation) {
     keyword = extractSearchKeyword(message, domain, matchedTerm);
   }
 
@@ -2498,6 +3476,8 @@ export async function resolveConversationContext(
     inheritedRegion,
     inheritedTopic,
     isFollowUp,
+    ...(previousTopic ? { previousTopic } : {}),
+    topicSwitched,
   };
 }
 
@@ -3021,26 +4001,49 @@ async function runFallbackOrchestrator(
     inheritedRegion,
     inheritedTopic,
     isFollowUp,
+    previousTopic,
+    topicSwitched,
   } = await resolveConversationContext(effectiveQuery, history, options?.memory);
   throwIfAborted(options?.signal);
 
   acc.resolvedDomain = domain;
 
+  if (topicSwitched && !keyword) {
+    const answer = buildFallbackAnswer("", "", acc, {
+      inheritedRegion,
+      topicSwitched,
+      previousTopic,
+    });
+    const nextWorkingMemory = buildNextWorkingMemory(options?.memory, "", acc, {
+      keyword: "",
+      isFollowUp,
+      topicSwitched,
+    });
+    return {
+      answer,
+      tables: [],
+      charts: [],
+      resources: [],
+      sources: [],
+      mode: "fallback",
+      resolvedDomain: acc.resolvedDomain,
+      toolsCalled: acc.toolsCalled,
+      warnings: acc.warnings.length > 0 ? acc.warnings : undefined,
+      ...(skill ? { activeSkill: skill.command } : {}),
+      ...(nextWorkingMemory ? { workingMemory: nextWorkingMemory } : {}),
+    };
+  }
+
+  const topicQuery =
+    topicSwitched && previousTopic
+      ? stripNegatedPreviousClause(effectiveQuery, previousTopic)
+      : effectiveQuery;
   const ontologyRes = resolveBpsOntology(
-    inheritedTopic ? `${effectiveQuery} ${keyword}` : effectiveQuery,
+    inheritedTopic ? `${topicQuery} ${keyword}` : topicQuery,
   );
-  // Bridge layman phrases (e.g. "daya beli petani") into canonical BPS catalog keywords
-  // when the raw keyword doesn't already contain an official catalog keyword.
-  const searchKeyword = (() => {
-    if (!ontologyRes.activated || ontologyRes.expandedKeywords.length === 0) {
-      return keyword;
-    }
-    const lowerRaw = keyword.toLowerCase();
-    const alreadyCanonical = ontologyRes.expandedKeywords.some((kw) =>
-      lowerRaw.includes(kw.toLowerCase()),
-    );
-    return alreadyCanonical ? keyword : ontologyRes.expandedKeywords[0];
-  })();
+  // Bridge layman phrases (e.g. "daya beli petani", "penyertaan modal tambah bruto")
+  // into canonical BPS catalog keywords for clean Web API / Deep Search queries.
+  const searchKeyword = resolveCanonicalSearchKeyword(keyword, ontologyRes);
 
   const domainId = domain.domain_id || "all";
   const webApiDomain = /^\d{4}$/.test(domainId) ? domainId : "0000";
@@ -3049,9 +4052,9 @@ async function runFallbackOrchestrator(
     domainId !== "0000" &&
     !searchKeyword.toLowerCase().includes(domain.domain_name.toLowerCase())
       ? `${searchKeyword} ${domain.domain_name}`.trim()
-      : searchKeyword || effectiveQuery;
+      : searchKeyword || topicQuery;
 
-  const lowerMsg = effectiveQuery.toLowerCase();
+  const lowerMsg = topicQuery.toLowerCase();
   const lowerKw = searchKeyword.toLowerCase();
   const explicitlyRequestedIndicators =
     skill?.command === "/indikator" ||
@@ -3078,7 +4081,7 @@ async function runFallbackOrchestrator(
     acc.toolsCalled.push("get_strategic_indicators");
   }
 
-  const deepKeyword = searchKeyword || effectiveQuery;
+  const deepKeyword = searchKeyword || topicQuery;
   const wantsInfographic =
     skill?.command === "/infographic" ||
     lowerMsg.includes("infografis") ||
@@ -3106,9 +4109,9 @@ async function runFallbackOrchestrator(
 
   const wantsComparison =
     skill?.command === "/banding" ||
-    /\b(?:bandingkan|perbandingan|vs)\b/i.test(effectiveQuery);
+    /\b(?:bandingkan|perbandingan|vs)\b/i.test(topicQuery);
   const comparisonPromise = wantsComparison
-    ? runMultiRegionComparison(effectiveQuery, searchKeyword, ontologyRes, acc).catch(
+    ? runMultiRegionComparison(topicQuery, searchKeyword, ontologyRes, acc).catch(
         () => false,
       )
     : Promise.resolve(false);
@@ -3556,7 +4559,7 @@ async function runFallbackOrchestrator(
         (skill?.command === "/brs" ||
           skill?.command === "/pdf" ||
           pdfCandidates.length === 0 ||
-          isPressReleaseRelevantForPdf(b, effectiveQuery, keyword)),
+          isPressReleaseRelevantForPdf(b, topicQuery, keyword)),
     );
     if (newestRelevantBrs?.pdf) {
       pdfCandidates.push({
@@ -3572,8 +4575,8 @@ async function runFallbackOrchestrator(
       acc.toolsCalled.push("read_publication_pdf");
       const pdfQuery =
         inheritedTopic && keyword
-          ? `${keyword} ${effectiveQuery}`.trim()
-          : effectiveQuery;
+          ? `${keyword} ${topicQuery}`.trim()
+          : topicQuery;
 
       const pdfSettled = await Promise.allSettled(
         selectedPdfCandidates.map(async (cand) => {
@@ -3626,7 +4629,7 @@ async function runFallbackOrchestrator(
   ) {
     const relevantInds = filterRelevantIndicators(
       indRes.value,
-      keyword,
+      searchKeyword || keyword,
       domain.domain_name,
     );
     const regionTitleLabel = formatRegionLabel(
@@ -3637,8 +4640,8 @@ async function runFallbackOrchestrator(
       relevantInds,
       webApiDomain,
       regionTitleLabel,
-      keyword
-        ? `Indikator Strategis BPS (${keyword}) - ${regionTitleLabel}`
+      searchKeyword || keyword
+        ? `Indikator Strategis BPS (${searchKeyword || keyword}) - ${regionTitleLabel}`
         : undefined,
     );
     if (
@@ -3791,8 +4794,8 @@ async function runFallbackOrchestrator(
           Number(b.source === "publication-pdf") - Number(a.source === "publication-pdf");
         if (pdfDiff !== 0) return pdfDiff;
       }
-      const relA = scoreTableRelevance(a, effectiveQuery, keyword);
-      const relB = scoreTableRelevance(b, effectiveQuery, keyword);
+      const relA = scoreTableRelevance(a, topicQuery, searchKeyword || keyword);
+      const relB = scoreTableRelevance(b, topicQuery, searchKeyword || keyword);
       if (preferLatest && Math.abs(relB - relA) <= 0.2) {
         const recDiff = extractTableRecencyKey(b) - extractTableRecencyKey(a);
         if (recDiff !== 0) return recDiff;
@@ -3812,10 +4815,10 @@ async function runFallbackOrchestrator(
           : skill?.command === "/indikator"
             ? "indicator"
             : null;
-  sortResourcesForQuery(acc.resources, effectiveQuery, preferredResourceKind, featuredPublication);
+  sortResourcesForQuery(acc.resources, topicQuery, preferredResourceKind, featuredPublication);
 
   const preferPubResources = shouldSkipDataTableRecoveryForPublication(
-    effectiveQuery,
+    topicQuery,
     featuredPublication,
     skill?.command,
   );
@@ -3835,26 +4838,38 @@ async function runFallbackOrchestrator(
 
   pruneUnrequestedIndicators(
     acc,
-    effectiveQuery,
-    keyword,
+    topicQuery,
+    searchKeyword || keyword,
     explicitlyRequestedIndicators,
     featuredPublication,
     skill?.command,
   );
 
-  finalizeRelevantSources(acc, effectiveQuery, keyword, featuredPublication);
+  if (topicSwitched && previousTopic) {
+    pruneStaleTopicArtifacts(
+      acc,
+      topicQuery,
+      searchKeyword || keyword,
+      ontologyRes,
+      previousTopic,
+    );
+  }
+
+  finalizeRelevantSources(acc, topicQuery, searchKeyword || keyword, featuredPublication);
   throwIfAborted(options?.signal);
 
-  const answer = `${buildFallbackAnswer(effectiveQuery, keyword, acc, {
+  const answer = `${buildFallbackAnswer(topicQuery, searchKeyword || keyword, acc, {
     inheritedTopic,
     inheritedRegion,
+    topicSwitched,
+    previousTopic,
   })}${pdfNoteSummary}`;
 
   const nextWorkingMemory = buildNextWorkingMemory(
     options?.memory,
-    effectiveQuery,
+    topicQuery,
     acc,
-    { keyword, isFollowUp },
+    { keyword: searchKeyword || keyword, isFollowUp, topicSwitched },
   );
   const relatedConcepts = buildRelatedOntologyLinks(ontologyRes);
 
@@ -3986,6 +5001,8 @@ async function runGeminiSlashSkillSafetyNet(
   acc: AgentAccumulator,
   groundedChunks: string[],
   history?: ChatMessage[],
+  memory?: ConversationWorkingMemory | null,
+  parentCtx?: ResolvedConversationContext,
 ): Promise<boolean> {
   const needsPub =
     skill.command === "/publikasi" &&
@@ -4001,23 +5018,38 @@ async function runGeminiSlashSkillSafetyNet(
     return false;
   }
 
+  if (parentCtx?.topicSwitched && !parentCtx.keyword) {
+    return false;
+  }
+
   let activeDomain = acc.resolvedDomain;
   let cleanKw = "";
 
   if (!activeDomain || activeDomain.domain_id === "all") {
-    const ctx = await resolveConversationContext(effectiveQuery, history).catch(
-      () => null,
-    );
-    if (ctx) {
-      activeDomain = ctx.domain;
-      if (!acc.resolvedDomain) {
-        acc.resolvedDomain = ctx.domain;
+    const resolvedCtx = await resolveConversationContext(
+      effectiveQuery,
+      history,
+      memory,
+    ).catch(() => null);
+    if (resolvedCtx) {
+      if (resolvedCtx.topicSwitched && !resolvedCtx.keyword) {
+        return false;
       }
-      cleanKw = ctx.keyword;
+      activeDomain = resolvedCtx.domain;
+      if (!acc.resolvedDomain) {
+        acc.resolvedDomain = resolvedCtx.domain;
+      }
+      cleanKw =
+        parentCtx?.topicSwitched && !resolvedCtx.topicSwitched
+          ? parentCtx.keyword
+          : resolvedCtx.keyword;
     }
   }
 
   const effectiveDomain = activeDomain ?? ALL_DOMAIN;
+  if (!cleanKw && parentCtx?.keyword) {
+    cleanKw = parentCtx.keyword;
+  }
   if (!cleanKw) {
     cleanKw = cleanQuery
       ? extractSearchKeyword(cleanQuery, effectiveDomain)
@@ -4259,32 +5291,42 @@ async function runGeminiOrchestrator(
   const acc = createAgentAccumulator();
   const { skill, cleanQuery } = parseSlashCommand(message);
   const effectiveQuery = cleanQuery || message;
-  const ontologyRes = resolveBpsOntology(effectiveQuery);
 
-  const comparisonSpec = extractComparisonSpec(effectiveQuery, ontologyRes);
+  // Deterministic local context & topic-switch analysis (0 network calls, <1 ms)
+  const ctx = await resolveConversationContext(effectiveQuery, history, options?.memory, {
+    localOnly: true,
+  });
+  const topicQuery =
+    ctx.topicSwitched && ctx.previousTopic
+      ? stripNegatedPreviousClause(effectiveQuery, ctx.previousTopic)
+      : effectiveQuery;
+  const ontologyRes = resolveBpsOntology(
+    ctx.inheritedTopic && ctx.keyword ? `${topicQuery} ${ctx.keyword}` : topicQuery,
+  );
+
+  const comparisonSpec = extractComparisonSpec(
+    topicQuery,
+    ontologyRes,
+    ctx.inheritedTopic ? ctx.keyword : undefined,
+  );
   const wantsComparison =
     skill?.command === "/banding" ||
-    /\b(?:bandingkan|perbandingan|vs|versus)\b/i.test(effectiveQuery);
+    /\b(?:bandingkan|perbandingan|vs|versus)\b/i.test(topicQuery);
   const isMultiRegionComparison = comparisonSpec.regions.length >= 2;
 
-  // Pre-Resolved Region Hint: deterministically detect explicit region names locally
-  // (0 network calls, <1 ms) so Gemini never misses regional scoping like "indonesia" -> 0000.
-  const preRegion = resolveLocalDomainFromQuery(effectiveQuery);
   const hasExplicitRegion =
     !isMultiRegionComparison &&
-    Boolean(preRegion.matchedTerm && preRegion.domain.domain_id !== "all");
-  if (hasExplicitRegion) {
-    acc.resolvedDomain = preRegion.domain;
+    Boolean(ctx.matchedTerm && ctx.domain.domain_id !== "all");
+  const hasScopedDomain =
+    !isMultiRegionComparison && ctx.domain.domain_id !== "all";
+  if (hasScopedDomain) {
+    acc.resolvedDomain = ctx.domain;
   } else if (isMultiRegionComparison) {
     acc.resolvedDomain = comparisonSpec.regions[0]!.domain;
   }
 
-  const explicitKwForFollowUp = extractExplicitTopicKeyword(
-    effectiveQuery,
-    preRegion.domain,
-    preRegion.matchedTerm,
-  );
-  const queryIsFollowUp = isFollowUpQuery(effectiveQuery, explicitKwForFollowUp);
+  const queryIsFollowUp = ctx.isFollowUp;
+  const canonicalTopicKw = resolveCanonicalSearchKeyword(ctx.keyword, ontologyRes);
 
   const systemInstructionParts = [BPS_AGENT_SYSTEM_INSTRUCTION];
   if (isMultiRegionComparison) {
@@ -4298,16 +5340,31 @@ async function runGeminiOrchestrator(
     systemInstructionParts.push(
       `PERBANDINGAN LINTAS WILAYAH TERDETEKSI: Pertanyaan membandingkan beberapa wilayah: ${regionsHint}${yearHint}. Anda WAJIB menelusuri data untuk SETIAP wilayah tersebut (menggunakan masing-masing kode domain atau tabel nasional antarpovinsi di domain="0000") lalu menyajikan tabel perbandingan berdampingan yang konsisten satuannya.`,
     );
-  } else if (hasExplicitRegion) {
+  } else if (hasScopedDomain) {
     systemInstructionParts.push(
-      `PETUNJUK WILAYAH TERDETEKSI: Pertanyaan pengguna secara eksplisit menyebut wilayah "${preRegion.domain.domain_name}" (gunakan parameter domain="${preRegion.domain.domain_id}" pada panggilan tool BPS; jangan biarkan domain="all" kecuali diminta perbandingan lintas wilayah).`,
+      `PETUNJUK WILAYAH TERDETEKSI: Pertanyaan pengguna ${
+        ctx.inheritedRegion
+          ? "merujuk wilayah percakapan sebelumnya"
+          : "secara eksplisit menyebut wilayah"
+      } "${ctx.domain.domain_name}" (gunakan parameter domain="${ctx.domain.domain_id}" pada panggilan tool BPS; jangan biarkan domain="all" kecuali diminta perbandingan lintas wilayah).`,
     );
   }
   if (queryIsFollowUp && options?.memory) {
-    const memoryHint = formatWorkingMemoryPrompt(options.memory);
+    const memoryHint = formatWorkingMemoryPrompt(options.memory, {
+      topicSwitched: ctx.topicSwitched,
+      suppressRegion: hasExplicitRegion,
+    });
     if (memoryHint) {
       systemInstructionParts.push(memoryHint);
     }
+  }
+  if (ctx.topicSwitched && ctx.previousTopic) {
+    const displayNewTopic = canonicalTopicKw || ctx.keyword;
+    systemInstructionParts.push(
+      displayNewTopic
+        ? `PERGANTIAN TOPIK TERDETEKSI: Pengguna saat ini menanyakan topik BARU ("${displayNewTopic}") dan TIDAK lagi menanyakan "${ctx.previousTopic}". DILARANG mengulang, mengutip, atau mengembalikan data, angka, tabel, atau publikasi tentang "${ctx.previousTopic}" dari giliran sebelumnya; lakukan pencarian tool baru khusus untuk "${displayNewTopic}".`
+        : `PERGANTIAN TOPIK TERDETEKSI: Pengguna menolak topik sebelumnya ("${ctx.previousTopic}") dan belum menyebutkan topik pengganti. DILARANG mengulang, mengutip, atau mengembalikan data tentang "${ctx.previousTopic}"; tanyakan topik atau indikator yang ingin dicari.`,
+    );
   }
   if (ontologyRes.activated && ontologyRes.promptContext) {
     systemInstructionParts.push(ontologyRes.promptContext);
@@ -4316,7 +5373,51 @@ async function runGeminiOrchestrator(
     systemInstructionParts.push(buildSlashSkillSystemDirective(skill));
   }
   const systemInstruction = systemInstructionParts.join("\n\n");
-  const contents = buildGeminiContents(effectiveQuery, history);
+
+  // Preserve alternating roles on region-preserving follow-up switches (existing turn-history contract)
+  // while redacting prior turn text so stale topic/year never leaks into Gemini prompts.
+  const includePriorHistory =
+    queryIsFollowUp && (!ctx.topicSwitched || ctx.inheritedRegion);
+  const currentUserTurn =
+    ctx.topicSwitched && topicQuery ? topicQuery : effectiveQuery;
+  const safeHistory = (() => {
+    if (!includePriorHistory || !ctx.topicSwitched || !Array.isArray(history)) {
+      return history;
+    }
+    const copy = history.filter(
+      (m) =>
+        Boolean(m) &&
+        (m.role === "user" || m.role === "assistant") &&
+        typeof m.content === "string" &&
+        m.content.trim().length > 0 &&
+        !m.isError,
+    );
+    while (copy.length > 0 && copy[copy.length - 1]?.role === "user") {
+      copy.pop();
+    }
+    return copy;
+  })();
+  const rawContents = includePriorHistory
+    ? buildGeminiContents(currentUserTurn, safeHistory)
+    : buildGeminiContents(currentUserTurn);
+  const contents: Content[] =
+    includePriorHistory && ctx.topicSwitched && rawContents.length > 1
+      ? rawContents.map((item, idx) =>
+          idx < rawContents.length - 1
+            ? {
+                role: item.role,
+                parts: [
+                  {
+                    text:
+                      item.role === "model"
+                        ? "[Ringkasan giliran sebelumnya mengenai topik berbeda telah diarsipkan.]"
+                        : "[Pertanyaan giliran sebelumnya mengenai topik berbeda telah diarsipkan.]",
+                  },
+                ],
+              }
+            : item,
+        )
+      : rawContents;
   const groundedChunks: string[] = [];
 
   emitProgress(
@@ -4441,11 +5542,13 @@ async function runGeminiOrchestrator(
   const recoveredViaSafetyNet = skill
     ? await runGeminiSlashSkillSafetyNet(
         skill,
-        effectiveQuery,
-        cleanQuery,
+        topicQuery,
+        ctx.topicSwitched ? topicQuery : cleanQuery,
         acc,
         groundedChunks,
         history,
+        options?.memory,
+        ctx,
       )
     : false;
 
@@ -4453,7 +5556,7 @@ async function runGeminiOrchestrator(
   const recoveredComparison =
     wantsComparison && !hasComparisonTable
       ? await runMultiRegionComparison(
-          effectiveQuery,
+          topicQuery,
           comparisonSpec.cleanTopic,
           ontologyRes,
           acc,
@@ -4465,7 +5568,7 @@ async function runGeminiOrchestrator(
   }
 
   const preferredResourceKind = getPreferredResourceKindForSkill(skill?.command);
-  sortResourcesForQuery(acc.resources, effectiveQuery, preferredResourceKind);
+  sortResourcesForQuery(acc.resources, topicQuery, preferredResourceKind);
 
   if (!acc.resolvedDomain) {
     acc.resolvedDomain = ALL_DOMAIN;
@@ -4478,7 +5581,7 @@ async function runGeminiOrchestrator(
   ].join("\n");
 
   if (finalText) {
-    const ungrounded = findUngroundedNumbers(finalText, groundedCorpus, effectiveQuery);
+    const ungrounded = findUngroundedNumbers(finalText, groundedCorpus, topicQuery);
     if (ungrounded.length > 0) {
       try {
         const correctionContents: Content[] = [
@@ -4512,7 +5615,7 @@ async function runGeminiOrchestrator(
         const correctedText = corrected.text?.trim() ?? "";
         if (
           correctedText &&
-          findUngroundedNumbers(correctedText, groundedCorpus, effectiveQuery).length === 0
+          findUngroundedNumbers(correctedText, groundedCorpus, topicQuery).length === 0
         ) {
           finalText = correctedText;
         } else {
@@ -4528,20 +5631,36 @@ async function runGeminiOrchestrator(
     finalText = stripGenericBpsLinks(finalText);
   }
 
-  const extractedKw = extractSearchKeyword(effectiveQuery, acc.resolvedDomain);
-  const lowerEffective = effectiveQuery.toLowerCase();
+  const rawExtractedKw = ctx.topicSwitched
+    ? ctx.keyword
+    : ctx.inheritedTopic && ctx.keyword
+      ? ctx.keyword
+      : extractSearchKeyword(topicQuery, acc.resolvedDomain);
+  const extractedKw = resolveCanonicalSearchKeyword(rawExtractedKw, ontologyRes);
+  const lowerEffective = topicQuery.toLowerCase();
   const explicitlyAskedIndicators =
     skill?.command === "/indikator" ||
     /\b(?:indikator\s+strategis|indikator\s+makro|indikator\s+utama|makro\s+ekonomi)\b/i.test(
       lowerEffective,
     );
 
-  // Prune blatantly off-topic tables (e.g. wrong-domain var_id collision) before recovery/synthesis
+  if (ctx.topicSwitched && ctx.previousTopic) {
+    pruneStaleTopicArtifacts(
+      acc,
+      topicQuery,
+      extractedKw,
+      ontologyRes,
+      ctx.previousTopic,
+    );
+  }
+
+  // Prune blatantly off-topic tables (e.g. wrong-domain var_id collision or stale
+  // indicator rows) before stale-answer checks and recovery/synthesis.
   if (acc.tables.length > 0 && extractedKw && !explicitlyAskedIndicators) {
     const filteredTables = acc.tables.filter(
       (t) =>
         t.id.startsWith("banding-") ||
-        scoreTableRelevance(t, effectiveQuery, extractedKw) >= 0.35,
+        scoreTableRelevance(t, topicQuery, extractedKw) >= 0.35,
     );
     if (filteredTables.length !== acc.tables.length) {
       acc.tables = filteredTables;
@@ -4550,12 +5669,45 @@ async function runGeminiOrchestrator(
     }
   }
 
+  let rejectedStaleTopicAnswer = false;
+  if (ctx.topicSwitched && ctx.previousTopic) {
+    if (
+      finalText &&
+      isAnswerStuckOnPreviousTopic(
+        finalText,
+        topicQuery,
+        extractedKw,
+        ontologyRes,
+        ctx.previousTopic,
+        acc.tables,
+      )
+    ) {
+      finalText = "";
+      rejectedStaleTopicAnswer = true;
+    } else if (finalText) {
+      const leakCheck = stripStalePreviousTopicLeak(
+        finalText,
+        topicQuery,
+        extractedKw,
+        ontologyRes,
+        ctx.previousTopic,
+        acc.tables.length > 0,
+      );
+      if (leakCheck.stripped) {
+        finalText = leakCheck.text;
+        if (!finalText) {
+          rejectedStaleTopicAnswer = true;
+        }
+      }
+    }
+  }
+
   // Detect a single high-confidence publication match BEFORE auto-table recovery
   // so specific publication searches (e.g. "Profil Anak Usia Dini 2026") surface the
   // publication directly with its cover instead of appending unrelated dynamic tables.
   const answerExtractedPubs = extractPublicationResourcesFromAnswer(finalText, acc);
   const initialPublicationMatch = findDirectPublicationMatch(
-    effectiveQuery,
+    topicQuery,
     [...acc.resources, ...answerExtractedPubs],
     {
       skillCommand: skill?.command,
@@ -4564,7 +5716,7 @@ async function runGeminiOrchestrator(
     },
   );
   const skipDataTableRecovery = shouldSkipDataTableRecoveryForPublication(
-    effectiveQuery,
+    topicQuery,
     initialPublicationMatch,
     skill?.command,
   );
@@ -4574,7 +5726,7 @@ async function runGeminiOrchestrator(
     : await hydrateTablesFromDiscoveredUrls(
         acc,
         finalText,
-        effectiveQuery,
+        topicQuery,
         extractedKw,
         skill?.command,
       );
@@ -4582,11 +5734,13 @@ async function runGeminiOrchestrator(
   const recoveredDataTable = skipDataTableRecovery
     ? false
     : await runGeminiDataTableRecovery(
-        effectiveQuery,
+        topicQuery,
         acc,
         ontologyRes,
-        hasExplicitRegion,
+        hasExplicitRegion || ctx.inheritedRegion,
         skill?.command,
+        extractedKw,
+        rejectedStaleTopicAnswer,
       );
 
   const featuredPublication = initialPublicationMatch
@@ -4596,7 +5750,7 @@ async function runGeminiOrchestrator(
   const pdfTableCatalog = featuredPublication
     ? await autoExtractMatchedPublicationTables({
         featuredPublication,
-        effectiveQuery,
+        effectiveQuery: topicQuery,
         acc,
         skillCommand: skill?.command,
       })
@@ -4606,24 +5760,36 @@ async function runGeminiOrchestrator(
   // the user did not explicitly request strategic indicators.
   pruneUnrequestedIndicators(
     acc,
-    effectiveQuery,
+    topicQuery,
     extractedKw,
     explicitlyAskedIndicators,
     featuredPublication,
     skill?.command,
   );
+  if (ctx.topicSwitched && ctx.previousTopic) {
+    pruneStaleTopicArtifacts(
+      acc,
+      topicQuery,
+      extractedKw,
+      ontologyRes,
+      ctx.previousTopic,
+    );
+  }
   if ((hydratedTableFromLinks || recoveredDataTable) && acc.tables.length > 0 && !finalText.includes("|")) {
     const preview = formatMarkdownTablePreview(acc.tables[0], 6, 10);
     if (preview) {
       finalText = finalText
         ? `${finalText}\n\n### ${acc.tables[0].title}\n${preview}`
-        : buildFallbackAnswer(effectiveQuery, extractedKw, acc);
+        : buildFallbackAnswer(topicQuery, extractedKw, acc, {
+            topicSwitched: ctx.topicSwitched,
+            previousTopic: ctx.previousTopic,
+          });
     }
   } else if (finalText) {
     finalText = syncAnswerAndResultPanel(
       finalText,
       acc,
-      effectiveQuery,
+      topicQuery,
       extractedKw,
       wantsComparison ? "/banding" : skill?.command,
     );
@@ -4631,9 +5797,13 @@ async function runGeminiOrchestrator(
 
   if (!finalText || (recoveredViaSafetyNet && preferredResourceKind)) {
     const fallbackSynthesis = buildFallbackAnswer(
-      effectiveQuery,
+      topicQuery,
       extractedKw,
       acc,
+      {
+        topicSwitched: ctx.topicSwitched,
+        previousTopic: ctx.previousTopic,
+      },
     );
     if (!finalText) {
       finalText = fallbackSynthesis;
@@ -4666,14 +5836,14 @@ async function runGeminiOrchestrator(
     "Memvalidasi angka terhadap sumber resmi dan menata tampilan hasil",
   );
 
-  finalizeRelevantSources(acc, effectiveQuery, extractedKw, featuredPublication);
+  finalizeRelevantSources(acc, topicQuery, extractedKw, featuredPublication);
   throwIfAborted(options?.signal);
 
   const nextWorkingMemory = buildNextWorkingMemory(
     options?.memory,
-    effectiveQuery,
+    topicQuery,
     acc,
-    { keyword: extractedKw, isFollowUp: queryIsFollowUp },
+    { keyword: extractedKw, isFollowUp: queryIsFollowUp, topicSwitched: ctx.topicSwitched },
   );
   const relatedConcepts = buildRelatedOntologyLinks(ontologyRes);
 
