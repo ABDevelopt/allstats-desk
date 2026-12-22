@@ -7,7 +7,17 @@ export interface SignedHistoryTurn {
   content: string;
 }
 
+export interface RecentTopicMemory {
+  topic: string;
+  domainId?: string;
+  domainName?: string;
+  years?: string[];
+  recentTableIds?: string[];
+  updatedAt?: number;
+}
+
 export interface ConversationWorkingMemory {
+  comparisonDomainIds?: string[];
   activeDomainId?: string;
   activeDomainName?: string;
   activeYears?: string[];
@@ -15,6 +25,7 @@ export interface ConversationWorkingMemory {
   activeIndicators?: string[];
   recentTableIds?: string[];
   topicSummary?: string;
+  recentTopics?: RecentTopicMemory[];
 }
 
 export interface VerifiedHistorySession {
@@ -23,18 +34,32 @@ export interface VerifiedHistorySession {
 }
 
 const HISTORY_TOKEN_ISSUER = "allstats-desk";
-const HISTORY_TOKEN_TTL = "24h";
+// Matches IndexedDB default thread retention (30 days) so reopened threads retain signed working memory.
+const HISTORY_TOKEN_TTL = "30d";
 const MAX_SIGNED_MESSAGES = 6; // Last 3 conversation turns (user + assistant)
 const MAX_TURN_CONTENT_LENGTH = 2000;
 const MAX_TOKEN_CHAR_LENGTH = 32_768;
+const MAX_RECENT_TOPICS = 3;
 
 const signedTurnSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().min(1).max(MAX_TURN_CONTENT_LENGTH),
 });
 
+const recentTopicSchema = z
+  .object({
+    topic: z.string().min(1).max(120),
+    domainId: z.string().regex(/^(?:all|\d{4})$/).optional(),
+    domainName: z.string().min(1).max(120).optional(),
+    years: z.array(z.string().regex(/^(?:19|20)\d{2}$/)).max(4).optional(),
+    recentTableIds: z.array(z.string().min(1).max(80)).max(3).optional(),
+    updatedAt: z.number().int().positive().optional(),
+  })
+  .strict();
+
 const workingMemorySchema = z
   .object({
+    comparisonDomainIds: z.array(z.string().regex(/^\d{4}$/)).min(2).max(4).optional(),
     activeDomainId: z.string().regex(/^(?:all|\d{4})$/).optional(),
     activeDomainName: z.string().min(1).max(120).optional(),
     activeYears: z.array(z.string().regex(/^(?:19|20)\d{2}$/)).max(4).optional(),
@@ -42,6 +67,7 @@ const workingMemorySchema = z
     activeIndicators: z.array(z.string().min(1).max(80)).max(5).optional(),
     recentTableIds: z.array(z.string().min(1).max(80)).max(5).optional(),
     topicSummary: z.string().min(1).max(320).optional(),
+    recentTopics: z.array(recentTopicSchema).max(MAX_RECENT_TOPICS).optional(),
   })
   .strict();
 
@@ -51,11 +77,18 @@ const signedPayloadSchema = z.object({
 });
 
 let ephemeralSigningKey: Uint8Array | null = null;
+let warnedMissingSecret = false;
 
 function getSigningKey(): Uint8Array {
   const secret = process.env.SESSION_HMAC_SECRET?.trim();
   if (secret && secret.length > 0) {
     return new Uint8Array(createHash("sha256").update(secret).digest());
+  }
+  if (!warnedMissingSecret && process.env.NODE_ENV === "production") {
+    warnedMissingSecret = true;
+    console.warn(
+      "[history-token] SESSION_HMAC_SECRET belum disetel; token riwayat akan tidak valid setelah server restart.",
+    );
   }
   if (!ephemeralSigningKey) {
     ephemeralSigningKey = new Uint8Array(randomBytes(32));
@@ -102,6 +135,49 @@ function sanitizeStringList(
   return out.length > 0 ? out : undefined;
 }
 
+function sanitizeRecentTopics(
+  topics: ReadonlyArray<RecentTopicMemory> | undefined,
+): RecentTopicMemory[] | undefined {
+  if (!Array.isArray(topics) || topics.length === 0) return undefined;
+  const seen = new Set<string>();
+  const out: RecentTopicMemory[] = [];
+  for (const entry of topics) {
+    if (!entry || typeof entry !== "object") continue;
+    const topic =
+      typeof entry.topic === "string" ? entry.topic.trim().slice(0, 120) : "";
+    if (!topic) continue;
+    const key = topic.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const domainId =
+      typeof entry.domainId === "string" && /^(?:all|\d{4})$/.test(entry.domainId.trim())
+        ? entry.domainId.trim()
+        : undefined;
+    const domainName =
+      typeof entry.domainName === "string" && entry.domainName.trim()
+        ? entry.domainName.trim().slice(0, 120)
+        : undefined;
+    const years = sanitizeStringList(entry.years, 4, 4, /^(?:19|20)\d{2}$/);
+    const recentTableIds = sanitizeStringList(entry.recentTableIds, 3, 80);
+    const updatedAt =
+      typeof entry.updatedAt === "number" && Number.isInteger(entry.updatedAt) && entry.updatedAt > 0
+        ? entry.updatedAt
+        : undefined;
+
+    out.push({
+      topic,
+      ...(domainId ? { domainId } : {}),
+      ...(domainName ? { domainName } : {}),
+      ...(years ? { years } : {}),
+      ...(recentTableIds ? { recentTableIds } : {}),
+      ...(updatedAt ? { updatedAt } : {}),
+    });
+    if (out.length >= MAX_RECENT_TOPICS) break;
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function sanitizeWorkingMemory(
   memory?: ConversationWorkingMemory | null,
 ): ConversationWorkingMemory | undefined {
@@ -126,8 +202,11 @@ function sanitizeWorkingMemory(
     typeof memory.topicSummary === "string" && memory.topicSummary.trim()
       ? memory.topicSummary.trim().slice(0, 320)
       : undefined;
+  const recentTopics = sanitizeRecentTopics(memory.recentTopics);
+  const comparisonDomainIds = sanitizeStringList(memory.comparisonDomainIds, 4, 4, /^\d{4}$/);
 
   const next: ConversationWorkingMemory = {
+    ...(comparisonDomainIds && comparisonDomainIds.length >= 2 ? { comparisonDomainIds } : {}),
     ...(activeDomainId ? { activeDomainId } : {}),
     ...(activeDomainName ? { activeDomainName } : {}),
     ...(activeYears ? { activeYears } : {}),
@@ -135,6 +214,7 @@ function sanitizeWorkingMemory(
     ...(activeIndicators ? { activeIndicators } : {}),
     ...(recentTableIds ? { recentTableIds } : {}),
     ...(topicSummary ? { topicSummary } : {}),
+    ...(recentTopics ? { recentTopics } : {}),
   };
 
   return Object.keys(next).length > 0 ? next : undefined;
@@ -142,7 +222,7 @@ function sanitizeWorkingMemory(
 
 /**
  * Signs the last 3 conversation turns (up to 6 messages) plus compact structured
- * working memory into a HS256 JWS with a 24-hour expiration.
+ * working memory into a HS256 JWS with a 30-day expiration aligned with IndexedDB retention.
  */
 export async function signHistoryToken(
   turns: ReadonlyArray<{ role: string; content: string }>,

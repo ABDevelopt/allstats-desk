@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { escapeCsvCell, POST } from "../route";
+import { POST } from "../route";
+import { escapeCsvCell } from "@/lib/export/csv";
 
 describe("POST /api/export", () => {
   it("escapeCsvCell handles nullish values, numbers, quotes, commas, and newlines", () => {

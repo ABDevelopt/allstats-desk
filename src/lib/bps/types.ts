@@ -267,6 +267,7 @@ export interface BpsPdfTableCatalogItem {
 
 /** Structured response payload returned by `POST /api/chat` and the Agent Orchestrator. */
 export interface AgentResponsePayload {
+  comparisonRegions?: string[];
   /** Concise grounded answer synthesized from retrieved BPS data (with citations). */
   answer: string;
   /** Normalized statistical tables ready for display and CSV/JSON export. */
@@ -298,15 +299,7 @@ export interface AgentResponsePayload {
   /** Server-signed token certifying recent conversation history turns. */
   historyToken?: string;
   /** Internal structured working memory persisted inside signed historyToken (stripped from HTTP JSON). */
-  workingMemory?: {
-    activeDomainId?: string;
-    activeDomainName?: string;
-    activeYears?: string[];
-    activeTopic?: string;
-    activeIndicators?: string[];
-    recentTableIds?: string[];
-    topicSummary?: string;
-  };
+  workingMemory?: import("@/lib/security/history-token").ConversationWorkingMemory;
 }
 
 /** Single message item stored in client chat history and sent to `POST /api/chat`. */

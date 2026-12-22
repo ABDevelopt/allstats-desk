@@ -5,12 +5,13 @@
  * normalized side-by-side comparison tables and charts.
  */
 
+import { inflationBasis, observationPeriod, subperiod } from "./comparison-period";
 import { resolveAllLocalDomainsFromQuery } from "@/lib/bps/domain-resolver";
 import type { OntologyResolutionResult } from "@/lib/bps/ontology";
 import { formatRegionLabel } from "@/lib/bps/region-label";
 import { extractQueryYearFilter } from "@/lib/bps/search-utils";
 import { cleanBpsText, parseBpsNumericValue } from "@/lib/bps/text";
-import type { BpsChartSeries, BpsDomain, BpsTableResult } from "@/lib/bps/types";
+import type { AgentSourceCitation, BpsChartSeries, BpsDomain, BpsTableResult } from "@/lib/bps/types";
 
 export interface ComparisonSpec {
   regions: Array<{ domain: BpsDomain; matchedTerm: string }>;
@@ -30,6 +31,8 @@ export interface RegionComparisonEntry {
   region: string;
   title: string;
   period: string;
+  basis?: string;
+  citation?: AgentSourceCitation;
   rawVal: string | number | null;
   numVal: number;
   unit: string;
@@ -37,7 +40,7 @@ export interface RegionComparisonEntry {
 }
 
 const COMPARISON_NOISE_RE =
-  /\b(?:bandingkan|banding|perbandingan|compare|comparison|vs|versus|antara|dengan|serta|dan|di|pada|untuk|data|statistik|terbaru|terkini|tahun|thn|periode|bulan|seluruh)\b/gi;
+  /\b(?:(?:di)?bandi+ng(?:kan|an|in)?|perbandi+ngan|compare|comparison|compared|vs|versus|antara|dengan|serta|dan|di|pada|untuk|data|statistik|terbaru|terkini|tahun|thn|periode|bulan|seluruh)\b/gi;
 
 const AGGREGATE_ROW_RE =
   /^(?:jumlah|total|indonesia|nasional|semua|keseluruhan|umum|rata[- ]rata|provinsi|kabupaten\/kota)\b/i;
@@ -73,7 +76,9 @@ export function extractComparisonSpec(
   }
 
   const cleanTopic = topicText
+    .replace(/\b(?:(?:yang\s+)?mana\s+(?:yang\s+)?lebih\s+(?:tinggi|rendah|besar|kecil|banyak|sedikit)|atau)\b/gi, " ")
     .replace(COMPARISON_NOISE_RE, " ")
+    .replace(/[?!,]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -277,80 +282,78 @@ export function extractMultiRegionFromTable(
   table: BpsTableResult,
   regions: BpsDomain[],
   explicitYears: number[],
+  topic = "",
 ): RegionComparisonEntry[] | null {
   if (regions.length < 2 || table.rows.length === 0 || table.headers.length < 2) {
     return null;
   }
 
-  const cols = pickComparisonValueColumns(table.headers, table.rows, explicitYears);
-  if (cols.length === 0) return null;
-
-  // Use the target period column (or latest matched year if multiple years were mentioned alongside regions)
-  const targetCol = cols[cols.length - 1]!;
-  const entries: RegionComparisonEntry[] = [];
-
-  for (const reg of regions) {
+  const candidates = regions.map(reg => {
     const row = findMatchingRowForRegion(table.rows, reg, false);
-    if (!row) return null;
+    return row ? regionObservations(table, reg, row, explicitYears) : [];
+  });
+  const selected = harmonizeRegionCandidates(candidates, topic);
+  return selected.length === regions.length ? selected : null;
+}
 
-    const rawVal = row[targetCol.colIdx] ?? null;
+/** Keep older columns so a missing latest value can fall back to a common period. */
+export function regionObservations(
+  table: BpsTableResult,
+  region: BpsDomain,
+  row: (string | number | null)[],
+  years: number[],
+): RegionComparisonEntry[] {
+  const entries: RegionComparisonEntry[] = [];
+  for (let i = 1; i < table.headers.length; i++) {
+    const rawVal = row[i] ?? null;
     const numVal = parseBpsNumericValue(rawVal);
-    if (numVal === null) return null;
-
+    if (numVal === null) continue;
+    const header = cleanBpsText(table.headers[i]);
+    const period = observationPeriod(header, table.title);
+    if (!period || (years.length && !years.includes(period.year))) continue;
     entries.push({
-      domainId: reg.domain_id,
-      region: formatRegionLabel(reg.domain_id, reg.domain_name),
+      domainId: region.domain_id,
+      region: formatRegionLabel(region.domain_id, region.domain_name),
       title: table.title,
-      period: targetCol.header || table.updatedAt || "Terbaru",
-      rawVal,
-      numVal,
+      period: period.label,
+      basis: period.basis,
+      rawVal, numVal,
       unit: table.unit?.trim() || "-",
       url: table.officialUrl,
     });
   }
-
-  return entries.length >= 2 ? entries : null;
+  return entries;
 }
 
-/**
- * Picks a consistent subset of candidate entries across regions by preferring matching units
- * (e.g. both in `%` rather than mixing `%` with `Ribu Jiwa`).
- */
+/** Require one matching observation per requested region, including month and basis. */
 export function harmonizeRegionCandidates(
   candidatesPerRegion: RegionComparisonEntry[][],
+  topic = "",
 ): RegionComparisonEntry[] {
-  const nonEmpty = candidatesPerRegion.filter((list) => list.length > 0);
-  if (nonEmpty.length < 2) return nonEmpty.map((l) => l[0]).filter(Boolean);
-
-  // Score every unit across regions to find the unit shared by the most regions
-  const unitCoverage = new Map<string, number>();
-  for (const list of nonEmpty) {
-    const seenInReg = new Set<string>();
-    for (const item of list) {
-      const unitKey = item.unit.toLowerCase().trim();
-      if (unitKey && unitKey !== "-" && !seenInReg.has(unitKey)) {
-        seenInReg.add(unitKey);
-        unitCoverage.set(unitKey, (unitCoverage.get(unitKey) ?? 0) + 1);
-      }
+  if (candidatesPerRegion.length < 2) return [];
+  const wantedBasis = inflationBasis(topic);
+  const wantedPeriod = subperiod(topic)?.label;
+  const groups = new Map<string, { order: number; entries: Map<number, RegionComparisonEntry> }>();
+  candidatesPerRegion.forEach((candidates, index) => {
+    for (const entry of candidates) {
+      const period = observationPeriod(entry.period, entry.title);
+      if (!period) continue;
+      const basis = entry.basis || period.basis;
+      if (wantedPeriod && !period.label.startsWith(wantedPeriod + " ")) continue;
+      if (/\binflasi\b/i.test(topic) && !/\binflasi\b/i.test(entry.title)) continue;
+      if (wantedBasis && wantedBasis !== basis) continue;
+      const unit = entry.unit.toLowerCase().trim().replace(/^(?:persen|percent|per cent)$/, "%");
+      if (/\binflasi\b/i.test(topic) && (!unit || unit === "-" || /^\d{4}$/.test(period.label))) continue;
+      const key = [period.label, basis, unit].join("|");
+      const group = groups.get(key) ?? { order: period.order, entries: new Map<number, RegionComparisonEntry>() };
+      if (!group.entries.has(index)) group.entries.set(index, { ...entry, period: period.label, basis });
+      groups.set(key, group);
     }
-  }
-
-  let bestUnit: string | null = null;
-  let bestCount = 0;
-  for (const [unit, count] of unitCoverage.entries()) {
-    if (count > bestCount) {
-      bestCount = count;
-      bestUnit = unit;
-    }
-  }
-
-  return nonEmpty.map((list) => {
-    if (bestUnit && bestCount >= 2) {
-      const matched = list.find((c) => c.unit.toLowerCase().trim() === bestUnit);
-      if (matched) return matched;
-    }
-    return list[0]!;
   });
+  const best = [...groups.values()]
+    .filter(g => g.entries.size === candidatesPerRegion.length)
+    .sort((a,b) => b.order - a.order)[0];
+  return best ? [...best.entries.values()] : [];
 }
 
 export function buildRegionComparisonArtifacts(
@@ -359,8 +362,9 @@ export function buildRegionComparisonArtifacts(
   explicitYears: number[],
 ): { table: BpsTableResult; chart: BpsChartSeries | null } {
   const cleanTopic = topic.trim() || "Indikator BPS";
-  const yearSuffix =
-    explicitYears.length === 1
+  const yearSuffix = entries[0]?.period && !/^\d{4}$/.test(entries[0].period)
+    ? " (" + [entries[0].period, entries[0].basis].filter(Boolean).join(", ") + ")"
+    : explicitYears.length === 1
       ? ` (${explicitYears[0]})`
       : explicitYears.length > 1
         ? ` (${explicitYears[0]}-${explicitYears[explicitYears.length - 1]})`

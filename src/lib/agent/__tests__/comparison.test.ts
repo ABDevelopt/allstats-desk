@@ -181,4 +181,63 @@ describe("Comparison helpers for /banding", () => {
       { period: "2025", nilai: 7.12 },
     ]);
   });
+
+  it("aligns the latest month across formats, excluding other measures and frequencies", () => {
+    const make = (domainId: string, period: string, title: string, unit = "Persen") => ({
+      domainId, period, title, unit, region: domainId, numVal: 1, rawVal: 1,
+    });
+    const a = make("6400", "2026 - November", "Inflasi m-to-m");
+    const b = make("6300", "Nov 2026", "Inflasi Bulanan", "%");
+    const october = make("6400", "Oktober 2026", "Inflasi bulanan");
+    const otherOctober = make("6300", "2026-10", "Inflasi m-to-m");
+    const sets = [[a,october], [otherOctober,b]];
+    expect(harmonizeRegionCandidates(sets,"inflasi").map(e=>e.period))
+      .toEqual(["November 2026","November 2026"]);
+    expect(harmonizeRegionCandidates(sets,"inflasi Oktober").map(e=>e.period))
+      .toEqual(["Oktober 2026","Oktober 2026"]);
+    expect(harmonizeRegionCandidates(sets,"inflasi y-on-y")).toEqual([]);
+    for (const mismatch of [
+      { ...b, title: "Inflasi year-on-year" }, { ...b, title: "Inflasi y-to-d" },
+      { ...b, period: "Triwulan IV 2026" }, { ...b, period: "November 2025" },
+      { ...b, unit: "Indeks" }, { ...b, period: "Terbaru" },
+    ]) expect(harmonizeRegionCandidates([[a],[mismatch]],"inflasi")).toEqual([]);
+    expect(harmonizeRegionCandidates([...sets,[]],"inflasi")).toEqual([]);
+  });
+
+  it("never compares October to November even within the same year", () => {
+    const harmonized = harmonizeRegionCandidates([
+      [
+        {
+          domainId: "6400",
+          region: "Kalimantan Timur",
+          title: "Inflasi (Termasuk Tarakan)",
+          period: "2015 - Tahunan",
+          rawVal: 4.89,
+          numVal: 4.89,
+          unit: "Persen",
+        },
+        {
+          domainId: "6400",
+          region: "Kalimantan Timur",
+          title: "Inflasi Bulanan (m-to-m)",
+          period: "Oktober 2026",
+          rawVal: 0.07,
+          numVal: 0.07,
+          unit: "Persen",
+        },
+      ],
+      [
+        {
+          domainId: "6300",
+          region: "Kalimantan Selatan",
+          title: "Inflasi Month to Month",
+          period: "November 2026",
+          rawVal: 0.02,
+          numVal: 0.02,
+          unit: "Persen",
+        },
+      ],
+    ]);
+    expect(harmonized).toEqual([]);
+  });
 });

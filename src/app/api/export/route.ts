@@ -1,10 +1,10 @@
+import { escapeCsvCell, type ExportCell } from "@/lib/export/csv";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { buildXlsxBuffer } from "@/lib/export/xlsx";
 import {
   createSafeRecord,
   isUnsafePrototypeKey,
-  neutralizeSpreadsheetFormula,
   safeObjectGet,
 } from "@/lib/security/export-guard";
 import {
@@ -12,7 +12,6 @@ import {
   readJsonWithLimit,
 } from "@/lib/security/rate-limit";
 
-type ExportCell = string | number | null | undefined;
 type ExportRowInput = Record<string, ExportCell> | ExportCell[];
 
 const MAX_EXPORT_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -46,20 +45,6 @@ const exportHeadersSchema = z
   );
 const exportRowsArraySchema = z.array(exportRowSchema).max(MAX_EXPORT_ROWS);
 const exportTitleSchema = z.string().max(500).optional();
-
-/**
- * Escapes a single cell according to RFC-4180 CSV rules and neutralizes
- * spreadsheet formula injection (CWE-1236) while preserving finite negative numbers.
- */
-export function escapeCsvCell(value: ExportCell): string {
-  if (value === null || value === undefined) return "";
-  const raw = String(value);
-  const str = typeof value === "number" ? raw : neutralizeSpreadsheetFormula(raw);
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
 
 function buildSafeFilename(title: unknown, ext: "csv" | "json" | "xlsx"): string {
   const base =

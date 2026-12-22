@@ -439,10 +439,38 @@ function buildCompactPromptContext(
   return lines.join("\n");
 }
 
-/**
- * Resolves a user query against the in-memory BPS Statistical Ontology.
- * Returns `activated: false` (pure pass-through) when no concept passes `minScore`.
- */
+// Normalize user shorthand only, never rewrite published titles or region names.
+function normalizeQueryTerms(query: string): string {
+  return normalizeOntologyText(query.replace(/km²/gi, "km2"))
+    .replace(/\bjmlh?\b/g, "jumlah")
+    .replace(/\bpddk\b/g, "penduduk")
+    .replace(/\borg\b/g, "orang")
+    .replace(/\brata2\b/g, "rata rata")
+    .replace(/\badh\s+([kb])\b/g, "adh$1")
+    .replace(/\bipem\b/g, "ipm")
+    .replace(/\b(?:berapa|jumlah) orang yang (?:tinggal|menetap) di\b/g, "jumlah penduduk di")
+    .replace(/\b(?:persen|persentase) (?:orang )?(?:yang )?(?:nganggur|menganggur)\b/g, "tingkat pengangguran terbuka")
+    .replace(/\b(?:persen|persentase) (?:orang|warga) miskin\b/g, "persentase penduduk miskin")
+    .replace(/\b(?:orang|jiwa|penduduk) per (?:km2|kilometer persegi)\b/g, "kepadatan penduduk")
+    .replace(/\bsepadat apa penduduk\b/g, "kepadatan penduduk")
+    .replace(/\bambang (?:miskin|kemiskinan)\b/g, "garis kemiskinan")
+    .replace(/\brasio cowok (?:dan|dengan) cewek\b/g, "rasio jenis kelamin");
+}
+
+// Allow vowel omissions in longer phrases, never in a standalone word or code.
+function matchesAbbreviation(input: string, target: string): boolean {
+  if (input[0] !== target[0] || TOKEN_TO_CONCEPTS.has(input)) return false;
+  if (input.length + 1 === target.length) return editDistanceAtMostOne(input, target);
+  if (input.length < 5 || input.length + 2 !== target.length) return false;
+  let i = 0;
+  for (const letter of target) {
+    if (input[i] === letter) i++;
+    else if (!"aiueo".includes(letter)) return false;
+  }
+  return i === input.length;
+}
+
+/** Resolve a user query against the ontology, passing unmatched terms through. */
 export function resolveBpsOntology(
   query: string,
   options: OntologyResolutionOptions = {},
@@ -465,7 +493,7 @@ export function resolveBpsOntology(
   const cached = getCachedResolution(cacheKey);
   if (cached) return cached;
 
-  const normalizedQuery = normalizeOntologyText(query);
+  const normalizedQuery = normalizeQueryTerms(query);
   if (!normalizedQuery) return emptyResult;
   const paddedQuery = ` ${normalizedQuery} `;
 
@@ -572,8 +600,8 @@ export function resolveBpsOntology(
             exactHits++;
             if (ct.length >= 4) longTokenHits++;
           } else if (
-            ct.length >= 6 &&
-            queryTokens.some((qt) => tokenFuzzyMatches(qt, ct))
+            ct.length >= 4 &&
+            queryTokens.some((qt) => tokenFuzzyMatches(qt, ct) || matchesAbbreviation(qt, ct))
           ) {
             fuzzyHits++;
             longTokenHits++;
@@ -583,7 +611,9 @@ export function resolveBpsOntology(
         const totalHits = exactHits + fuzzyHits;
         const coverage = totalHits / ph.contentTokens.length;
 
-        if (coverage === 1 && totalHits >= 2) {
+        // Short deletions require context. Never promote a lone typo to an acronym.
+        if (coverage === 1 && totalHits >= 2 && (exactHits > 0 ||
+          (longTokenHits >= 2 && ph.contentTokens.every(t => t.length >= 6)))) {
           const base =
             ph.kind === "prefLabel"
               ? 0.86

@@ -25,7 +25,8 @@ vi.mock("@/lib/bps/pdf-extractor", async (importOriginal) => {
 });
 
 import { POST as postChat } from "@/app/api/chat/route";
-import { POST as postExport, escapeCsvCell } from "@/app/api/export/route";
+import { POST as postExport } from "@/app/api/export/route";
+import { escapeCsvCell } from "@/lib/export/csv";
 import { GET as getOntology } from "@/app/api/ontology/route";
 import { GET as getPdf } from "@/app/api/bps/pdf/route";
 import { buildSpreadsheetMlXml } from "@/components/DataTableView";

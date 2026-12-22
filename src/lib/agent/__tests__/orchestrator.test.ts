@@ -344,6 +344,62 @@ describe("BPS Agent Orchestrator & Tools", () => {
     process.env = { ...originalEnv };
   });
 
+  it("replays a same-period correction through signed chat, without a generic search", async () => {
+    const question = "inflasi terbaru kaltim 2026 bandingkan dengan kalsel";
+    const correct = "gunakan referensi waktu yang sama";
+    mockSearchRankedDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockListDynamicVars.mockResolvedValue({ items: [], total: 0 });
+    mockGetStrategicIndicators.mockResolvedValue([]);
+    mockSearchStaticTables.mockImplementation(async domain => ({
+      items: domain === "0000" ? [] : [{ table_id: "inflasi", title: "Inflasi Bulanan" }],
+    }));
+    let shared = true;
+    let novemberAvailable = false;
+    mockGetStaticTableDetail.mockImplementation(async domain => ({
+      id: "inflasi", domain, source: "webapi", title: "Inflasi Bulanan (m-to-m)", unit: "Persen",
+      headers: ["Wilayah", "Oktober 2026", "November 2026"],
+      rows: domain === "6400" ? [["Kalimantan Timur", 0.07, novemberAvailable ? -0.04 : null]]
+        : [["Kalimantan Selatan", shared ? 0.62 : null, 0.02]],
+    }));
+    const send = async (message: string, historyToken?: string) => {
+      const result = await chatPost(new Request("http://localhost/api/chat", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({message,historyToken}),
+      }));
+      expect(result.status).toBe(200);
+      return result.json();
+    };
+    const first = await send(question);
+    expect(first.comparisonRegions).toEqual(["Kalimantan Timur","Kalimantan Selatan"]);
+    vi.clearAllMocks();
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential();
+    const amended = await send(correct, first.historyToken);
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+    expect(mockListPublications).not.toHaveBeenCalled();
+    expect(amended.answer).toContain("Oktober 2026");
+    expect(amended.answer).not.toMatch(/November|Semua Wilayah|survei konstruksi/i);
+    expect(amended.tables).toHaveLength(1);
+    expect(amended.tables[0].rows.map((r: unknown[]) => r.slice(2,4))).toEqual([
+      ["Oktober 2026",0.07], ["Oktober 2026",0.62],
+    ]);
+    expect(amended.charts[0].data.map((r: {nilai:number}) => r.nilai)).toEqual([0.07,0.62]);
+    expect(amended.sources.map((s: {domain:string})=>s.domain)).toEqual(["6400","6300"]);
+    shared = false;
+    const missing = await send("tolong samakan periodenya", amended.historyToken);
+    expect(missing.answer).toContain("Belum ada periode");
+    expect(missing.answer).toContain("Kalimantan Selatan");
+    expect(missing.tables).toEqual([]);
+    expect(missing.charts).toEqual([]);
+    novemberAvailable = true;
+    const latest = await send("Pakai bulan yang sama", missing.historyToken);
+    expect(latest.answer).toContain("November 2026");
+    expect(latest.answer).not.toContain("Oktober 2026");
+    expect(latest.charts[0].data.map((r: {nilai:number})=>r.nilai)).toEqual([-0.04,0.02]);
+    const repeated = await send(correct, latest.historyToken);
+    expect(repeated.comparisonRegions).toEqual(first.comparisonRegions);
+    expect(repeated.answer).toContain("November 2026");
+  });
+
   it("cleans Indonesian stopwords, artifact words, and matched region names from search keywords", () => {
     const kw = extractSearchKeyword(
       "Tolong cari data BPS terbaru tentang penduduk miskin di Kalimantan Timur tahun 2025",
@@ -436,7 +492,8 @@ describe("BPS Agent Orchestrator & Tools", () => {
     expect(result.tables[0]?.notes).not.toContain("webapi.bps.go.id/v1/api");
     expect(result.tables[0]?.notes).not.toContain("Web API BPS");
     expect(result.answer).toContain("| Indikator | Nilai | Satuan | Periode |");
-    expect(result.answer).toContain("Portal Resmi BPS");
+    expect(result.answer).toContain("Portal BPS");
+    expect(result.answer).not.toMatch(/\bresmi\b/i);
     expect(result.answer).not.toContain("Web API BPS");
     expect(result.answer).not.toContain("webapi.bps.go.id/v1/api");
     expect(result.sources[0]?.url).toBe(
@@ -781,7 +838,7 @@ describe("BPS Agent Orchestrator & Tools", () => {
     ]);
     expect(q2.resolvedDomain?.domain_id).toBe("6400");
     expect(mockSearchStaticTables).toHaveBeenCalledWith("6400", "penduduk miskin", 1);
-    expect(q2.answer).toContain("konteks percakapan sebelumnya");
+    expect(q2.answer).not.toContain("konteks percakapan sebelumnya");
     expect(q2.answer).toContain("penduduk miskin");
     expect(q2.answer).not.toContain("webapi.bps.go.id/v1/api");
 
@@ -816,7 +873,7 @@ describe("BPS Agent Orchestrator & Tools", () => {
     expect(q3.resolvedDomain?.domain_id).toBe("6400");
     expect(mockSearchStaticTables).toHaveBeenCalledWith("6400", "pengangguran", 1);
     expect(q3.answer).toContain("Kalimantan Timur");
-    expect(q3.answer).toContain("konteks percakapan sebelumnya");
+    expect(q3.answer).not.toContain("konteks percakapan sebelumnya");
 
     // Q4: follow-up without topic or region -> looks back up to 3 prior user prompts (Q3 topic + Q2 region)
     vi.clearAllMocks();
