@@ -13,6 +13,7 @@ import type {
   BpsTableResult,
 } from "./types";
 import { buildBpsArticleUrl, buildBpsTableUrl, pickSpecificBpsUrl } from "./url";
+import { recordSearchFailure } from "./search-health";
 import { formatRegionLabel } from "./region-label";
 import { cleanBpsText } from "./text";
 import {
@@ -210,8 +211,10 @@ async function fetchWebApiJson<T = Record<string, unknown>>(url: string): Promis
       const data = (await response.json()) as T;
       return { status: response.status, data };
     });
+    if (res.data === null && res.status !== 404) recordSearchFailure();
     return res.data;
   } catch {
+    recordSearchFailure();
     return null;
   }
 }
@@ -1488,6 +1491,8 @@ export const BPS_TOPIC_SYNONYMS: Record<string, string[]> = {
   "pertumbuhan ekonomi": ["pdrb", "produk domestik regional bruto", "laju pertumbuhan"],
   "pdrb": ["pdrb", "produk domestik regional bruto"],
   "pdb": ["pdb", "produk domestik bruto", "pdrb"],
+  "pmtb": ["pmtb", "pembentukan modal tetap bruto", "pdrb pengeluaran", "pdb pengeluaran"],
+  "pembentukan modal tetap bruto": ["pembentukan modal tetap bruto", "pmtb", "pdrb pengeluaran"],
   "ekonomi": ["pdrb", "produk domestik regional bruto"],
   "pengangguran": ["pengangguran", "angkatan kerja", "ketenagakerjaan"],
   "tpt": ["pengangguran", "tingkat pengangguran terbuka", "angkatan kerja"],
@@ -2823,7 +2828,7 @@ export function indicatorsToTable(
           ? String(ind.dataSource)
           : "Indikator Strategis BPS",
     ]),
-    notes: `Tabel disusun langsung dari data resmi Badan Pusat Statistik untuk wilayah ${regionLabel}.`,
+    notes: `Tabel disusun langsung dari data Badan Pusat Statistik untuk wilayah ${regionLabel}.`,
     ...(singleSpecificUrl ? { officialUrl: singleSpecificUrl } : {}),
     apiEndpoint: firstApiEndpoint,
   };

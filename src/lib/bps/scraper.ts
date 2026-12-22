@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { recordSearchFailure } from "./search-health";
 import { FALLBACK_DOMAINS } from "./domain-resolver";
 import type {
   BpsPressRelease,
@@ -359,10 +360,14 @@ async function postRscAction<T = unknown>(
       signal: AbortSignal.timeout(15_000),
     });
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (response.status !== 404) recordSearchFailure();
+      return null;
+    }
     const text = await response.text();
     return parseRscComponentJson<T>(text);
   } catch {
+    recordSearchFailure();
     return null;
   }
 }
@@ -410,8 +415,10 @@ async function fetchGlobalSearchPage(
             }));
       return { status: response.status, data: scoped };
     });
+    if (res.status && res.status >= 400 && res.status !== 404) recordSearchFailure();
     return res.data;
   } catch {
+    recordSearchFailure();
     return [];
   }
 }

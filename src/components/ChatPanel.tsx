@@ -920,7 +920,7 @@ export function ChatPanel({
                       {msg.payload.resolvedDomain && (
                         <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-primary)]">
                           <MapPin className="h-3.5 w-3.5 text-[#27630a] dark:text-lime-300" aria-hidden="true" />
-                          Wilayah: {formatRegionLabel(
+                          Wilayah: {msg.payload.comparisonRegions?.join(" dan ") || formatRegionLabel(
                             msg.payload.resolvedDomain.domain_id,
                             msg.payload.resolvedDomain.domain_name,
                           )}

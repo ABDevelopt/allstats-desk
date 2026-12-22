@@ -1,3 +1,4 @@
+import { decodeJwt } from "jose";
 import { describe, expect, it } from "vitest";
 import {
   signHistoryToken,
@@ -6,7 +7,7 @@ import {
 } from "@/lib/security/history-token";
 
 describe("Signed history token with structured working memory", () => {
-  it("signs and verifies conversation turns alongside structured working memory", async () => {
+  it("signs and verifies conversation turns alongside structured working memory and 30d TTL", async () => {
     const token = await signHistoryToken(
       [
         { role: "user", content: "Kemiskinan Penajam Paser Utara 2025" },
@@ -20,8 +21,25 @@ describe("Signed history token with structured working memory", () => {
         activeIndicators: ["kemiskinan", "Kemiskinan"],
         recentTableIds: ["tbl-1", "tbl-2"],
         topicSummary: "Topik: kemiskinan | Wilayah: Kab. Penajam Paser Utara (6409) | Tahun: 2024, 2025",
+        recentTopics: [
+          {
+            topic: "inflasi",
+            domainId: "6400",
+            domainName: "Kalimantan Timur",
+            years: ["2024"],
+            recentTableIds: ["tbl-inf-1"],
+            updatedAt: 1_750_000_000_000,
+          },
+          { topic: "Inflasi", domainId: "invalid" }, // duplicate case-insensitive -> dropped
+          { topic: "pengangguran", years: ["99", "2025"] },
+          { topic: "pertumbuhan ekonomi", domainId: "0000" },
+          { topic: "ekspor" }, // exceeds max 3 -> dropped
+        ],
       },
     );
+
+    const claims = decodeJwt(token);
+    expect((claims.exp ?? 0) - (claims.iat ?? 0)).toBe(30 * 24 * 60 * 60);
 
     const session = await verifyHistorySession(token);
     expect(session).not.toBeNull();
@@ -30,6 +48,17 @@ describe("Signed history token with structured working memory", () => {
     expect(session?.memory?.activeDomainName).toBe("Kab. Penajam Paser Utara");
     expect(session?.memory?.activeYears).toEqual(["2024", "2025"]);
     expect(session?.memory?.activeIndicators).toEqual(["kemiskinan"]);
+    expect(session?.memory?.recentTopics).toHaveLength(3);
+    expect(session?.memory?.recentTopics?.[0]).toEqual({
+      topic: "inflasi",
+      domainId: "6400",
+      domainName: "Kalimantan Timur",
+      years: ["2024"],
+      recentTableIds: ["tbl-inf-1"],
+      updatedAt: 1_750_000_000_000,
+    });
+    expect(session?.memory?.recentTopics?.[1]?.years).toEqual(["2025"]);
+    expect(session?.memory?.recentTopics?.[2]?.topic).toBe("pertumbuhan ekonomi");
 
     // Backward-compatible helper still returns turns array
     const turnsOnly = await verifyHistoryToken(token);
