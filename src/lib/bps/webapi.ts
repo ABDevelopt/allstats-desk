@@ -1,4 +1,5 @@
-import * as cheerio from "cheerio";
+import { DomUtils, parseDocument } from "htmlparser2";
+import { selectAll, selectOne } from "css-select";
 import { isSafeBpsHttpsUrl } from "@/lib/security/client-url";
 import { FALLBACK_DOMAINS } from "./domain-resolver";
 import type {
@@ -13,6 +14,7 @@ import type {
   BpsTableResult,
 } from "./types";
 import { buildBpsArticleUrl, buildBpsTableUrl, pickSpecificBpsUrl } from "./url";
+import { recordSearchFailure } from "./search-health";
 import { formatRegionLabel } from "./region-label";
 import { cleanBpsText } from "./text";
 import {
@@ -210,8 +212,10 @@ async function fetchWebApiJson<T = Record<string, unknown>>(url: string): Promis
       const data = (await response.json()) as T;
       return { status: response.status, data };
     });
+    if (res.data === null && res.status !== 404) recordSearchFailure();
     return res.data;
   } catch {
+    recordSearchFailure();
     return null;
   }
 }
@@ -334,8 +338,7 @@ interface GridRowMeta {
 }
 
 function expandTableRowsToGridWithMeta(
-  $: cheerio.CheerioAPI,
-  rowElements: cheerio.Cheerio<any>
+  rowElements: ReturnType<typeof parseDocument>["children"]
 ): { grid: string[][]; metas: GridRowMeta[] } {
   const grid: string[][] = [];
   const occupied: boolean[][] = [];
@@ -347,28 +350,26 @@ function expandTableRowsToGridWithMeta(
     hasColspan: boolean;
   }> = [];
 
-  rowElements.each((rowIdx, trEl) => {
+  rowElements.forEach((trEl, rowIdx) => {
     if (!grid[rowIdx]) grid[rowIdx] = [];
     if (!occupied[rowIdx]) occupied[rowIdx] = [];
 
-    const $tr = $(trEl);
-    const $children = $tr.children("th, td");
+    const children = selectAll(":scope > th, :scope > td", trEl);
     let hasTh = false;
     let hasTd = false;
     let hasColspan = false;
     let maxRowspanEnd = rowIdx;
 
     const cells: RawCell[] = [];
-    $children.each((_, cellEl) => {
-      const tag = (cellEl as { tagName?: string; name?: string }).tagName ?? (cellEl as { name?: string }).name ?? "";
+    children.forEach((cellEl) => {
+      if (!DomUtils.isTag(cellEl)) return;
+      const tag = cellEl.name;
       if (tag.toLowerCase() === "th") hasTh = true;
       if (tag.toLowerCase() === "td") hasTd = true;
 
-      const $cell = $(cellEl);
-      const rawHtml = $cell.html();
-      const text = cleanBpsText(rawHtml !== null ? rawHtml : $cell.text());
-      const rowspan = Math.max(1, Number.parseInt($cell.attr("rowspan") || "1", 10) || 1);
-      const colspan = Math.max(1, Number.parseInt($cell.attr("colspan") || "1", 10) || 1);
+      const text = cleanBpsText(DomUtils.getInnerHTML(cellEl));
+      const rowspan = Math.max(1, Number.parseInt(cellEl.attribs.rowspan || "1", 10) || 1);
+      const colspan = Math.max(1, Number.parseInt(cellEl.attribs.colspan || "1", 10) || 1);
       if (colspan > 1) hasColspan = true;
       if (rowspan > 1) {
         maxRowspanEnd = Math.max(maxRowspanEnd, rowIdx + rowspan - 1);
@@ -1093,18 +1094,14 @@ export function parseBpsHtmlTables(html: string): ParsedBpsHtmlTable[] {
   }
 
   const normalizedHtml = decodeHtmlEntitiesIfEscaped(html);
-  const $ = cheerio.load(normalizedHtml);
-  const $table = $("table").first();
-  if ($table.length === 0) {
-    return [];
-  }
+  const table = selectOne("table", parseDocument(normalizedHtml).children);
+  if (!table) return [];
+  const headRows = selectAll(":scope > thead > tr", table);
+  const bodyRows = selectAll(":scope > tbody > tr, :scope > tr", table);
 
-  const $theadRows = $table.find("> thead > tr");
-  const $tbodyRows = $table.find("> tbody > tr");
-
-  if ($theadRows.length > 0) {
-    const expandedHead = expandTableRowsToGridWithMeta($, $theadRows);
-    const expandedBody = expandTableRowsToGridWithMeta($, $tbodyRows);
+  if (headRows.length > 0) {
+    const expandedHead = expandTableRowsToGridWithMeta(headRows);
+    const expandedBody = expandTableRowsToGridWithMeta(bodyRows);
     const headCount = expandedHead.grid.length;
     const maxCols = Math.max(
       expandedHead.grid[0]?.length ?? 0,
@@ -1127,12 +1124,12 @@ export function parseBpsHtmlTables(html: string): ParsedBpsHtmlTable[] {
     return parsed.headers.length > 0 ? [parsed] : [];
   }
 
-  const $allRows = $table.find("> tbody > tr, > tr");
-  if ($allRows.length === 0) {
+  const allRows = bodyRows;
+  if (allRows.length === 0) {
     return [];
   }
 
-  const { grid: allGrid, metas: allMetas } = expandTableRowsToGridWithMeta($, $allRows);
+  const { grid: allGrid, metas: allMetas } = expandTableRowsToGridWithMeta(allRows);
   const segments = splitStackedGridBlocks(allGrid, allMetas);
   return segments
     .map((seg) => parseGridBlock(seg.grid, seg.metas))
@@ -1488,6 +1485,8 @@ export const BPS_TOPIC_SYNONYMS: Record<string, string[]> = {
   "pertumbuhan ekonomi": ["pdrb", "produk domestik regional bruto", "laju pertumbuhan"],
   "pdrb": ["pdrb", "produk domestik regional bruto"],
   "pdb": ["pdb", "produk domestik bruto", "pdrb"],
+  "pmtb": ["pmtb", "pembentukan modal tetap bruto", "pdrb pengeluaran", "pdb pengeluaran"],
+  "pembentukan modal tetap bruto": ["pembentukan modal tetap bruto", "pmtb", "pdrb pengeluaran"],
   "ekonomi": ["pdrb", "produk domestik regional bruto"],
   "pengangguran": ["pengangguran", "angkatan kerja", "ketenagakerjaan"],
   "tpt": ["pengangguran", "tingkat pengangguran terbuka", "angkatan kerja"],
@@ -2823,7 +2822,7 @@ export function indicatorsToTable(
           ? String(ind.dataSource)
           : "Indikator Strategis BPS",
     ]),
-    notes: `Tabel disusun langsung dari data resmi Badan Pusat Statistik untuk wilayah ${regionLabel}.`,
+    notes: `Tabel disusun langsung dari data Badan Pusat Statistik untuk wilayah ${regionLabel}.`,
     ...(singleSpecificUrl ? { officialUrl: singleSpecificUrl } : {}),
     apiEndpoint: firstApiEndpoint,
   };

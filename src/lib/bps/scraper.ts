@@ -1,4 +1,6 @@
-import * as cheerio from "cheerio";
+import { DomUtils, parseDocument } from "htmlparser2";
+import { selectAll, selectOne } from "css-select";
+import { recordSearchFailure } from "./search-health";
 import { FALLBACK_DOMAINS } from "./domain-resolver";
 import type {
   BpsPressRelease,
@@ -108,35 +110,43 @@ function extractIdFromUrl(url: string): string | undefined {
 export function parseSearchHtml(html: string): BpsSearchResult[] {
   if (!html || !html.trim()) return [];
 
-  const $ = cheerio.load(html);
+  const doc = parseDocument(html);
   const results: BpsSearchResult[] = [];
 
-  $("div.card-result").each((_, el) => {
-    const $card = $(el);
+  selectAll("div.card-result", doc.children).forEach(el => {
+    if (!DomUtils.isTag(el)) return;
+    const first = (selector: string) => {
+      const node = selectOne(selector, el.children);
+      return node && DomUtils.isTag(node) ? node : null;
+    };
+    const text = (selector: string) => {
+      const node = first(selector);
+      return node ? DomUtils.textContent(node) : "";
+    };
     const rawTitle =
-      $card.find("h5.fw-medium").first().text().trim() ||
-      $card.find("h5, h4").first().text().trim() ||
-      $card.find("a").first().text().trim();
+      text("h5.fw-medium").trim() ||
+      text("h5, h4").trim() ||
+      text("a").trim();
 
     const rawUrl =
-      $card.find("a.text-body-tertiary").first().attr("href") ||
-      $card.find("a[href]").first().attr("href") ||
+      first("a.text-body-tertiary")?.attribs["href"] ||
+      first("a[href]")?.attribs["href"] ||
       "";
     const url = normalizeAbsoluteBpsUrl(rawUrl);
 
     if (!rawTitle && !url) return;
 
     const snippet =
-      $card.find("p.col-12").first().text().replace(/\s+/g, " ").trim() ||
-      $card.find("p").first().text().replace(/\s+/g, " ").trim() ||
+      text("p.col-12").replace(/\s+/g, " ").trim() ||
+      text("p").replace(/\s+/g, " ").trim() ||
       undefined;
 
-    const badgeText = $card.find(".badge").first().text().trim();
+    const badgeText = text(".badge").trim();
     const category = badgeText || inferCategoryFromUrl(url);
 
     const rawDateText =
-      $card.find("time").first().text().trim() ||
-      $card.find("small, .text-muted, .text-secondary").first().text().trim() ||
+      text("time").trim() ||
+      text("small, .text-muted, .text-secondary").trim() ||
       undefined;
 
     const { title, date: dateText } = cleanSearchResultTitle(rawTitle, rawDateText);
@@ -144,8 +154,8 @@ export function parseSearchHtml(html: string): BpsSearchResult[] {
     const id = extractIdFromUrl(url);
     const inferredDomain = inferDomainFromUrl(url);
     const rawImg =
-      $card.find("img").first().attr("src") ||
-      $card.find("img").first().attr("data-src") ||
+      first("img")?.attribs["src"] ||
+      first("img")?.attribs["data-src"] ||
       "";
     const coverUrl = normalizeBpsCoverUrl(
       rawImg,
@@ -359,10 +369,14 @@ async function postRscAction<T = unknown>(
       signal: AbortSignal.timeout(15_000),
     });
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (response.status !== 404) recordSearchFailure();
+      return null;
+    }
     const text = await response.text();
     return parseRscComponentJson<T>(text);
   } catch {
+    recordSearchFailure();
     return null;
   }
 }
@@ -410,8 +424,10 @@ async function fetchGlobalSearchPage(
             }));
       return { status: response.status, data: scoped };
     });
+    if (res.status && res.status >= 400 && res.status !== 404) recordSearchFailure();
     return res.data;
   } catch {
+    recordSearchFailure();
     return [];
   }
 }
