@@ -7,7 +7,12 @@ import {
 } from "./index";
 import { resolveLocalDomainFromQuery } from "../domain-resolver";
 import { inflationBasis, subperiod } from "@/lib/agent/comparison-period";
-import type { AgentOntologyLink, AgentResponsePayload } from "../types";
+import type {
+  AgentClarificationCard,
+  AgentClarificationOption,
+  AgentOntologyLink,
+  AgentResponsePayload,
+} from "../types";
 import type { ConversationWorkingMemory } from "@/lib/security/history-token";
 
 type Pending = NonNullable<ConversationWorkingMemory["pendingData"]>;
@@ -275,84 +280,285 @@ export function guideDataRequest(
     .filter(Boolean)
     .join(" ");
 
-  const ask = (question: string, choices: string[]): AgentResponsePayload => ({
-    ...reply(`**${summary}**\n\n${question}`, concept.prefLabel, toOntologyLink(concept.id)),
-    workingMemory: { activeTopic: concept.prefLabel, pendingData: state },
-    choices,
-  });
+  const hasFreqStep = dim.frequencies.length > 1;
+  const hasSubperiodStep =
+    !state.latest &&
+    state.frequency !== "tahun" &&
+    (dim.frequencies.includes("monthly") ||
+      dim.frequencies.includes("quarterly") ||
+      dim.frequencies.includes("semiannual"));
+  const hasBasisStep = Boolean(dim.basisChoices?.length);
+  const totalSteps =
+    1 + (hasFreqStep ? 1 : 0) + 1 + (hasSubperiodStep ? 1 : 0) + (hasBasisStep ? 1 : 0);
+
+  const selectedSummary: Array<{ label: string; value: string }> = [];
+  if (state.region) selectedSummary.push({ label: "Wilayah", value: state.region });
+  if (state.frequency) {
+    const freqLabel =
+      state.frequency === "bulan"
+        ? "Bulanan"
+        : state.frequency === "triwulan"
+          ? "Triwulanan"
+          : state.frequency === "semester"
+            ? "Semesteran"
+            : "Tahunan";
+    selectedSummary.push({ label: "Periode", value: freqLabel });
+  }
+  if (state.year) selectedSummary.push({ label: "Tahun", value: state.year });
+  if (state.period) selectedSummary.push({ label: "Waktu", value: state.period });
+  if (state.basis) selectedSummary.push({ label: "Dasar", value: state.basis });
+
+  const ask = (
+    step: number,
+    question: string,
+    options: AgentClarificationOption[],
+    extra?: {
+      hint?: string;
+      allowOther?: boolean;
+      otherPlaceholder?: string;
+      gridColumns?: 1 | 2 | 3;
+    },
+  ): AgentResponsePayload => {
+    const clarification: AgentClarificationCard = {
+      topic: concept.prefLabel,
+      step: Math.min(step, totalSteps),
+      totalSteps,
+      selectedSummary,
+      question,
+      ...(extra?.hint ? { hint: extra.hint } : {}),
+      options,
+      ...(extra?.allowOther ? { allowOther: true } : {}),
+      ...(extra?.otherPlaceholder ? { otherPlaceholder: extra.otherPlaceholder } : {}),
+      ...(extra?.gridColumns ? { gridColumns: extra.gridColumns } : {}),
+    };
+    return {
+      ...reply(`**${summary}**\n\n${question}`, concept.prefLabel, toOntologyLink(concept.id)),
+      workingMemory: { activeTopic: concept.prefLabel, pendingData: state },
+      choices: options.map((o) => o.value),
+      clarification,
+    };
+  };
 
   // Langkah 1: Wilayah
   if (!state.region) {
     return ask(
-      `Wilayah mana yang Anda butuhkan? Pilih nasional atau ketik nama provinsi, kabupaten, atau kota. (Cakupan: ${dim.regionScope}.)`,
-      ["Indonesia", "Indonesia terbaru"],
+      1,
+      "Wilayah mana yang Anda butuhkan?",
+      [
+        {
+          label: "Indonesia",
+          value: "Indonesia",
+          description: "Lanjut memilih periode dan tahun untuk tingkat nasional",
+          recommended: true,
+        },
+        {
+          label: "Indonesia terbaru",
+          value: "Indonesia terbaru",
+          description: "Langsung tampilkan data nasional periode paling mutakhir",
+        },
+      ],
+      {
+        hint: `Cakupan tersedia: ${dim.regionScope}.`,
+        allowOther: true,
+        otherPlaceholder: "Ketik nama provinsi, kabupaten, atau kota (mis. Kaltim, Surabaya)...",
+      },
     );
   }
 
   // Langkah 2: Periodisitas (bila konsep punya >1 pilihan frekuensi)
-  if (dim.frequencies.length > 1 && !state.frequency && !state.latest) {
+  if (hasFreqStep && !state.frequency && !state.latest) {
     if (concept.id === "bps:inflasi") {
-      return ask(
-        "Pilih periode inflasi. Tahunan membandingkan bulan yang sama dengan tahun lalu. Triwulanan menampilkan tiga bulan.",
-        ["Bulanan", "Triwulanan", "Tahunan (y-on-y)", "Terbaru"],
-      );
+      return ask(2, "Pilih periode inflasi yang ingin dilihat", [
+        {
+          label: "Bulanan",
+          value: "Bulanan",
+          description: "Pilih satu bulan spesifik untuk dibandingkan",
+          recommended: true,
+        },
+        {
+          label: "Tahunan (y-on-y)",
+          value: "Tahunan (y-on-y)",
+          description: "Membandingkan bulan yang sama dengan tahun lalu",
+        },
+        {
+          label: "Triwulanan",
+          value: "Triwulanan",
+          description: "Menampilkan rangkaian tiga bulan dalam satu triwulan",
+        },
+        {
+          label: "Terbaru",
+          value: "Terbaru",
+          description: "Langsung tampilkan rilis inflasi paling mutakhir",
+        },
+      ]);
     }
     if (concept.id === "bps:ihk") {
-      return ask("Data per bulan atau rangkaian tiga bulan dalam satu triwulan?", [
-        "Bulanan",
-        "Triwulanan",
-        "Terbaru",
+      return ask(2, "Pilih periode Indeks Harga Konsumen (IHK)", [
+        {
+          label: "Bulanan",
+          value: "Bulanan",
+          description: "Data IHK untuk satu bulan tertentu",
+          recommended: true,
+        },
+        {
+          label: "Triwulanan",
+          value: "Triwulanan",
+          description: "Rangkaian tiga bulan dalam satu triwulan",
+        },
+        {
+          label: "Terbaru",
+          value: "Terbaru",
+          description: "Langsung tampilkan IHK periode paling mutakhir",
+        },
       ]);
     }
     if (dim.frequencies.includes("quarterly")) {
-      return ask("Pilih periode data: triwulanan atau tahunan?", [
-        "Triwulanan",
-        "Tahunan",
-        "Terbaru",
+      return ask(2, "Pilih periode data yang dibutuhkan", [
+        {
+          label: "Triwulanan",
+          value: "Triwulanan",
+          description: "Rilis per triwulan (Triwulan I sampai IV)",
+          recommended: true,
+        },
+        {
+          label: "Tahunan",
+          value: "Tahunan",
+          description: "Ringkasan satu tahun penuh",
+        },
+        {
+          label: "Terbaru",
+          value: "Terbaru",
+          description: "Langsung tampilkan data periode paling mutakhir",
+        },
       ]);
     }
     if (dim.frequencies.includes("semiannual")) {
-      const subLabel = dim.semiannualPeriods?.join("/") ?? "Semesteran";
-      return ask(`Pilih periode rilis: semesteran (${subLabel}) atau tahunan?`, [
-        "Semesteran",
-        "Tahunan",
-        "Terbaru",
+      const subLabel = dim.semiannualPeriods?.join(" dan ") ?? "Semesteran";
+      return ask(2, "Pilih periode rilis data", [
+        {
+          label: "Semesteran",
+          value: "Semesteran",
+          description: `Pilih periode rilis ${subLabel}`,
+          recommended: true,
+        },
+        {
+          label: "Tahunan",
+          value: "Tahunan",
+          description: "Lihat seri angka tahunan",
+        },
+        {
+          label: "Terbaru",
+          value: "Terbaru",
+          description: "Langsung tampilkan rilis paling mutakhir",
+        },
       ]);
     }
-    return ask("Pilih periode data: bulanan atau tahunan?", [
-      "Bulanan",
-      "Tahunan",
-      "Terbaru",
+    return ask(2, "Pilih periode data yang dibutuhkan", [
+      {
+        label: "Bulanan",
+        value: "Bulanan",
+        description: "Pilih satu bulan spesifik",
+        recommended: true,
+      },
+      {
+        label: "Tahunan",
+        value: "Tahunan",
+        description: "Ringkasan satu tahun penuh",
+      },
+      {
+        label: "Terbaru",
+        value: "Terbaru",
+        description: "Langsung tampilkan periode paling mutakhir",
+      },
     ]);
   }
 
   // Langkah 3: Tahun
   if (!state.year && !state.latest) {
     const now = new Date().getFullYear();
-    return ask("Tahun berapa?", [String(now), String(now - 1), String(now - 2), "Terbaru"]);
+    const yearStep = hasFreqStep ? 3 : 2;
+    return ask(
+      yearStep,
+      "Tahun berapa yang ingin dilihat?",
+      [
+        { label: String(now), value: String(now), recommended: true },
+        { label: String(now - 1), value: String(now - 1) },
+        { label: String(now - 2), value: String(now - 2) },
+        {
+          label: "Terbaru",
+          value: "Terbaru",
+          description: "Ambil tahun terakhir yang tersedia di BPS",
+        },
+      ],
+      {
+        allowOther: true,
+        otherPlaceholder: "Ketik tahun lain (mis. 2020)...",
+        gridColumns: 2,
+      },
+    );
   }
 
   // Langkah 4: Subperiode (Bulan / Triwulan / Semester)
   if (!state.period && !state.latest && state.frequency !== "tahun") {
+    const subStep = hasFreqStep ? 4 : 3;
     if (state.frequency === "triwulan") {
       const hint = dim.quarterlyUsesMonthlyData
-        ? "Triwulan berapa? Saya akan mencari data bulanan dalam triwulan tersebut."
-        : "Triwulan berapa?";
-      return ask(hint, ["Triwulan I", "Triwulan II", "Triwulan III", "Triwulan IV"]);
+        ? "Akan menampilkan data bulanan dalam triwulan yang dipilih."
+        : undefined;
+      return ask(
+        subStep,
+        "Triwulan berapa?",
+        [
+          { label: "Triwulan I", value: "Triwulan I", description: "Januari sampai Maret" },
+          { label: "Triwulan II", value: "Triwulan II", description: "April sampai Juni" },
+          { label: "Triwulan III", value: "Triwulan III", description: "Juli sampai September" },
+          { label: "Triwulan IV", value: "Triwulan IV", description: "Oktober sampai Desember" },
+        ],
+        { hint, gridColumns: 2 },
+      );
     }
     if (state.frequency === "semester" && dim.semiannualPeriods?.length) {
-      return ask("Periode rilis mana?", dim.semiannualPeriods);
+      return ask(
+        subStep,
+        "Periode rilis mana yang ingin dilihat?",
+        dim.semiannualPeriods.map((p, idx) => ({
+          label: p,
+          value: p,
+          recommended: idx === 0,
+        })),
+        { gridColumns: 2 },
+      );
     }
     if (state.frequency === "bulan") {
-      return ask("Bulan apa?", months);
+      return ask(
+        subStep,
+        "Bulan apa?",
+        months.map((m) => ({ label: m, value: m })),
+        { gridColumns: 3 },
+      );
     }
   }
 
   // Langkah 5: Dasar / Basis perhitungan (m-to-m / y-on-y / y-to-d, q-to-q / c-to-c, ADHB / ADHK)
   if (dim.basisChoices?.length && !state.basis && !state.latest) {
+    const basisDescriptions: Record<string, string> = {
+      "y-on-y": "Perbandingan terhadap periode yang sama tahun lalu",
+      "m-to-m": "Perbandingan terhadap bulan sebelumnya",
+      "y-to-d": "Kumulatif sejak Desember tahun lalu",
+      "q-to-q": "Perbandingan terhadap triwulan sebelumnya",
+      "c-to-c": "Kumulatif sejak awal tahun terhadap periode sama tahun lalu",
+      "ADHB (Harga Berlaku)": "Nilai nominal harga tahun berjalan, cocok untuk melihat struktur ekonomi",
+      "ADHK (Harga Konstan)": "Nilai riil tanpa inflasi, cocok untuk pertumbuhan ekonomi",
+    };
     return ask(
-      dim.basisQuestion ?? "Pilih dasar perhitungan yang diinginkan:",
-      dim.basisChoices,
+      totalSteps,
+      dim.basisQuestion ?? "Pilih dasar perhitungan yang diinginkan",
+      dim.basisChoices.map((choice, idx) => ({
+        label: choice,
+        value: choice,
+        description: basisDescriptions[choice],
+        recommended: idx === 0,
+      })),
     );
   }
 

@@ -1,4 +1,6 @@
 import type {
+  AgentClarificationCard,
+  AgentClarificationOption,
   AgentOntologyLink,
   AgentPreferredTab,
   AgentResponsePayload,
@@ -367,6 +369,71 @@ function sanitizeStoredOntologyLink(raw: unknown): AgentOntologyLink | null {
   };
 }
 
+function sanitizeStoredClarification(raw: unknown): AgentClarificationCard | undefined {
+  if (!isPlainRecord(raw)) return undefined;
+  const topic = readRequiredString(raw.topic, 120);
+  const question = readRequiredString(raw.question, 300);
+  const step =
+    typeof raw.step === "number" && Number.isInteger(raw.step) && raw.step >= 1
+      ? Math.min(raw.step, 10)
+      : null;
+  const totalSteps =
+    typeof raw.totalSteps === "number" && Number.isInteger(raw.totalSteps) && raw.totalSteps >= 1
+      ? Math.min(raw.totalSteps, 10)
+      : null;
+  if (!topic || !question || step === null || totalSteps === null || !Array.isArray(raw.options)) {
+    return undefined;
+  }
+
+  const options: AgentClarificationOption[] = [];
+  for (const entry of raw.options.slice(0, 16)) {
+    if (!isPlainRecord(entry)) continue;
+    const label = readRequiredString(entry.label, 120);
+    const value = readRequiredString(entry.value, 160);
+    if (!label || !value) continue;
+    const description = readOptionalString(entry.description, 240);
+    const recommended = typeof entry.recommended === "boolean" ? entry.recommended : undefined;
+    options.push({
+      label,
+      value,
+      ...(description ? { description } : {}),
+      ...(recommended ? { recommended } : {}),
+    });
+  }
+  if (options.length === 0) return undefined;
+
+  const selectedSummary: Array<{ label: string; value: string }> = [];
+  if (Array.isArray(raw.selectedSummary)) {
+    for (const item of raw.selectedSummary.slice(0, 8)) {
+      if (!isPlainRecord(item)) continue;
+      const label = readRequiredString(item.label, 40);
+      const value = readRequiredString(item.value, 120);
+      if (label && value) selectedSummary.push({ label, value });
+    }
+  }
+
+  const hint = readOptionalString(raw.hint, 260);
+  const allowOther = typeof raw.allowOther === "boolean" ? raw.allowOther : undefined;
+  const otherPlaceholder = readOptionalString(raw.otherPlaceholder, 160);
+  const gridColumns =
+    raw.gridColumns === 1 || raw.gridColumns === 2 || raw.gridColumns === 3
+      ? raw.gridColumns
+      : undefined;
+
+  return {
+    topic,
+    step,
+    totalSteps,
+    selectedSummary,
+    question,
+    ...(hint ? { hint } : {}),
+    options,
+    ...(allowOther ? { allowOther } : {}),
+    ...(otherPlaceholder ? { otherPlaceholder } : {}),
+    ...(gridColumns ? { gridColumns } : {}),
+  };
+}
+
 export function sanitizeStoredPayload(raw: unknown): AgentResponsePayload | undefined {
   if (!isPlainRecord(raw)) return undefined;
   if (typeof raw.answer !== "string") return undefined;
@@ -461,6 +528,14 @@ export function sanitizeStoredPayload(raw: unknown): AgentResponsePayload | unde
         .filter((c): c is AgentOntologyLink => c !== null)
     : undefined;
 
+  const choices = Array.isArray(raw.choices)
+    ? raw.choices
+        .slice(0, 16)
+        .filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+        .map((c) => c.trim().slice(0, 160))
+    : undefined;
+  const clarification = sanitizeStoredClarification(raw.clarification);
+
   return {
     answer,
     tables,
@@ -468,6 +543,8 @@ export function sanitizeStoredPayload(raw: unknown): AgentResponsePayload | unde
     resources,
     sources,
     mode,
+    ...(choices && choices.length > 0 ? { choices } : {}),
+    ...(clarification ? { clarification } : {}),
     ...(resolvedDomain ? { resolvedDomain } : {}),
     ...(toolsCalled && toolsCalled.length > 0 ? { toolsCalled } : {}),
     ...(warnings && warnings.length > 0 ? { warnings } : {}),

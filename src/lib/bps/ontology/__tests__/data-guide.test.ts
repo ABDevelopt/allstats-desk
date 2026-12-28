@@ -31,6 +31,23 @@ describe("Ontology Data Guide: Option A Clarification & Dissemination Chain", ()
     );
     expect(chat("inflasi", "Kaltim November 2025 yoy")).toMatch(/Timur y-on-y November 2025/);
     expect(chat("inflasi", "Indonesia terbaru")).toMatch(/Inflasi Indonesia terbaru/i);
+
+    // Structured grill-me clarification card metadata
+    const step1 = guideDataRequest("inflasi");
+    expect(step1 && typeof step1 !== "string" && step1.clarification).toMatchObject({
+      topic: "Inflasi",
+      step: 1,
+      allowOther: true,
+    });
+    const step2 =
+      step1 && typeof step1 !== "string"
+        ? guideDataRequest("Kaltim", step1.workingMemory)
+        : undefined;
+    expect(step2 && typeof step2 !== "string" && step2.clarification).toMatchObject({
+      topic: "Inflasi",
+      step: 2,
+      selectedSummary: [{ label: "Wilayah", value: "Kalimantan Timur" }],
+    });
   });
 
   it("clarifies dimension instances for PDRB, LPE, kemiskinan, TPT, and NTP", () => {

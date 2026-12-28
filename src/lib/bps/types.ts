@@ -265,9 +265,32 @@ export interface BpsPdfTableCatalogItem {
   extracted?: boolean;
 }
 
+/** Single numbered option inside an interactive clarification card (grill-me style). */
+export interface AgentClarificationOption {
+  label: string;
+  value: string;
+  description?: string;
+  recommended?: boolean;
+}
+
+/** Structured interactive clarification prompt for underspecified data requests. */
+export interface AgentClarificationCard {
+  topic: string;
+  step: number;
+  totalSteps: number;
+  selectedSummary: Array<{ label: string; value: string }>;
+  question: string;
+  hint?: string;
+  options: AgentClarificationOption[];
+  allowOther?: boolean;
+  otherPlaceholder?: string;
+  gridColumns?: 1 | 2 | 3;
+}
+
 /** Structured response payload returned by `POST /api/chat` and the Agent Orchestrator. */
 export interface AgentResponsePayload {
   choices?: string[];
+  clarification?: AgentClarificationCard;
   comparisonRegions?: string[];
   /** Concise grounded answer synthesized from retrieved BPS data (with citations). */
   answer: string;

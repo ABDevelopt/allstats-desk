@@ -31,6 +31,7 @@ import { openCommandPalette } from "@/lib/ui/command-palette-events";
 import { ARTIFACT_CARD, CHIP, CHIP_OFF, KBD_HINT, THOUGHT_RAIL } from "@/lib/ui/styles";
 import { AllstatsSendIcon } from "./AllstatsBrandIcons";
 import { AgentThinkingLoader } from "./AgentThinkingLoader";
+import { ClarificationCard } from "./ClarificationCard";
 import { InlinePdfTables } from "./InlinePdfTables";
 import { InlinePublicationCard } from "./InlinePublicationCard";
 
@@ -323,6 +324,7 @@ export const STARTER_PROMPTS = [
 ] as const;
 
 function summarizePayload(payload: NonNullable<ChatMessage["payload"]>): string {
+  if (payload.clarification) return "Pilih spesifikasi data";
   const parts: string[] = [];
   if (payload.tables.length > 0) parts.push(`${payload.tables.length} tabel`);
   if (payload.charts.length > 0) parts.push(`${payload.charts.length} grafik`);
@@ -848,7 +850,8 @@ export function ChatPanel({
           const isUser = msg.role === "user";
           const isActive = !isUser && msg.id === activeMessageId && !!msg.payload;
           const hasPayload = !isUser && !!msg.payload;
-          const isCurrentlyTyping = !isUser && !msg.isError && msg.id === typingMessageId;
+          const isCurrentlyTyping =
+            !isUser && !msg.isError && !msg.payload?.clarification && msg.id === typingMessageId;
           const isLastMessage = msgIdx === messages.length - 1;
           const prevUserQuery =
             msg.isError && msgIdx > 0 && messages[msgIdx - 1]?.role === "user"
@@ -995,14 +998,22 @@ export function ChatPanel({
                   <InlinePublicationCard publication={msg.payload.featuredPublication} />
                 )}
 
-                <div className="text-[var(--text-primary)]">
-                  <TypedMessageBody
-                    content={msg.content}
-                    isAnimating={isCurrentlyTyping}
-                    onProgress={handleTypingProgress}
-                    onComplete={() => onTypingComplete?.(msg.id)}
+                {msg.payload?.clarification ? (
+                  <ClarificationCard
+                    card={msg.payload.clarification}
+                    isInteractive={isLastMessage && !isLoading}
+                    onSelect={onSendMessage}
                   />
-                </div>
+                ) : (
+                  <div className="text-[var(--text-primary)]">
+                    <TypedMessageBody
+                      content={msg.content}
+                      isAnimating={isCurrentlyTyping}
+                      onProgress={handleTypingProgress}
+                      onComplete={() => onTypingComplete?.(msg.id)}
+                    />
+                  </div>
+                )}
 
                 {!isCurrentlyTyping && msg.payload && (
                   <InlinePdfTables
@@ -1171,7 +1182,11 @@ export function ChatPanel({
                   </div>
                 )}
 
-                {isLastMessage && !isLoading && !isCurrentlyTyping && msg.payload?.choices?.length && (
+                {isLastMessage &&
+                  !isLoading &&
+                  !isCurrentlyTyping &&
+                  !msg.payload?.clarification &&
+                  msg.payload?.choices?.length && (
                   <div
                     role="group"
                     aria-label="Pilihan spesifikasi data"
