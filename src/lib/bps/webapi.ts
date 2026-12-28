@@ -1,5 +1,19 @@
-import { DomUtils, parseDocument } from "htmlparser2";
+import { DomUtils, ElementType, parseDocument } from "htmlparser2";
 import { selectAll, selectOne } from "css-select";
+
+type HtmlElement = Extract<
+  ReturnType<typeof parseDocument>["children"][number],
+  { attribs: Record<string, string> }
+>;
+
+function isTagElement(node: unknown): node is HtmlElement {
+  return (
+    typeof node === "object" &&
+    node !== null &&
+    "type" in node &&
+    ElementType.isTag(node as { type: ElementType.ElementType })
+  );
+}
 import { isSafeBpsHttpsUrl } from "@/lib/security/client-url";
 import { FALLBACK_DOMAINS } from "./domain-resolver";
 import type {
@@ -362,7 +376,7 @@ function expandTableRowsToGridWithMeta(
 
     const cells: RawCell[] = [];
     children.forEach((cellEl) => {
-      if (!DomUtils.isTag(cellEl)) return;
+      if (!isTagElement(cellEl)) return;
       const tag = cellEl.name;
       if (tag.toLowerCase() === "th") hasTh = true;
       if (tag.toLowerCase() === "td") hasTd = true;

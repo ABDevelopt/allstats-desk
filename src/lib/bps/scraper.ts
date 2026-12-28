@@ -1,5 +1,19 @@
-import { DomUtils, parseDocument } from "htmlparser2";
+import { DomUtils, ElementType, parseDocument } from "htmlparser2";
 import { selectAll, selectOne } from "css-select";
+
+type HtmlElement = Extract<
+  ReturnType<typeof parseDocument>["children"][number],
+  { attribs: Record<string, string> }
+>;
+
+function isTagElement(node: unknown): node is HtmlElement {
+  return (
+    typeof node === "object" &&
+    node !== null &&
+    "type" in node &&
+    ElementType.isTag(node as { type: ElementType.ElementType })
+  );
+}
 import { recordSearchFailure } from "./search-health";
 import { FALLBACK_DOMAINS } from "./domain-resolver";
 import type {
@@ -114,10 +128,10 @@ export function parseSearchHtml(html: string): BpsSearchResult[] {
   const results: BpsSearchResult[] = [];
 
   selectAll("div.card-result", doc.children).forEach(el => {
-    if (!DomUtils.isTag(el)) return;
+    if (!isTagElement(el)) return;
     const first = (selector: string) => {
       const node = selectOne(selector, el.children);
-      return node && DomUtils.isTag(node) ? node : null;
+      return node && isTagElement(node) ? node : null;
     };
     const text = (selector: string) => {
       const node = first(selector);
