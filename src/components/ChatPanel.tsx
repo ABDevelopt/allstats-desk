@@ -722,8 +722,17 @@ export function ChatPanel({
   const [input, setInput] = useState("");
   const [isInputScrollable, setIsInputScrollable] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [dismissedClarificationId, setDismissedClarificationId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const activeClarification = useMemo(() => {
+    if (isLoading) return null;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "assistant" || !last.payload?.clarification) return null;
+    if (dismissedClarificationId === last.id) return null;
+    return { messageId: last.id, card: last.payload.clarification };
+  }, [messages, isLoading, dismissedClarificationId]);
 
   const slashMenu = useSlashAutocomplete(input, setInput, textareaRef);
 
@@ -998,22 +1007,14 @@ export function ChatPanel({
                   <InlinePublicationCard publication={msg.payload.featuredPublication} />
                 )}
 
-                {msg.payload?.clarification ? (
-                  <ClarificationCard
-                    card={msg.payload.clarification}
-                    isInteractive={isLastMessage && !isLoading}
-                    onSelect={onSendMessage}
+                <div className="text-[var(--text-primary)]">
+                  <TypedMessageBody
+                    content={msg.content}
+                    isAnimating={isCurrentlyTyping}
+                    onProgress={handleTypingProgress}
+                    onComplete={() => onTypingComplete?.(msg.id)}
                   />
-                ) : (
-                  <div className="text-[var(--text-primary)]">
-                    <TypedMessageBody
-                      content={msg.content}
-                      isAnimating={isCurrentlyTyping}
-                      onProgress={handleTypingProgress}
-                      onComplete={() => onTypingComplete?.(msg.id)}
-                    />
-                  </div>
-                )}
+                </div>
 
                 {!isCurrentlyTyping && msg.payload && (
                   <InlinePdfTables
@@ -1255,17 +1256,32 @@ export function ChatPanel({
         </motion.div>
       </div>
 
-      {/* Bottom-Anchored Floating Composer (never inside scroll container, stays fixed at bottom on mobile) */}
-      <form
-        onSubmit={handleSubmit}
-        className={`relative z-20 shrink-0 overscroll-none bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/95 to-transparent pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] [scrollbar-gutter:stable] sm:pt-3 sm:pb-3 ${
-          !slashMenu.isOpen && !isInputScrollable ? "touch-none" : ""
-        } ${horizontalGutterClass}`}
+      {/* Bottom-Anchored Dock: Optional Grill-Me Clarification Card + Floating Composer */}
+      <div
+        className={`relative z-20 shrink-0 overscroll-none bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/95 to-transparent pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] [scrollbar-gutter:stable] sm:pt-3 sm:pb-3 ${horizontalGutterClass}`}
       >
-        <div
-          ref={slashMenu.containerRef}
-          className="relative mx-auto w-full max-w-[880px]"
-        >
+        <div className="mx-auto w-full max-w-[880px]">
+          {activeClarification && !slashMenu.isOpen && (
+            <motion.div
+              key={`${activeClarification.messageId}-${activeClarification.card.step}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={EMIL_ENTER}
+              className="mb-2.5"
+            >
+              <ClarificationCard
+                card={activeClarification.card}
+                onSelect={onSendMessage}
+                onDismiss={() => setDismissedClarificationId(activeClarification.messageId)}
+              />
+            </motion.div>
+          )}
+
+          <form
+            onSubmit={handleSubmit}
+            className={!slashMenu.isOpen && !isInputScrollable ? "touch-none" : ""}
+          >
+            <div ref={slashMenu.containerRef} className="relative">
           {slashMenu.isOpen && (
             <SlashCommandMenu
               id="chat-slash-command-menu"
@@ -1373,8 +1389,10 @@ export function ChatPanel({
               )}
             </div>
           </div>
+            </div>
+          </form>
         </div>
-      </form>
+      </div>
     </section>
   );
 }
