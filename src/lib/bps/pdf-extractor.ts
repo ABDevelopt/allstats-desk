@@ -154,6 +154,7 @@ const BPS_SYNONYM_MAP: Record<string, readonly string[]> = {
   ipm: ["indeks", "pembangunan", "manusia"],
   pdrb: ["produk", "domestik", "regional", "bruto"],
   pdb: ["produk", "domestik", "bruto"],
+  pmtb: ["pembentukan", "modal", "tetap", "bruto", "pengeluaran"],
   kemiskinan: ["miskin", "garis", "kedalaman", "keparahan"],
   miskin: ["kemiskinan", "garis"],
   gini: ["rasio", "ketimpangan", "pengeluaran"],

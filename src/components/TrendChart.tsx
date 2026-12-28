@@ -183,7 +183,7 @@ export function deriveChartsFromTables(tables: BpsTableResult[]): BpsChartSeries
     derived.push({
       id: `derived-${table.id}`,
       title: stripHtmlTags(table.title),
-      subtitle: "Visualisasi dari kolom numerik tabel resmi BPS",
+      subtitle: "Visualisasi dari kolom numerik tabel BPS",
       unit: table.unit,
       xAxisKey: "label",
       chartType: isTimeSeries ? "line" : "bar",

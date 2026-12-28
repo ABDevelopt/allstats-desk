@@ -17,6 +17,7 @@ export interface RecentTopicMemory {
 }
 
 export interface ConversationWorkingMemory {
+  pendingData?: z.infer<typeof pendingDataSchema>;
   comparisonDomainIds?: string[];
   activeDomainId?: string;
   activeDomainName?: string;
@@ -57,8 +58,19 @@ const recentTopicSchema = z
   })
   .strict();
 
+const pendingDataSchema = z.object({
+  concept: z.string().max(80),
+  region: z.string().max(120).optional(),
+  frequency: z.string().max(24).optional(),
+  basis: z.string().max(40).optional(),
+  year: z.string().max(4).optional(),
+  period: z.string().max(24).optional(),
+  latest: z.boolean().optional(),
+}).strict();
+
 const workingMemorySchema = z
   .object({
+    pendingData: pendingDataSchema.optional(),
     comparisonDomainIds: z.array(z.string().regex(/^\d{4}$/)).min(2).max(4).optional(),
     activeDomainId: z.string().regex(/^(?:all|\d{4})$/).optional(),
     activeDomainName: z.string().min(1).max(120).optional(),
@@ -206,6 +218,7 @@ function sanitizeWorkingMemory(
   const comparisonDomainIds = sanitizeStringList(memory.comparisonDomainIds, 4, 4, /^\d{4}$/);
 
   const next: ConversationWorkingMemory = {
+    ...(memory.pendingData ? { pendingData: memory.pendingData } : {}),
     ...(comparisonDomainIds && comparisonDomainIds.length >= 2 ? { comparisonDomainIds } : {}),
     ...(activeDomainId ? { activeDomainId } : {}),
     ...(activeDomainName ? { activeDomainName } : {}),

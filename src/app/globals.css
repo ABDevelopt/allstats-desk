@@ -24,6 +24,10 @@
   --text-4xl: calc(2.25rem + 2pt);
 }
 
+@view-transition {
+  navigation: auto;
+}
+
 :root {
   /*
    * 70-30-10 Color System (BPS Institutional + Monochrome Neutral)
@@ -336,6 +340,10 @@ body {
 :root.dark .allstats-prompt-aurora-shell:focus-within .allstats-prompt-aurora-ring,
 [data-theme="dark"] .allstats-prompt-aurora-shell:focus-within .allstats-prompt-aurora-ring {
   opacity: 0.9;
+}
+
+.allstats-search-dock-vt {
+  view-transition-name: allstats-search-dock;
 }
 
 .allstats-shimmer-text {

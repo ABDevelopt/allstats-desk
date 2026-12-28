@@ -267,6 +267,7 @@ export interface BpsPdfTableCatalogItem {
 
 /** Structured response payload returned by `POST /api/chat` and the Agent Orchestrator. */
 export interface AgentResponsePayload {
+  choices?: string[];
   comparisonRegions?: string[];
   /** Concise grounded answer synthesized from retrieved BPS data (with citations). */
   answer: string;

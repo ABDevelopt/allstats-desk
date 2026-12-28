@@ -52,6 +52,22 @@ export function ThemeToggle({ variant = "navy" }: ThemeToggleProps) {
       // Ignore storage write errors in restricted browsing modes
     }
 
+    try {
+      const host = window.location.hostname;
+      const isShared = host === "bpsppu.com" || host.endsWith(".bpsppu.com");
+      const parts = [
+        `bpsppu_theme=${nextTheme}`,
+        "Path=/",
+        "Max-Age=31536000",
+        "SameSite=Lax",
+      ];
+      if (isShared) parts.push("Domain=.bpsppu.com");
+      if (window.location.protocol === "https:") parts.push("Secure");
+      document.cookie = parts.join("; ");
+    } catch {
+      // Ignore cookie write errors in restricted browsing modes
+    }
+
     if (prefersReducedMotion) {
       applyRootTheme(root, nextTheme);
       setTheme(nextTheme);

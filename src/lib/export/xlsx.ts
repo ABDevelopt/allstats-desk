@@ -207,7 +207,7 @@ export function buildXlsxBuffer(
     ...(metadata.unit ? [["Satuan", metadata.unit]] : []),
     ...(metadata.updatedAt ? [["Terakhir Diperbarui", metadata.updatedAt]] : []),
     ...(metadata.notes ? [["Catatan Metodologi", metadata.notes]] : []),
-    ...(metadata.officialUrl ? [["Tautan Sumber Resmi", metadata.officialUrl]] : []),
+    ...(metadata.officialUrl ? [["Tautan Sumber BPS", metadata.officialUrl]] : []),
     ["Diekspor Pada", metadata.exportedAt],
   ];
   const metaSheetXml = buildWorksheetXml(metaRows, 1);

@@ -66,6 +66,21 @@
     "source": {
       "@id": "dcterms:source"
     },
+    "publishedIn": {
+      "@id": "bps-schema:publishedIn",
+      "@language": "id"
+    },
+    "tableKeyword": {
+      "@id": "bps-schema:tableKeyword",
+      "@language": "id"
+    },
+    "dimensionFrequency": {
+      "@id": "bps-schema:dimensionFrequency"
+    },
+    "regionScope": {
+      "@id": "bps-schema:regionScope",
+      "@language": "id"
+    },
     "measurementUnit": {
       "@id": "bps-schema:measurementUnit"
     },
@@ -300,6 +315,22 @@
       "measurementUnit": "Miliar Rupiah",
       "scopeNote": "PDRB mengukur perekonomian tingkat daerah (provinsi atau kabupaten/kota), sedangkan PDB mengukur perekonomian tingkat nasional (Indonesia).",
       "source": "Neraca Regional BPS",
+      "publishedIn": [
+        "Produk Domestik Bruto Indonesia Triwulanan",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Lapangan Usaha",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Pengeluaran",
+        "Berita Resmi Statistik (BRS) Pertumbuhan Ekonomi Indonesia"
+      ],
+      "tableKeyword": [
+        "PDRB atas dasar harga berlaku menurut lapangan usaha",
+        "PDRB atas dasar harga konstan menurut lapangan usaha",
+        "Laju pertumbuhan PDRB menurut lapangan usaha"
+      ],
+      "dimensionFrequency": [
+        "quarterly",
+        "annual"
+      ],
+      "regionScope": "Provinsi dan Kabupaten/Kota",
       "narrower": [
         "bps:pdrb_adhb",
         "bps:pdrb_adhk",
@@ -342,6 +373,22 @@
       "measurementUnit": "Triliun Rupiah",
       "scopeNote": "PDB berlaku untuk skala nasional Indonesia; untuk provinsi atau kabupaten/kota BPS menggunakan istilah PDRB.",
       "source": "Neraca Nasional BPS",
+      "publishedIn": [
+        "Produk Domestik Bruto Indonesia Triwulanan",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Lapangan Usaha",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Pengeluaran",
+        "Berita Resmi Statistik (BRS) Pertumbuhan Ekonomi Indonesia"
+      ],
+      "tableKeyword": [
+        "PDRB atas dasar harga berlaku menurut lapangan usaha",
+        "PDRB atas dasar harga konstan menurut lapangan usaha",
+        "Laju pertumbuhan PDRB menurut lapangan usaha"
+      ],
+      "dimensionFrequency": [
+        "quarterly",
+        "annual"
+      ],
+      "regionScope": "Nasional (Indonesia)",
       "narrower": [
         "bps:pdrb_adhb",
         "bps:pdrb_adhk",
@@ -390,6 +437,22 @@
       "measurementUnit": "Persen",
       "scopeNote": "Pertumbuhan ekonomi selalu dihitung dari ADHK, bukan ADHB. Perbandingannya terdiri atas y-on-y (terhadap triwulan sama tahun lalu), q-to-q (terhadap triwulan sebelumnya), dan c-to-c (kumulatif sejak awal tahun).",
       "source": "Neraca Nasional & Regional BPS",
+      "publishedIn": [
+        "Produk Domestik Bruto Indonesia Triwulanan",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Lapangan Usaha",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Pengeluaran",
+        "Berita Resmi Statistik (BRS) Pertumbuhan Ekonomi Indonesia"
+      ],
+      "tableKeyword": [
+        "PDRB atas dasar harga berlaku menurut lapangan usaha",
+        "PDRB atas dasar harga konstan menurut lapangan usaha",
+        "Laju pertumbuhan PDRB menurut lapangan usaha"
+      ],
+      "dimensionFrequency": [
+        "quarterly",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:pdrb",
         "bps:pdb"
@@ -432,6 +495,22 @@
       "measurementUnit": "Miliar Rupiah",
       "scopeNote": "ADHB memakai harga tahun berjalan (masih mengandung inflasi) untuk melihat struktur/share ekonomi, sedangkan ADHK memakai harga tahun dasar (2010) untuk menghitung laju pertumbuhan ekonomi riil.",
       "source": "Neraca Nasional & Regional BPS",
+      "publishedIn": [
+        "Produk Domestik Bruto Indonesia Triwulanan",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Lapangan Usaha",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Pengeluaran",
+        "Berita Resmi Statistik (BRS) Pertumbuhan Ekonomi Indonesia"
+      ],
+      "tableKeyword": [
+        "PDRB atas dasar harga berlaku menurut lapangan usaha",
+        "PDRB atas dasar harga konstan menurut lapangan usaha",
+        "Laju pertumbuhan PDRB menurut lapangan usaha"
+      ],
+      "dimensionFrequency": [
+        "quarterly",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:pdrb",
         "bps:pdb"
@@ -473,6 +552,22 @@
       "measurementUnit": "Miliar Rupiah",
       "scopeNote": "Gunakan ADHK untuk mengukur pertumbuhan ekonomi antarwaktu (riil), dan gunakan ADHB untuk melihat kontribusi atau distribusi persentase sektor pada tahun berjalan.",
       "source": "Neraca Nasional & Regional BPS",
+      "publishedIn": [
+        "Produk Domestik Bruto Indonesia Triwulanan",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Lapangan Usaha",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Pengeluaran",
+        "Berita Resmi Statistik (BRS) Pertumbuhan Ekonomi Indonesia"
+      ],
+      "tableKeyword": [
+        "PDRB atas dasar harga berlaku menurut lapangan usaha",
+        "PDRB atas dasar harga konstan menurut lapangan usaha",
+        "Laju pertumbuhan PDRB menurut lapangan usaha"
+      ],
+      "dimensionFrequency": [
+        "quarterly",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:pdrb",
         "bps:pdb"
@@ -512,6 +607,21 @@
       "measurementUnit": "Ribu Rupiah / Juta Rupiah",
       "scopeNote": "PDRB per kapita bukan gaji langsung yang diterima warga (karena juga mencakup nilai tambah korporasi/tambang); untuk daya beli rumah tangga gunakan Pengeluaran per Kapita Susenas.",
       "source": "Neraca Regional BPS & Proyeksi Penduduk",
+      "publishedIn": [
+        "Produk Domestik Bruto Indonesia Triwulanan",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Lapangan Usaha",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Pengeluaran",
+        "Berita Resmi Statistik (BRS) Pertumbuhan Ekonomi Indonesia"
+      ],
+      "tableKeyword": [
+        "PDRB atas dasar harga berlaku menurut lapangan usaha",
+        "PDRB atas dasar harga konstan menurut lapangan usaha",
+        "Laju pertumbuhan PDRB menurut lapangan usaha"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:pdrb",
         "bps:pdb"
@@ -549,6 +659,21 @@
       "subjectField": "macro-economy",
       "measurementUnit": "Rasio",
       "source": "Analisis Neraca Ekonomi BPS",
+      "publishedIn": [
+        "Produk Domestik Bruto Indonesia Triwulanan",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Lapangan Usaha",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Pengeluaran",
+        "Berita Resmi Statistik (BRS) Pertumbuhan Ekonomi Indonesia"
+      ],
+      "tableKeyword": [
+        "PDRB atas dasar harga berlaku menurut lapangan usaha",
+        "PDRB atas dasar harga konstan menurut lapangan usaha",
+        "Laju pertumbuhan PDRB menurut lapangan usaha"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:pdrb",
         "bps:lpe"
@@ -591,6 +716,21 @@
       "measurementUnit": "Persen",
       "scopeNote": "Inflasi m-to-m membandingkan bulan ini dengan bulan lalu; y-to-d membandingkan bulan ini dengan Desember tahun lalu; y-on-y membandingkan bulan ini dengan bulan sama tahun lalu. Jika nilainya negatif disebut deflasi.",
       "source": "Survei Harga Konsumen (SHK) BPS",
+      "publishedIn": [
+        "Indeks Harga Konsumen 150 Kabupaten/Kota di Indonesia",
+        "Berita Resmi Statistik (BRS) Perkembangan Indeks Harga Konsumen",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Inflasi bulanan menurut wilayah",
+        "Indeks Harga Konsumen menurut kelompok pengeluaran"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "quarterly",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan 150 Kabupaten/Kota IHK",
       "related": [
         "bps:ihk",
         "bps:ihpb",
@@ -626,6 +766,21 @@
       "measurementUnit": "Indeks",
       "scopeNote": "IHK adalah angka indeks (mis. 105,40 terhadap tahun dasar = 100), sedangkan Inflasi adalah persentase perubahan IHK antarperiode.",
       "source": "Survei Harga Konsumen (SHK) BPS",
+      "publishedIn": [
+        "Indeks Harga Konsumen 150 Kabupaten/Kota di Indonesia",
+        "Berita Resmi Statistik (BRS) Perkembangan Indeks Harga Konsumen",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Inflasi bulanan menurut wilayah",
+        "Indeks Harga Konsumen menurut kelompok pengeluaran"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "quarterly",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan 150 Kabupaten/Kota IHK",
       "related": [
         "bps:inflasi",
         "bps:ihpb"
@@ -662,6 +817,18 @@
       "measurementUnit": "Indeks",
       "scopeNote": "IHPB memantau harga tingkat grosir/distributor (pertanian, industri, konstruksi, ekspor-impor), sedangkan IHK memantau harga eceran yang dibayar rumah tangga.",
       "source": "Survei Harga Perdagangan Besar BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Indeks Harga Perdagangan Besar",
+        "Indeks Harga Perdagangan Besar Indonesia"
+      ],
+      "tableKeyword": [
+        "Indeks Harga Perdagangan Besar menurut sektor"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional",
       "related": [
         "bps:ihk",
         "bps:inflasi"
@@ -699,6 +866,20 @@
       "measurementUnit": "Persen",
       "scopeNote": "Inflasi umum (headline inflation) adalah gabungan ketiga komponen; Inflasi Inti menyaring gejolak musiman pangan dan kebijakan tarif pemerintah agar tren tekanan harga yang persisten terlihat jelas.",
       "source": "Survei Harga Konsumen (SHK) BPS",
+      "publishedIn": [
+        "Indeks Harga Konsumen 150 Kabupaten/Kota di Indonesia",
+        "Berita Resmi Statistik (BRS) Perkembangan Indeks Harga Konsumen",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Inflasi bulanan menurut wilayah",
+        "Indeks Harga Konsumen menurut kelompok pengeluaran"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional",
       "broader": [
         "bps:inflasi"
       ],
@@ -728,13 +909,31 @@
       "hiddenLabel": [
         "investasi fisik dalam pdrb",
         "belanja barang modal ekonomi",
-        "investasi bangunan dan mesin"
+        "investasi bangunan dan mesin",
+        "penyertaan modal tambah bruto",
+        "penyertaan modal tetap bruto",
+        "pembentukan modal bruto"
       ],
       "definition": "Komponen pengeluaran PDB/PDRB yang mencatat penambahan dikurangi pengurangan aset tetap berumur lebih dari satu tahun (bangunan/konstruksi, mesin, kendaraan, peralatan, dan produk kekayaan intelektual).",
       "subjectField": "macro-economy",
       "measurementUnit": "Miliar Rupiah / Persen",
       "scopeNote": "PMTB adalah ukuran investasi fisik dalam neraca nasional BPS (dipakai menghitung ICOR), berbeda dari realisasi izin investasi finansial BKPM.",
       "source": "Neraca Nasional & Regional BPS",
+      "publishedIn": [
+        "Produk Domestik Bruto Indonesia Triwulanan",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Lapangan Usaha",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Pengeluaran",
+        "Berita Resmi Statistik (BRS) Pertumbuhan Ekonomi Indonesia"
+      ],
+      "tableKeyword": [
+        "PDRB atas dasar harga berlaku menurut lapangan usaha",
+        "PDRB atas dasar harga konstan menurut lapangan usaha",
+        "Laju pertumbuhan PDRB menurut lapangan usaha"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:pdrb",
         "bps:pdb"
@@ -771,6 +970,21 @@
       "measurementUnit": "Miliar Rupiah / Persen",
       "scopeNote": "PK-RT adalah agregat makro dalam PDB/PDRB Pengeluaran, sedangkan Pengeluaran per Kapita Susenas adalah rata-rata belanja per individu rumah tangga.",
       "source": "Neraca Nasional & Regional BPS",
+      "publishedIn": [
+        "Produk Domestik Bruto Indonesia Triwulanan",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Lapangan Usaha",
+        "Produk Domestik Regional Bruto Provinsi-Provinsi di Indonesia Menurut Pengeluaran",
+        "Berita Resmi Statistik (BRS) Pertumbuhan Ekonomi Indonesia"
+      ],
+      "tableKeyword": [
+        "PDRB atas dasar harga berlaku menurut lapangan usaha",
+        "PDRB atas dasar harga konstan menurut lapangan usaha",
+        "Laju pertumbuhan PDRB menurut lapangan usaha"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:pdrb",
         "bps:pdb"
@@ -812,6 +1026,10 @@
       "subjectField": "macro-economy",
       "measurementUnit": "Indeks (Batas Netral = 100)",
       "source": "Survei Tendensi Bisnis (STB) & Survei Tendensi Konsumen (STK) BPS",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:lpe",
         "bps:pdrb",
@@ -847,6 +1065,10 @@
       "subjectField": "macro-economy",
       "measurementUnit": "Miliar Rupiah / Persen",
       "source": "Statistik Keuangan Pemerintah Daerah BPS & Kementerian Keuangan",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:pdrb",
         "bps:pdb"
@@ -880,6 +1102,10 @@
       "measurementUnit": "Juta US$ / Miliar Rupiah / Proyek",
       "scopeNote": "Realisasi Investasi PMA/PMDN adalah data administratif proyek investasi (BKPM/Kementerian Investasi) yang dikompilasi BPS, sedangkan PMTB adalah komponen investasi fisik dalam penghitungan PDB/PDRB Pengeluaran.",
       "source": "Kompilasi Statistik Investasi BPS & Kementerian Investasi/BKPM",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:pmtb",
         "bps:pdrb",
@@ -917,6 +1143,23 @@
       "measurementUnit": "Persen / Ribu Jiwa",
       "scopeNote": "BPS mengukur kemiskinan melalui 4 ukuran utama: P0 (persentase penduduk miskin), P1 (indeks kedalaman), P2 (indeks keparahan), dan Garis Kemiskinan (batas rupiah per kapita/bulan).",
       "source": "Susenas (Survei Sosial Ekonomi Nasional)",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota (Maret)",
       "narrower": [
         "bps:p0",
         "bps:p1",
@@ -955,6 +1198,23 @@
       "measurementUnit": "Persen",
       "scopeNote": "P0 hanya menunjukkan berapa persen penduduk di bawah Garis Kemiskinan; P1 menunjukkan rata-rata jaraknya dari garis tersebut, dan P2 menunjukkan ketimpangan di antara sesama penduduk miskin.",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota (Maret)",
       "broader": [
         "bps:kemiskinan"
       ],
@@ -995,6 +1255,23 @@
       "measurementUnit": "Indeks",
       "scopeNote": "P1 mengukur rata-rata jarak pengeluaran penduduk miskin ke Garis Kemiskinan, sedangkan P2 mengukur sebaran/ketimpangan pengeluaran antar sesama penduduk miskin.",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota (Maret)",
       "broader": [
         "bps:kemiskinan"
       ],
@@ -1035,6 +1312,23 @@
       "measurementUnit": "Indeks",
       "scopeNote": "Berbeda dari Rasio Gini yang mengukur ketimpangan seluruh penduduk, P2 khusus mengukur ketimpangan di dalam kelompok penduduk miskin.",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota (Maret)",
       "broader": [
         "bps:kemiskinan"
       ],
@@ -1077,6 +1371,23 @@
       "subjectField": "poverty-welfare",
       "measurementUnit": "Rupiah/Kapita/Bulan",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota (Maret)",
       "broader": [
         "bps:kemiskinan"
       ],
@@ -1117,6 +1428,23 @@
       "measurementUnit": "Indeks (0-1)",
       "scopeNote": "Di BPS, Rasio Gini dihitung menggunakan proksi data pengeluaran rumah tangga Susenas (bukan langsung data penghasilan) karena data pengeluaran lebih akurat dilaporkan responden.",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional dan Provinsi (Perkotaan/Perdesaan)",
       "related": [
         "bps:kemiskinan",
         "bps:p2",
@@ -1149,6 +1477,22 @@
       "measurementUnit": "Ribu Rupiah/Orang/Tahun atau Rupiah/Kapita/Bulan",
       "scopeNote": "Pengeluaran per Kapita Susenas mencerminkan belanja konsumsi rumah tangga, berbeda dari PDRB per Kapita yang mencerminkan total output ekonomi dibagi jumlah penduduk.",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:ipm",
         "bps:garis_kemiskinan",
@@ -1185,6 +1529,22 @@
       "measurementUnit": "Persen / Ribu Jiwa",
       "scopeNote": "Kemiskinan ekstrem memakai standar global PPP (jauh lebih rendah daripada Garis Kemiskinan nasional BPS), sehingga angkanya lebih kecil dari persentase penduduk miskin (P0) nasional.",
       "source": "Susenas (Konversi PPP Bank Dunia & BPS)",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:kemiskinan"
       ],
@@ -1221,6 +1581,10 @@
       "subjectField": "poverty-welfare",
       "measurementUnit": "Indeks (0-100)",
       "source": "Survei Pengukuran Tingkat Kebahagiaan (SPTK) BPS",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:ipm",
         "bps:kemiskinan",
@@ -1255,6 +1619,22 @@
       "subjectField": "poverty-welfare",
       "measurementUnit": "Persen",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:sanitasi_air_minum_layak",
         "bps:kemiskinan"
@@ -1287,6 +1667,22 @@
       "subjectField": "poverty-welfare",
       "measurementUnit": "Persen",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:rumah_layak_huni",
         "bps:stunting",
@@ -1321,6 +1717,21 @@
       "measurementUnit": "Jiwa / Ribu Jiwa",
       "scopeNote": "Penduduk 15+ tahun terbagi dua: Angkatan Kerja (bekerja + menganggur) dan Bukan Angkatan Kerja (sekolah, mengurus rumah tangga, pensiunan/lainnya).",
       "source": "Sakernas (Survei Angkatan Kerja Nasional)",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota (Agustus)",
       "narrower": [
         "bps:tpt",
         "bps:tpak",
@@ -1365,6 +1776,21 @@
       "measurementUnit": "Persen",
       "scopeNote": "TPT membandingkan pengangguran terhadap Angkatan Kerja (semakin rendah semakin baik), sedangkan TPAK membandingkan Angkatan Kerja terhadap seluruh Penduduk Usia Kerja 15+ tahun.",
       "source": "Sakernas",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota (Agustus)",
       "broader": [
         "bps:angkatan_kerja"
       ],
@@ -1405,6 +1831,21 @@
       "measurementUnit": "Persen",
       "scopeNote": "TPAK yang tinggi berarti banyak penduduk 15+ tahun yang masuk pasar kerja (tidak hanya yang sudah bekerja, tetapi juga yang aktif mencari kerja).",
       "source": "Sakernas",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota (Agustus)",
       "broader": [
         "bps:angkatan_kerja"
       ],
@@ -1442,6 +1883,21 @@
       "measurementUnit": "Persen",
       "scopeNote": "Berbeda dari pekerja paruh waktu sukarela (yang bekerja < 35 jam namun tidak mencari tambahan jam kerja), setengah pengangguran masih menginginkan dan siap menambah jam kerja.",
       "source": "Sakernas",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "semiannual",
+        "annual"
+      ],
+      "regionScope": "Nasional dan Provinsi",
       "broader": [
         "bps:angkatan_kerja"
       ],
@@ -1483,6 +1939,20 @@
       "measurementUnit": "Persen",
       "scopeNote": "LU1 sama dengan TPT konvensional, sedangkan LU4 adalah indikator paling luas karena turut menghitung pekerja kurang jam dan penduduk yang ingin bekerja tetapi putus asa mencari kerja.",
       "source": "Sakernas (Standar ILO ICLS-19)",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:angkatan_kerja"
       ],
@@ -1523,6 +1993,20 @@
       "subjectField": "labor",
       "measurementUnit": "Persen / Ribu Jiwa",
       "source": "Sakernas",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:angkatan_kerja"
       ],
@@ -1559,6 +2043,20 @@
       "subjectField": "labor",
       "measurementUnit": "Rupiah/Bulan",
       "source": "Sakernas",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:angkatan_kerja"
       ],
@@ -1591,6 +2089,20 @@
       "measurementUnit": "Jiwa / Ribu Jiwa",
       "scopeNote": "Penduduk Bukan Angkatan Kerja (seperti mahasiswa penuh waktu atau ibu rumah tangga) TIDAK dihitung sebagai pengangguran dalam TPT.",
       "source": "Sakernas",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:angkatan_kerja",
         "bps:tpak",
@@ -1628,6 +2140,20 @@
       "measurementUnit": "Persen",
       "scopeNote": "NEET mencakup pemuda menganggur sekaligus pemuda Bukan Angkatan Kerja yang tidak bersekolah maupun mengikuti pelatihan (sehingga cakupannya lebih luas dari TPT usia muda).",
       "source": "Sakernas (Indikator SDGs 8.6.1)",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:angkatan_kerja"
       ],
@@ -1667,6 +2193,19 @@
       "measurementUnit": "Indeks (0-100)",
       "scopeNote": "Kategori status IPM BPS: < 60 (Rendah), 60 sampai < 70 (Sedang), 70 sampai < 80 (Tinggi), dan >= 80 (Sangat Tinggi).",
       "source": "Kompilasi Susenas & Proyeksi Penduduk BPS",
+      "publishedIn": [
+        "Indeks Pembangunan Manusia Indonesia",
+        "Berita Resmi Statistik (BRS) Indeks Pembangunan Manusia",
+        "Pembangunan Manusia Berbasis Gender"
+      ],
+      "tableKeyword": [
+        "Indeks Pembangunan Manusia menurut provinsi",
+        "Komponen IPM (UHH, HLS, RLS, Pengeluaran per Kapita)"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "hasPart": [
         "bps:ahh",
         "bps:hls",
@@ -1706,6 +2245,19 @@
       "subjectField": "human-dev",
       "measurementUnit": "Tahun",
       "source": "Proyeksi Penduduk / Sensus Penduduk BPS",
+      "publishedIn": [
+        "Indeks Pembangunan Manusia Indonesia",
+        "Berita Resmi Statistik (BRS) Indeks Pembangunan Manusia",
+        "Pembangunan Manusia Berbasis Gender"
+      ],
+      "tableKeyword": [
+        "Indeks Pembangunan Manusia menurut provinsi",
+        "Komponen IPM (UHH, HLS, RLS, Pengeluaran per Kapita)"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:ipm"
       ],
@@ -1739,6 +2291,22 @@
       "measurementUnit": "Tahun",
       "scopeNote": "HLS melihat prospek pendidikan generasi muda (anak usia 7 tahun ke depan), sedangkan RLS mengukur rata-rata pendidikan yang sudah diselesaikan penduduk dewasa usia 25 tahun ke atas.",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:ipm"
       ],
@@ -1776,6 +2344,22 @@
       "measurementUnit": "Tahun",
       "scopeNote": "RLS mengukur capaian pendidikan masa lalu penduduk usia 25+ tahun, sedangkan HLS mengukur ekspektasi lama sekolah anak usia 7 tahun saat ini.",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:ipm"
       ],
@@ -1814,6 +2398,22 @@
       "measurementUnit": "Persen",
       "scopeNote": "APM hanya menghitung murid yang usianya sesuai jenjang resmi (maks 100%), sedangkan APK menghitung semua murid di jenjang tersebut tanpa memandang umur sehingga bisa melebihi 100%.",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:apk",
         "bps:aps",
@@ -1850,6 +2450,22 @@
       "measurementUnit": "Persen",
       "scopeNote": "APK dapat > 100% karena memasukkan siswa di luar usia resmi jenjang, berbeda dari APM yang hanya menghitung siswa tepat usia (maks 100%).",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:apm",
         "bps:aps"
@@ -1883,6 +2499,22 @@
       "measurementUnit": "Persen",
       "scopeNote": "APS melihat apakah anak pada kelompok umur tertentu masih bersekolah tanpa memedulikan jenjang kelasnya, sedangkan APM mensyaratkan jenjangnya harus sesuai umur resmi.",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:apm",
         "bps:apk",
@@ -1919,6 +2551,19 @@
       "measurementUnit": "Indeks",
       "scopeNote": "IPG mengukur kesenjangan capaian dasar (kesehatan, pendidikan, pengeluaran) antara perempuan dan laki-laki, sedangkan IDG mengukur peran aktif perempuan di politik, posisi profesional, dan sumbangan pendapatan.",
       "source": "BPS & KemenPPPA (berbasis Susenas & Sakernas)",
+      "publishedIn": [
+        "Indeks Pembangunan Manusia Indonesia",
+        "Berita Resmi Statistik (BRS) Indeks Pembangunan Manusia",
+        "Pembangunan Manusia Berbasis Gender"
+      ],
+      "tableKeyword": [
+        "Indeks Pembangunan Manusia menurut provinsi",
+        "Komponen IPM (UHH, HLS, RLS, Pengeluaran per Kapita)"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:ipm",
         "bps:idg"
@@ -1953,6 +2598,19 @@
       "measurementUnit": "Indeks",
       "scopeNote": "IDG berfokus pada partisipasi dan pengambilan keputusan perempuan (politik & ekonomi), sedangkan IPG membandingkan kualitas hidup dasar (IPM) perempuan terhadap laki-laki.",
       "source": "BPS (Sakernas & data legislatif)",
+      "publishedIn": [
+        "Indeks Pembangunan Manusia Indonesia",
+        "Berita Resmi Statistik (BRS) Indeks Pembangunan Manusia",
+        "Pembangunan Manusia Berbasis Gender"
+      ],
+      "tableKeyword": [
+        "Indeks Pembangunan Manusia menurut provinsi",
+        "Komponen IPM (UHH, HLS, RLS, Pengeluaran per Kapita)"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:ipg",
         "bps:ipm"
@@ -1989,6 +2647,21 @@
       "subjectField": "demography",
       "measurementUnit": "Jiwa / Ribu Jiwa",
       "source": "Sensus Penduduk (SP) & Proyeksi Penduduk BPS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "narrower": [
         "bps:kepadatan_penduduk",
         "bps:rasio_ketergantungan",
@@ -2023,6 +2696,21 @@
       "subjectField": "demography",
       "measurementUnit": "Jiwa/km2",
       "source": "Sensus Penduduk & Proyeksi Penduduk BPS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:jumlah_penduduk"
       ],
@@ -2058,6 +2746,21 @@
       "measurementUnit": "Per 100 Penduduk Usia Produktif",
       "scopeNote": "Semakin rendah Rasio Ketergantungan (di bawah 50), semakin besar peluang bonus demografi karena beban tanggungan setiap 100 penduduk usia produktif lebih ringan.",
       "source": "Sensus Penduduk & Proyeksi Penduduk BPS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:jumlah_penduduk"
       ],
@@ -2088,6 +2791,21 @@
       "subjectField": "demography",
       "measurementUnit": "Laki-laki per 100 Perempuan",
       "source": "Sensus Penduduk & Proyeksi Penduduk BPS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:jumlah_penduduk"
       ],
@@ -2118,6 +2836,21 @@
       "subjectField": "demography",
       "measurementUnit": "Persen per Tahun",
       "source": "Sensus Penduduk & Proyeksi Penduduk BPS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:jumlah_penduduk"
       ],
@@ -2153,6 +2886,21 @@
       "measurementUnit": "Anak per Perempuan",
       "scopeNote": "Nilai TFR sekitar 2,1 disebut tingkat penggantian penduduk (replacement level), artinya populasi cenderung stabil dalam jangka panjang.",
       "source": "Sensus Penduduk Long Form / SDKI / Proyeksi Penduduk",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:laju_pertumbuhan_penduduk",
         "bps:akb_imr",
@@ -2185,6 +2933,21 @@
       "subjectField": "demography",
       "measurementUnit": "Per 1.000 Kelahiran Hidup",
       "source": "Sensus Penduduk Long Form / SDKI / Proyeksi Penduduk",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:ahh",
         "bps:tfr"
@@ -2219,6 +2982,21 @@
       "measurementUnit": "Jiwa / Persen / Migrasi Neto",
       "scopeNote": "Migrasi risen menangkap arus perpindahan penduduk jangka menengah (5 tahun terakhir), sedangkan migrasi seumur hidup menangkap akumulasi perpindahan sejak lahir tanpa melihat kapan kepindahannya terjadi.",
       "source": "Sensus Penduduk (Long Form) & SUPAS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:jumlah_penduduk"
       ],
@@ -2253,6 +3031,21 @@
       "subjectField": "demography",
       "measurementUnit": "Per 100.000 Kelahiran Hidup",
       "source": "Sensus Penduduk Long Form / SUPAS BPS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:akb_imr",
         "bps:ahh",
@@ -2285,6 +3078,21 @@
       "measurementUnit": "Per 1.000 Penduduk",
       "scopeNote": "CBR mengukur kelahiran per 1.000 total penduduk (dipengaruhi struktur umur), sedangkan TFR mengukur rata-rata jumlah anak per perempuan selama masa reproduksi (15-49 tahun).",
       "source": "Sensus Penduduk Long Form & SUPAS BPS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:tfr",
         "bps:jumlah_penduduk",
@@ -2320,6 +3128,21 @@
       "measurementUnit": "Per 1.000 Penduduk",
       "scopeNote": "CDR mencakup kematian seluruh kelompok umur per 1.000 penduduk, berbeda dari AKB/IMR (kematian bayi < 1 tahun per 1.000 kelahiran hidup) dan AKI/MMR (kematian ibu melahirkan per 100.000 kelahiran hidup).",
       "source": "Sensus Penduduk Long Form & SUPAS BPS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:akb_imr",
         "bps:rasio_kematian_ibu",
@@ -2355,6 +3178,10 @@
       "subjectField": "demography",
       "measurementUnit": "Kejadian / Peristiwa / Persen",
       "source": "Statistik Indonesia / Susenas & Kompilasi Kemenag-MA",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:jumlah_penduduk",
         "bps:sensus_penduduk"
@@ -2387,6 +3214,21 @@
       "measurementUnit": "Indeks (Tahun Dasar = 100)",
       "scopeNote": "NTP menghitung biaya konsumsi rumah tangga DAN biaya produksi usaha tani, sedangkan NTUP khusus menghitung biaya produksi dan penambahan barang modal usaha tani saja (tanpa konsumsi rumah tangga).",
       "source": "Survei Harga Perdesaan BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Nilai Tukar Petani",
+        "Statistik Nilai Tukar Petani",
+        "Luas Panen dan Produksi Padi di Indonesia (Hasil KSA)",
+        "Hasil Sensus Pertanian 2023"
+      ],
+      "tableKeyword": [
+        "Nilai Tukar Petani menurut provinsi dan subsektor",
+        "Luas panen dan produksi padi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional dan Provinsi",
       "narrower": [
         "bps:ntup"
       ],
@@ -2425,6 +3267,21 @@
       "measurementUnit": "Indeks (Tahun Dasar = 100)",
       "scopeNote": "NTUP lebih murni mengukur profitabilitas usaha pertanian dibanding NTP karena tidak terpengaruh fluktuasi biaya konsumsi rumah tangga petani.",
       "source": "Survei Harga Perdesaan BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Nilai Tukar Petani",
+        "Statistik Nilai Tukar Petani",
+        "Luas Panen dan Produksi Padi di Indonesia (Hasil KSA)",
+        "Hasil Sensus Pertanian 2023"
+      ],
+      "tableKeyword": [
+        "Nilai Tukar Petani menurut provinsi dan subsektor",
+        "Luas panen dan produksi padi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional dan Provinsi",
       "broader": [
         "bps:ntp"
       ],
@@ -2462,6 +3319,21 @@
       "subjectField": "agriculture",
       "measurementUnit": "Indeks (Tahun Dasar = 100)",
       "source": "Survei Harga Perdesaan BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Nilai Tukar Petani",
+        "Statistik Nilai Tukar Petani",
+        "Luas Panen dan Produksi Padi di Indonesia (Hasil KSA)",
+        "Hasil Sensus Pertanian 2023"
+      ],
+      "tableKeyword": [
+        "Nilai Tukar Petani menurut provinsi dan subsektor",
+        "Luas panen dan produksi padi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional dan Provinsi",
       "related": [
         "bps:ntp",
         "bps:ntup"
@@ -2500,6 +3372,20 @@
       "measurementUnit": "Hektare / Ton GKG / Ton Beras",
       "scopeNote": "Produksi padi BPS dinyatakan dalam ton GKG (Gabah Kering Giling), lalu dikonversi menjadi ton beras dengan faktor konversi resmi per provinsi.",
       "source": "Survei Kerangka Sampel Area (KSA) & Survei Ubinan BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Nilai Tukar Petani",
+        "Statistik Nilai Tukar Petani",
+        "Luas Panen dan Produksi Padi di Indonesia (Hasil KSA)",
+        "Hasil Sensus Pertanian 2023"
+      ],
+      "tableKeyword": [
+        "Nilai Tukar Petani menurut provinsi dan subsektor",
+        "Luas panen dan produksi padi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:tanaman_pangan"
       ],
@@ -2535,6 +3421,20 @@
       "subjectField": "agriculture",
       "measurementUnit": "Ton / Hektare / Ekor",
       "source": "Sensus Pertanian (ST) & Survei Pertanian BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Nilai Tukar Petani",
+        "Statistik Nilai Tukar Petani",
+        "Luas Panen dan Produksi Padi di Indonesia (Hasil KSA)",
+        "Hasil Sensus Pertanian 2023"
+      ],
+      "tableKeyword": [
+        "Nilai Tukar Petani menurut provinsi dan subsektor",
+        "Luas panen dan produksi padi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "narrower": [
         "bps:luas_panen_padi",
         "bps:produksi_jagung"
@@ -2570,6 +3470,20 @@
       "subjectField": "agriculture",
       "measurementUnit": "Ton / Hektare",
       "source": "Survei KSA Jagung & Ubinan BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Nilai Tukar Petani",
+        "Statistik Nilai Tukar Petani",
+        "Luas Panen dan Produksi Padi di Indonesia (Hasil KSA)",
+        "Hasil Sensus Pertanian 2023"
+      ],
+      "tableKeyword": [
+        "Nilai Tukar Petani menurut provinsi dan subsektor",
+        "Luas panen dan produksi padi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "broader": [
         "bps:tanaman_pangan"
       ],
@@ -2602,6 +3516,20 @@
       "subjectField": "agriculture",
       "measurementUnit": "Ton / Hektare",
       "source": "Statistik Kopi Indonesia BPS & Ditjen Perkebunan",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Nilai Tukar Petani",
+        "Statistik Nilai Tukar Petani",
+        "Luas Panen dan Produksi Padi di Indonesia (Hasil KSA)",
+        "Hasil Sensus Pertanian 2023"
+      ],
+      "tableKeyword": [
+        "Nilai Tukar Petani menurut provinsi dan subsektor",
+        "Luas panen dan produksi padi menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:ekspor_impor",
         "bps:sensus_pertanian"
@@ -2637,6 +3565,21 @@
       "measurementUnit": "Persen",
       "scopeNote": "TPK mengukur persentase kamar yang terisi (%), sedangkan RLMT mengukur berapa hari/malam rata-rata seorang tamu menginap di hotel.",
       "source": "Survei Tingkat Penghunian Kamar Hotel (VHT-S) BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Pariwisata dan Transportasi Nasional",
+        "Statistik Hotel dan Akomodasi Lainnya di Indonesia",
+        "Statistik Kunjungan Wisatawan Mancanegara"
+      ],
+      "tableKeyword": [
+        "Tingkat Penghunian Kamar hotel bintang menurut provinsi",
+        "Rata-rata lama menginap tamu menurut provinsi",
+        "Jumlah kunjungan wisatawan mancanegara menurut pintu masuk"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional dan Provinsi",
       "related": [
         "bps:rlmt",
         "bps:wisatawan"
@@ -2670,6 +3613,21 @@
       "subjectField": "tourism-trade",
       "measurementUnit": "Hari / Malam",
       "source": "Survei Tingkat Penghunian Kamar Hotel (VHT-S) BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Pariwisata dan Transportasi Nasional",
+        "Statistik Hotel dan Akomodasi Lainnya di Indonesia",
+        "Statistik Kunjungan Wisatawan Mancanegara"
+      ],
+      "tableKeyword": [
+        "Tingkat Penghunian Kamar hotel bintang menurut provinsi",
+        "Rata-rata lama menginap tamu menurut provinsi",
+        "Jumlah kunjungan wisatawan mancanegara menurut pintu masuk"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional dan Provinsi",
       "related": [
         "bps:tpk",
         "bps:wisatawan"
@@ -2710,6 +3668,21 @@
       "measurementUnit": "Kunjungan / Perjalanan",
       "scopeNote": "Wisman dihitung per kunjungan (bukan orang unik), sedangkan Wisnus dihitung per perjalanan lintas kabupaten/kota di dalam Indonesia menggunakan Mobile Positioning Data (MPD) dan survei.",
       "source": "Imigrasi, Mobile Positioning Data (MPD), & Survei Pariwisata BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Pariwisata dan Transportasi Nasional",
+        "Statistik Hotel dan Akomodasi Lainnya di Indonesia",
+        "Statistik Kunjungan Wisatawan Mancanegara"
+      ],
+      "tableKeyword": [
+        "Tingkat Penghunian Kamar hotel bintang menurut provinsi",
+        "Rata-rata lama menginap tamu menurut provinsi",
+        "Jumlah kunjungan wisatawan mancanegara menurut pintu masuk"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Pintu Masuk",
       "related": [
         "bps:tpk",
         "bps:rlmt"
@@ -2747,6 +3720,20 @@
       "measurementUnit": "Juta US$ / Ribu Ton",
       "scopeNote": "Ekspor dinilai dengan FOB (Free on Board) sedangkan Impor dinilai dengan CIF (Cost, Insurance, and Freight). Klasifikasi barang menggunakan kode HS (Harmonized System).",
       "source": "Kompilasi Dokumen Kepabeanan (PEB/PIB) DJBC & BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Ekspor dan Impor Indonesia",
+        "Buletin Statistik Perdagangan Luar Negeri (Ekspor dan Impor)",
+        "Statistik Perdagangan Luar Negeri Indonesia"
+      ],
+      "tableKeyword": [
+        "Nilai ekspor dan impor migas dan nonmigas",
+        "Neraca perdagangan Indonesia menurut negara tujuan dan asal"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional dan Provinsi",
       "related": [
         "bps:neraca_perdagangan",
         "bps:pdrb"
@@ -2776,6 +3763,20 @@
       "subjectField": "tourism-trade",
       "measurementUnit": "Juta US$",
       "source": "Statistik Perdagangan Luar Negeri BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Ekspor dan Impor Indonesia",
+        "Buletin Statistik Perdagangan Luar Negeri (Ekspor dan Impor)",
+        "Statistik Perdagangan Luar Negeri Indonesia"
+      ],
+      "tableKeyword": [
+        "Nilai ekspor dan impor migas dan nonmigas",
+        "Neraca perdagangan Indonesia menurut negara tujuan dan asal"
+      ],
+      "dimensionFrequency": [
+        "monthly",
+        "annual"
+      ],
+      "regionScope": "Nasional dan Provinsi",
       "broader": [
         "bps:ekspor_impor"
       ],
@@ -2815,6 +3816,20 @@
       "measurementUnit": "Kode Klasifikasi (A-V / 5 Digit)",
       "scopeNote": "KBLI 2025 memperluas struktur dari 21 kategori (A-U pada KBLI 2020) menjadi 22 kategori (A-V) dengan memecah kategori J menjadi J (Penerbitan, Penyiaran, Produksi/Distribusi Konten) dan K (Telekomunikasi, Pemrograman Komputer, Infrastruktur Komputasi, Jasa Informasi), sehingga kategori Keuangan hingga Badan Internasional bergeser satu huruf menjadi L sampai V.",
       "source": "Standar Klasifikasi Statistik BPS (KBLI 2025, Pembaruan dari KBLI 2020)",
+      "publishedIn": [
+        "Hasil Sensus Ekonomi",
+        "Profil Industri Mikro dan Kecil",
+        "Statistik Industri Manufaktur Indonesia",
+        "Statistik E-Commerce"
+      ],
+      "tableKeyword": [
+        "Jumlah perusahaan atau usaha menurut kategori KBLI dan skala usaha",
+        "Nilai tambah bruto industri pengolahan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:pdrb",
         "bps:ibs",
@@ -2849,6 +3864,20 @@
       "measurementUnit": "Perusahaan / Indeks / Persen",
       "scopeNote": "IBS mencakup industri manufaktur skala menengah dan besar, sedangkan IMK mencakup industri pengolahan skala mikro dan kecil.",
       "source": "Survei Industri Besar dan Sedang (IBS) BPS",
+      "publishedIn": [
+        "Hasil Sensus Ekonomi",
+        "Profil Industri Mikro dan Kecil",
+        "Statistik Industri Manufaktur Indonesia",
+        "Statistik E-Commerce"
+      ],
+      "tableKeyword": [
+        "Jumlah perusahaan atau usaha menurut kategori KBLI dan skala usaha",
+        "Nilai tambah bruto industri pengolahan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:imk_umk",
         "bps:kbli",
@@ -2886,6 +3915,20 @@
       "subjectField": "business-kbli",
       "measurementUnit": "Usaha / Perusahaan / Indeks",
       "source": "Survei IMK & Sensus Ekonomi (SE) BPS",
+      "publishedIn": [
+        "Hasil Sensus Ekonomi",
+        "Profil Industri Mikro dan Kecil",
+        "Statistik Industri Manufaktur Indonesia",
+        "Statistik E-Commerce"
+      ],
+      "tableKeyword": [
+        "Jumlah perusahaan atau usaha menurut kategori KBLI dan skala usaha",
+        "Nilai tambah bruto industri pengolahan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:ibs",
         "bps:kbli",
@@ -2923,6 +3966,20 @@
       "measurementUnit": "Rupiah / Rasio",
       "scopeNote": "NTB bukan laba bersih akuntansi karena upah pekerja, pajak produksi, dan penyusutan masih termasuk di dalam NTB.",
       "source": "Survei Ekonomi, Survei IBS/IMK, & Sensus Ekonomi BPS",
+      "publishedIn": [
+        "Hasil Sensus Ekonomi",
+        "Profil Industri Mikro dan Kecil",
+        "Statistik Industri Manufaktur Indonesia",
+        "Statistik E-Commerce"
+      ],
+      "tableKeyword": [
+        "Jumlah perusahaan atau usaha menurut kategori KBLI dan skala usaha",
+        "Nilai tambah bruto industri pengolahan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:pdrb",
         "bps:ibs",
@@ -2956,6 +4013,20 @@
       "measurementUnit": "Kode Klasifikasi (6 Digit XXXX.XX / 4 Digit)",
       "scopeNote": "KBJI mengklasifikasikan jabatan/profesi individunya (misalnya akuntan, sopir, perawat), sedangkan KBLI mengklasifikasikan sektor/bidang usaha tempat ia bekerja (misalnya rumah sakit, bank, pertambangan).",
       "source": "Standar Klasifikasi Statistik BPS (KBJI 2026) & Sakernas",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:kbli",
         "bps:angkatan_kerja"
@@ -2990,6 +4061,10 @@
       "measurementUnit": "Kode Klasifikasi (10 Digit)",
       "scopeNote": "KBKI mengelompokkan produk/komoditas barang dan jasanya, sedangkan KBLI mengelompokkan aktivitas/lapangan usaha penghasilnya.",
       "source": "Standar Klasifikasi Statistik BPS",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:kbli",
         "bps:ekspor_impor"
@@ -3024,6 +4099,20 @@
       "subjectField": "business-kbli",
       "measurementUnit": "Persen / Usaha / Rupiah",
       "source": "Survei E-Commerce & Sensus Ekonomi (SE2026) BPS",
+      "publishedIn": [
+        "Hasil Sensus Ekonomi",
+        "Profil Industri Mikro dan Kecil",
+        "Statistik Industri Manufaktur Indonesia",
+        "Statistik E-Commerce"
+      ],
+      "tableKeyword": [
+        "Jumlah perusahaan atau usaha menurut kategori KBLI dan skala usaha",
+        "Nilai tambah bruto industri pengolahan"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:imk_umk",
         "bps:indeks_pembangunan_tik",
@@ -3060,6 +4149,10 @@
       "measurementUnit": "Persen",
       "scopeNote": "Pengukuran prevalensi stunting resmi nasional dilakukan melalui SSGI/SKI Kementerian Kesehatan, sementara BPS menyajikan indikator pendukung seperti sanitasi layak, air minum layak, ASI eksklusif, dan profil kesehatan Susenas serta merangkum rujukannya dalam publikasi daerah.",
       "source": "SSGI / SKI Kemenkes & Publikasi Statistik Kesehatan BPS",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:akb_imr",
         "bps:imunisasi_asi",
@@ -3093,6 +4186,22 @@
       "subjectField": "social-environment",
       "measurementUnit": "Persen",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:ahh",
         "bps:stunting",
@@ -3126,6 +4235,22 @@
       "subjectField": "social-environment",
       "measurementUnit": "Persen",
       "source": "Susenas",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:stunting",
         "bps:akb_imr",
@@ -3160,6 +4285,10 @@
       "subjectField": "social-environment",
       "measurementUnit": "Indeks (0-100)",
       "source": "Statistik Lingkungan Hidup Indonesia (SLHI) BPS & KLHK",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:sanitasi_air_minum_layak",
         "bps:rumah_layak_huni"
@@ -3195,6 +4324,10 @@
       "subjectField": "social-environment",
       "measurementUnit": "Indeks (0-10)",
       "source": "Susenas & Kompilasi Statistik TIK BPS",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:e_commerce",
         "bps:ipm"
@@ -3228,6 +4361,17 @@
       "measurementUnit": "Per 100.000 Penduduk / Detik-Menit",
       "scopeNote": "Crime Rate yang lebih kecil berarti risiko kejahatan per 100.000 penduduk lebih rendah; Crime Clock yang lebih panjang (lebih lambat) berarti kondisi keamanan lebih baik.",
       "source": "Statistik Kriminal BPS (Kompilasi Polri & Susenas)",
+      "publishedIn": [
+        "Statistik Potensi Desa Indonesia",
+        "Hasil Pendataan Awal Registrasi Sosial Ekonomi (Regsosek)"
+      ],
+      "tableKeyword": [
+        "Jumlah desa dan kelurahan menurut keberadaan fasilitas layanan publik"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:indeks_kebahagiaan",
         "bps:kemiskinan"
@@ -3258,6 +4402,10 @@
       "subjectField": "social-environment",
       "measurementUnit": "Milimeter (mm) / Hari",
       "source": "Dalam Angka BPS & Kompilasi BMKG",
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:indeks_kualitas_lingkungan"
       ]
@@ -3286,6 +4434,17 @@
       "subjectField": "social-environment",
       "measurementUnit": "Ton / Meter Kubik / Persen",
       "source": "Statistik Lingkungan Hidup Indonesia (SLHI), Susenas, & Podes BPS",
+      "publishedIn": [
+        "Statistik Potensi Desa Indonesia",
+        "Hasil Pendataan Awal Registrasi Sosial Ekonomi (Regsosek)"
+      ],
+      "tableKeyword": [
+        "Jumlah desa dan kelurahan menurut keberadaan fasilitas layanan publik"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:indeks_kualitas_lingkungan",
         "bps:sanitasi_air_minum_layak",
@@ -3316,6 +4475,17 @@
       "subjectField": "social-environment",
       "measurementUnit": "Persen / Jiwa",
       "source": "Susenas, Sakernas, SUPAS, & Regsosek BPS",
+      "publishedIn": [
+        "Statistik Potensi Desa Indonesia",
+        "Hasil Pendataan Awal Registrasi Sosial Ekonomi (Regsosek)"
+      ],
+      "tableKeyword": [
+        "Jumlah desa dan kelurahan menurut keberadaan fasilitas layanan publik"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:susenas",
         "bps:sakernas",
@@ -3346,6 +4516,22 @@
       "subjectField": "social-environment",
       "measurementUnit": "Persen",
       "source": "Susenas & Statistik Telekomunikasi Indonesia BPS",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
+      "dimensionFrequency": [
+        "annual"
+      ],
+      "regionScope": "Nasional, Provinsi, dan Kabupaten/Kota",
       "related": [
         "bps:indeks_pembangunan_tik",
         "bps:e_commerce",
@@ -3380,6 +4566,17 @@
       "subjectField": "surveys-activities",
       "measurementUnit": "Kegiatan Sensus (10 Tahunan)",
       "source": "Sensus Penduduk (SP) BPS",
+      "publishedIn": [
+        "Hasil Sensus Penduduk 2020",
+        "Hasil Long Form Sensus Penduduk 2020",
+        "Proyeksi Penduduk Indonesia",
+        "Statistik Indonesia"
+      ],
+      "tableKeyword": [
+        "Jumlah penduduk menurut provinsi dan kelompok umur",
+        "Kepadatan dan laju pertumbuhan penduduk menurut provinsi",
+        "Angka Kelahiran Total (TFR) dan Angka Kematian Bayi menurut provinsi"
+      ],
       "related": [
         "bps:jumlah_penduduk",
         "bps:rasio_ketergantungan",
@@ -3413,6 +4610,16 @@
       "subjectField": "surveys-activities",
       "measurementUnit": "Kegiatan Sensus (10 Tahunan)",
       "source": "Sensus Pertanian (ST) BPS",
+      "publishedIn": [
+        "Berita Resmi Statistik (BRS) Perkembangan Nilai Tukar Petani",
+        "Statistik Nilai Tukar Petani",
+        "Luas Panen dan Produksi Padi di Indonesia (Hasil KSA)",
+        "Hasil Sensus Pertanian 2023"
+      ],
+      "tableKeyword": [
+        "Nilai Tukar Petani menurut provinsi dan subsektor",
+        "Luas panen dan produksi padi menurut provinsi"
+      ],
       "related": [
         "bps:ntp",
         "bps:luas_panen_padi",
@@ -3445,6 +4652,16 @@
       "subjectField": "surveys-activities",
       "measurementUnit": "Kegiatan Sensus (10 Tahunan)",
       "source": "Sensus Ekonomi (SE) BPS",
+      "publishedIn": [
+        "Hasil Sensus Ekonomi",
+        "Profil Industri Mikro dan Kecil",
+        "Statistik Industri Manufaktur Indonesia",
+        "Statistik E-Commerce"
+      ],
+      "tableKeyword": [
+        "Jumlah perusahaan atau usaha menurut kategori KBLI dan skala usaha",
+        "Nilai tambah bruto industri pengolahan"
+      ],
       "related": [
         "bps:imk_umk",
         "bps:ibs",
@@ -3478,6 +4695,18 @@
       "measurementUnit": "Kegiatan Survei (Semesteran/Tahunan)",
       "scopeNote": "Susenas merupakan sumber utama data konsumsi, kemiskinan, pendidikan, dan kesejahteraan rumah tangga, sedangkan Sakernas khusus mengukur ketenagakerjaan (TPT, TPAK, upah, formal/informal).",
       "source": "Survei Sosial Ekonomi Nasional (Susenas) BPS",
+      "publishedIn": [
+        "Pengeluaran untuk Konsumsi Penduduk Indonesia",
+        "Berita Resmi Statistik (BRS) Profil Kemiskinan di Indonesia",
+        "Berita Resmi Statistik (BRS) Tingkat Ketimpangan Pengeluaran (Gini Ratio)",
+        "Statistik Kesejahteraan Rakyat"
+      ],
+      "tableKeyword": [
+        "Rata-rata pengeluaran per kapita sebulan menurut kelompok komoditas",
+        "Persentase penduduk miskin menurut provinsi dan daerah",
+        "Garis kemiskinan menurut provinsi",
+        "Rasio Gini menurut provinsi"
+      ],
       "related": [
         "bps:kemiskinan",
         "bps:gini_ratio",
@@ -3514,6 +4743,16 @@
       "measurementUnit": "Kegiatan Survei (Semesteran/Triwulanan)",
       "scopeNote": "Sakernas berfokus pada ketenagakerjaan (angkatan kerja, pengangguran, upah), sedangkan Susenas berfokus pada pengeluaran, kemiskinan, dan kesejahteraan sosial rumah tangga.",
       "source": "Survei Angkatan Kerja Nasional (Sakernas) BPS",
+      "publishedIn": [
+        "Keadaan Angkatan Kerja di Indonesia",
+        "Keadaan Pekerja di Indonesia",
+        "Berita Resmi Statistik (BRS) Keadaan Ketenagakerjaan Indonesia"
+      ],
+      "tableKeyword": [
+        "Tingkat Pengangguran Terbuka menurut provinsi",
+        "Tingkat Partisipasi Angkatan Kerja menurut provinsi",
+        "Penduduk bekerja menurut lapangan usaha dan status pekerjaan"
+      ],
       "related": [
         "bps:tpt",
         "bps:tpak",
@@ -3549,6 +4788,13 @@
       "subjectField": "surveys-activities",
       "measurementUnit": "Kegiatan Pendataan Nasional",
       "source": "Registrasi Sosial Ekonomi (Regsosek) BPS",
+      "publishedIn": [
+        "Statistik Potensi Desa Indonesia",
+        "Hasil Pendataan Awal Registrasi Sosial Ekonomi (Regsosek)"
+      ],
+      "tableKeyword": [
+        "Jumlah desa dan kelurahan menurut keberadaan fasilitas layanan publik"
+      ],
       "related": [
         "bps:kemiskinan",
         "bps:susenas",
@@ -3579,6 +4825,13 @@
       "subjectField": "surveys-activities",
       "measurementUnit": "Desa / Kelurahan",
       "source": "Pendataan Potensi Desa (Podes) BPS",
+      "publishedIn": [
+        "Statistik Potensi Desa Indonesia",
+        "Hasil Pendataan Awal Registrasi Sosial Ekonomi (Regsosek)"
+      ],
+      "tableKeyword": [
+        "Jumlah desa dan kelurahan menurut keberadaan fasilitas layanan publik"
+      ],
       "related": [
         "bps:akses_internet",
         "bps:pengelolaan_sampah"

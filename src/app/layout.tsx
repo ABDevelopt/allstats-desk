@@ -68,10 +68,31 @@ export const metadata: Metadata = {
 const themeInitScript = `
 (function() {
   try {
-    var stored = localStorage.getItem('bps-theme');
-    var isDark = stored === 'dark';
     var root = document.documentElement;
-    if (isDark) {
+    var host = window.location.hostname;
+    var isShared = host === 'bpsppu.com' || host.slice(-11) === '.bpsppu.com';
+    function writeCookie(t) {
+      var parts = ['bpsppu_theme=' + t, 'Path=/', 'Max-Age=31536000', 'SameSite=Lax'];
+      if (isShared) parts.push('Domain=.bpsppu.com');
+      if (window.location.protocol === 'https:') parts.push('Secure');
+      document.cookie = parts.join('; ');
+    }
+    var params = new URLSearchParams(window.location.search);
+    var urlTheme = params.get('theme');
+    var cookieMatch = document.cookie.match(/(?:^|;\\s*)bpsppu_theme=(dark|light)(?:;|$)/);
+    var cookieTheme = cookieMatch ? cookieMatch[1] : null;
+    var stored = localStorage.getItem('bps-theme');
+    var resolved = 'light';
+    if (urlTheme === 'dark' || urlTheme === 'light') {
+      resolved = urlTheme;
+      localStorage.setItem('bps-theme', urlTheme);
+      writeCookie(urlTheme);
+    } else if (cookieTheme === 'dark' || cookieTheme === 'light') {
+      resolved = cookieTheme;
+    } else if (stored === 'dark' || stored === 'light') {
+      resolved = stored;
+    }
+    if (resolved === 'dark') {
       root.classList.add('dark');
       root.setAttribute('data-theme', 'dark');
     } else {

@@ -1,6 +1,5 @@
 import { ViewTransition, type ReactNode } from "react";
 import Link from "next/link";
-import { AllstatsMark } from "@/components/AllstatsBrandIcons";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   FOCUS,
@@ -37,13 +36,37 @@ export function AppHeader({
     <ViewTransition name="allstats-header" share="vt-header" default="none">
       <header className={HEADER_BAR}>
         <div className={`${HEADER_INNER_BASE} ${PAGE_WIDTH[width]}`}>
-          <Link
-            href="/"
-            transitionTypes={homeTransitionTypes}
-            className={`flex min-h-[44px] min-w-0 items-center gap-2 rounded-[8px] px-1 text-left transition hover:opacity-80 motion-reduce:transition-none sm:gap-2.5 ${FOCUS}`}
-          >
-            <AllstatsMark aria-hidden="true" className="h-5 w-auto shrink-0 sm:h-6" />
-            <span className="flex min-w-0 items-baseline gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <a
+              href="https://bpsppu.com"
+              className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-[8px] px-1 text-left transition hover:opacity-80 motion-reduce:transition-none ${FOCUS}`}
+            >
+              <img
+                src="/assets/logo-bps-black.png"
+                alt="Logo BPS"
+                width={661}
+                height={512}
+                className="h-6 w-auto shrink-0 dark:hidden"
+              />
+              <img
+                src="/assets/logo-bps-white.png"
+                alt="Logo BPS"
+                width={661}
+                height={512}
+                className="hidden h-6 w-auto shrink-0 dark:block"
+              />
+              <span className="text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)] sm:text-sm">
+                BPS PPU
+              </span>
+            </a>
+            <span className="select-none text-xs text-[var(--text-secondary)]/70" aria-hidden="true">
+              /
+            </span>
+            <Link
+              href="/"
+              transitionTypes={homeTransitionTypes}
+              className={`flex min-h-[44px] min-w-0 items-center gap-2 rounded-[8px] px-1 text-left transition hover:opacity-80 motion-reduce:transition-none ${FOCUS}`}
+            >
               <span className="truncate text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)] sm:text-sm">
                 Allstats Desk
               </span>
@@ -52,8 +75,8 @@ export function AppHeader({
                   / {subtitle}
                 </span>
               )}
-            </span>
-          </Link>
+            </Link>
+          </div>
 
           <nav aria-label={navLabel} className="flex shrink-0 items-center gap-1">
             {children}

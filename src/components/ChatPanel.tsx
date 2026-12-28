@@ -28,7 +28,7 @@ import { getTypingStepMs, tokenizeMarkdownForTyping } from "@/lib/chat/typing";
 import { EMIL_ENTER } from "@/lib/motion";
 import { sanitizeBpsHref } from "@/lib/security/client-url";
 import { openCommandPalette } from "@/lib/ui/command-palette-events";
-import { ARTIFACT_CARD, KBD_HINT, THOUGHT_RAIL } from "@/lib/ui/styles";
+import { ARTIFACT_CARD, CHIP, CHIP_OFF, KBD_HINT, THOUGHT_RAIL } from "@/lib/ui/styles";
 import { AllstatsSendIcon } from "./AllstatsBrandIcons";
 import { AgentThinkingLoader } from "./AgentThinkingLoader";
 import { InlinePdfTables } from "./InlinePdfTables";
@@ -206,7 +206,7 @@ export function SlashCommandMenu({
 
 const TOOL_STEP_LABELS: Record<string, string> = {
   resolve_region: "Mencocokkan cakupan wilayah BPS",
-  get_strategic_indicators: "Mengambil indikator strategis resmi",
+  get_strategic_indicators: "Mengambil indikator strategis BPS",
   get_static_tables: "Mencari tabel statistik BPS",
   get_static_table_detail: "Membaca rincian kolom dan baris tabel",
   get_dynamic_variables: "Mencari variabel data multidimensi",
@@ -816,10 +816,10 @@ export function ChatPanel({
           <div className="my-auto flex flex-col justify-center py-4">
             <div className="rounded-[16px] bg-[var(--bg-elevated)] p-6 sm:p-7">
               <h3 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
-                Tanyakan Data Statistik Resmi Indonesia
+                Tanyakan Data Statistik Indonesia
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-                Terhubung langsung ke layanan dan Portal resmi BPS untuk data kemiskinan,
+                Terhubung langsung ke layanan dan Portal BPS untuk data kemiskinan,
                 ketenagakerjaan, inflasi, PDRB, ekspor-impor, publikasi, hingga BRS.
               </p>
 
@@ -1133,7 +1133,7 @@ export function ChatPanel({
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={() => onSelectMessage(msg.id)}
-                            title={`${src.title} (Portal Resmi BPS)`}
+                            title={`${src.title} (Portal BPS)`}
                             className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-app)] hover:text-[#003c80] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:hover:text-sky-300"
                           >
                             <span className="truncate max-w-[210px]">{label}</span>
@@ -1171,6 +1171,24 @@ export function ChatPanel({
                   </div>
                 )}
 
+                {isLastMessage && !isLoading && !isCurrentlyTyping && msg.payload?.choices?.length && (
+                  <div
+                    role="group"
+                    aria-label="Pilihan spesifikasi data"
+                    className="mt-3 flex flex-wrap gap-2"
+                  >
+                    {msg.payload.choices.map((choice) => (
+                      <button
+                        key={choice}
+                        type="button"
+                        className={`${CHIP} ${CHIP_OFF}`}
+                        onClick={() => onSendMessage(choice)}
+                      >
+                        {choice}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {/* Contextual links to related BPS statistical ontology concepts */}
                 {!isCurrentlyTyping &&
                   msg.payload?.relatedConcepts &&

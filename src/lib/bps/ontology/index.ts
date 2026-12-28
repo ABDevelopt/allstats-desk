@@ -15,6 +15,15 @@ import { POVERTY_WELFARE_CONCEPTS } from "./concepts/poverty-welfare";
 import { SOCIAL_ENVIRONMENT_CONCEPTS } from "./concepts/social-environment";
 import { SURVEYS_ACTIVITIES_CONCEPTS } from "./concepts/surveys-activities";
 import { TOURISM_TRADE_CONCEPTS } from "./concepts/tourism-trade";
+import {
+  BPS_DISSEMINATION_GUIDES,
+  getDimensionProfileForConcept,
+  getDisseminationBySurveyQuery,
+  getDisseminationForConcept,
+  type BpsDisseminationGuide,
+  type ConceptDimensionProfile,
+  type DimensionFrequency,
+} from "./dissemination";
 import type {
   BpsConceptNode,
   MatchedBpsConcept,
@@ -23,6 +32,17 @@ import type {
   OntologyResolutionResult,
 } from "./types";
 
+export {
+  BPS_DISSEMINATION_GUIDES,
+  getDimensionProfileForConcept,
+  getDisseminationBySurveyQuery,
+  getDisseminationForConcept,
+};
+export type {
+  BpsDisseminationGuide,
+  ConceptDimensionProfile,
+  DimensionFrequency,
+} from "./dissemination";
 export type {
   BpsConceptNode,
   BpsDomainId,
@@ -979,6 +999,10 @@ export function exportOntologyAsSkosJsonLd(): Record<string, unknown> {
       closeMatch: { "@id": "skos:closeMatch", "@type": "@id" },
       correspondsTo: { "@id": "xkos:correspondsTo", "@type": "@id" },
       source: { "@id": "dcterms:source" },
+      publishedIn: { "@id": "bps-schema:publishedIn", "@language": "id" },
+      tableKeyword: { "@id": "bps-schema:tableKeyword", "@language": "id" },
+      dimensionFrequency: { "@id": "bps-schema:dimensionFrequency" },
+      regionScope: { "@id": "bps-schema:regionScope", "@language": "id" },
       measurementUnit: { "@id": "bps-schema:measurementUnit" },
       subjectField: { "@id": "bps-schema:SubjectField" },
       deprecated: { "@id": "owl:deprecated" },
@@ -998,6 +1022,8 @@ export function exportOntologyAsSkosJsonLd(): Record<string, unknown> {
         const low = l.trim().toLowerCase();
         return low && low !== lowerPref && !lowerAltSet.has(low);
       });
+      const dissem = getDisseminationForConcept(c.id);
+      const dim = c.entityKind === "activity" ? undefined : getDimensionProfileForConcept(c.id);
       return {
         "@id": c.id,
         "@type": [
@@ -1015,6 +1041,9 @@ export function exportOntologyAsSkosJsonLd(): Record<string, unknown> {
         ...(c.unit ? { measurementUnit: c.unit } : {}),
         ...(c.disambiguation ? { scopeNote: c.disambiguation } : {}),
         ...(c.sourceSurvey ? { source: c.sourceSurvey } : {}),
+        ...(dissem?.publicationSeries.length ? { publishedIn: dissem.publicationSeries } : {}),
+        ...(dissem?.tables.length ? { tableKeyword: dissem.tables } : {}),
+        ...(dim ? { dimensionFrequency: dim.frequencies, regionScope: dim.regionScope } : {}),
         ...(c.broader?.length ? { broader: c.broader } : {}),
         ...(c.narrower?.length ? { narrower: c.narrower } : {}),
         ...(c.components?.length ? { hasPart: c.components } : {}),
@@ -1067,9 +1096,15 @@ export function exportOntologyAsTurtle(): string {
       ? [`  skos:hasTopConcept ${topConcepts.join(", ")} .`]
       : ['  dcterms:conformsTo <https://indah-dev.bps.go.id/sw-res/schema#> .']),
     "",
+    "scheme:bps-statistics-v1 a owl:Ontology .",
+    "bps:confusedWith a owl:ObjectProperty, owl:SymmetricProperty .",
+    "bps-schema:publishedIn a owl:DatatypeProperty .",
+    "bps-schema:tableKeyword a owl:DatatypeProperty .",
+    "",
   ];
 
   for (const c of BPS_ONTOLOGY_CONCEPTS) {
+    const dissem = getDisseminationForConcept(c.id);
     const predicates: string[] = [
       "a skos:Concept",
       "skos:inScheme scheme:bps-statistics-v1",
@@ -1108,6 +1143,20 @@ export function exportOntologyAsTurtle(): string {
     }
     if (c.sourceSurvey) {
       predicates.push(`dcterms:source "${escapeTurtleLiteral(c.sourceSurvey)}"@id`);
+    }
+    if (dissem?.publicationSeries.length) {
+      predicates.push(
+        `bps-schema:publishedIn ${dissem.publicationSeries
+          .map((p) => `"${escapeTurtleLiteral(p)}"@id`)
+          .join(", ")}`,
+      );
+    }
+    if (dissem?.tables.length) {
+      predicates.push(
+        `bps-schema:tableKeyword ${dissem.tables
+          .map((t) => `"${escapeTurtleLiteral(t)}"@id`)
+          .join(", ")}`,
+      );
     }
     if (c.broader?.length) {
       predicates.push(`skos:broader ${c.broader.map(formatTurtleTerm).join(", ")}`);

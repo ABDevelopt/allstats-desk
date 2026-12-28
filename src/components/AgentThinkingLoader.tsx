@@ -22,11 +22,11 @@ const STAGES = [
   },
   {
     title: "Menelusuri tabel, indikator & publikasi BPS",
-    detail: "Mengambil seri data terbaru dan rujukan resmi dari portal BPS",
+    detail: "Mengambil seri data terbaru dan rujukan dari portal BPS",
     delayMs: 1400,
   },
   {
-    title: "Menyusun ringkasan angka & sitasi resmi",
+    title: "Menyusun ringkasan angka & sitasi",
     detail: "Menormalisasi tabel, grafik tren, dan tautan sumber terverifikasi",
     delayMs: 3800,
   },

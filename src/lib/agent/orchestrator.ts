@@ -1,4 +1,5 @@
 import dns from "node:dns";
+import { guideDataRequest } from "@/lib/bps/ontology/data-guide";
 import { observationPeriod } from "./comparison-period";
 import { recordSearchFailure, searchDegraded, withSearchHealth } from "@/lib/bps/search-health";
 import net from "node:net";
@@ -6232,7 +6233,16 @@ export async function runBpsDataAgent(
   history?: ChatMessage[],
   options?: AgentRunOptions,
 ): Promise<AgentResponsePayload> {
-  const result = await withSearchHealth(() => runAgent(message, history, options));
+  throwIfAborted(options?.signal);
+  const guide = guideDataRequest(message, options?.memory);
+  if (guide && typeof guide !== "string") return guide;
+  const result = await withSearchHealth(() => guide
+    ? runAgent(guide, [], { ...options, memory: null })
+    : runAgent(message, history, options));
+  if (result.workingMemory && !guide && options?.memory?.pendingData) {
+    const { pendingData: _pending, ...rest } = result.workingMemory;
+    result.workingMemory = rest;
+  }
   const ids = result.workingMemory?.comparisonDomainIds;
   if (ids?.length && result.resolvedDomain) {
     result.comparisonRegions = ids.map(id => formatRegionLabel(id));

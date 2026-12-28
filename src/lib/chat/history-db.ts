@@ -273,6 +273,45 @@ export async function listThreads(): Promise<ChatThreadRecord[]> {
   }
 }
 
+/**
+ * Searches local IndexedDB thread titles, domains, message contents, and compact
+ * payload summaries case-insensitively without sending history to the server.
+ */
+export async function searchThreadIds(query: string): Promise<string[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const db = getDb();
+  if (!db) return [];
+
+  try {
+    const matched = new Set<string>();
+    const [threads, messages] = await Promise.all([
+      db.threads.toArray(),
+      db.messages.toArray(),
+    ]);
+    for (const t of threads) {
+      if (
+        t.title.toLowerCase().includes(q) ||
+        (t.lastDomainLabel?.toLowerCase().includes(q) ?? false)
+      ) {
+        matched.add(t.id);
+      }
+    }
+    for (const m of messages) {
+      if (matched.has(m.threadId)) continue;
+      if (
+        m.content.toLowerCase().includes(q) ||
+        (m.payloadSummary?.toLowerCase().includes(q) ?? false)
+      ) {
+        matched.add(m.threadId);
+      }
+    }
+    return [...matched];
+  } catch {
+    return [];
+  }
+}
+
 export async function loadThreadSnapshot(
   threadId: string,
 ): Promise<LoadedThreadSnapshot | null> {

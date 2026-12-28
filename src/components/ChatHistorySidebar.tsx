@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { AllstatsMark } from "@/components/AllstatsBrandIcons";
-import type { ChatThreadRecord } from "@/lib/chat/history-db";
+import { searchThreadIds, type ChatThreadRecord } from "@/lib/chat/history-db";
 import { FOCUS, INPUT } from "@/lib/ui/styles";
 
 function OntologyLinkContent({ iconOnly = false }: { iconOnly?: boolean }) {
@@ -98,6 +98,27 @@ export function ChatHistorySidebar({
   onTogglePinThread,
 }: ChatHistorySidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [contentMatchIds, setContentMatchIds] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setContentMatchIds(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void searchThreadIds(q).then((ids) => {
+        if (!cancelled) {
+          setContentMatchIds(new Set(ids));
+        }
+      });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, threads]);
 
   useEffect(() => {
     if (!isMobileOpen) return;
@@ -115,9 +136,9 @@ export function ChatHistorySidebar({
     if (!q) return threads;
     return threads.filter((t) => {
       const hay = `${t.title} ${t.lastDomainLabel ?? ""}`.toLowerCase();
-      return hay.includes(q);
+      return hay.includes(q) || (contentMatchIds?.has(t.id) ?? false);
     });
-  }, [threads, searchQuery]);
+  }, [threads, searchQuery, contentMatchIds]);
 
   const groupedThreads = useMemo(() => {
     const now = Date.now();

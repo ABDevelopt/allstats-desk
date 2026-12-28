@@ -698,7 +698,7 @@ export function ResultPanel({
             </h2>
             <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
               Kirim pertanyaan di panel percakapan untuk menampilkan tabel statistik terstruktur,
-              grafik tren, kartu publikasi atau BRS, serta tautan sitasi resmi ke bps.go.id.
+              grafik tren, kartu publikasi atau BRS, serta tautan sitasi ke bps.go.id.
             </p>
           </div>
         ) : (

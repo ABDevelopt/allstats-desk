@@ -126,3 +126,46 @@ export function consumeInternalQueryNavigation(query: string): boolean {
     return false;
   }
 }
+
+const TRUSTED_PORTAL_ORIGINS = new Set([
+  "https://bpsppu.com",
+  "https://www.bpsppu.com",
+]);
+
+/**
+ * Checks whether an external `/?q=...` handoff originated from a trusted portal origin
+ * (`https://bpsppu.com` or `https://www.bpsppu.com`, plus localhost in development).
+ */
+export function isTrustedExternalQueryReferrer(referrer?: string): boolean {
+  const raw =
+    referrer !== undefined
+      ? referrer
+      : typeof document !== "undefined"
+        ? document.referrer
+        : "";
+  const trimmed = raw.trim();
+  if (!trimmed || CONTROL_CHAR_REGEX.test(trimmed)) return false;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  if (parsed.username !== "" || parsed.password !== "") return false;
+
+  if (TRUSTED_PORTAL_ORIGINS.has(parsed.origin.toLowerCase())) {
+    return true;
+  }
+
+  if (
+    process.env.NODE_ENV === "development" &&
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+  ) {
+    return true;
+  }
+
+  return false;
+}

@@ -1,6 +1,14 @@
 "use client";
 
-import { ViewTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ViewTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -48,6 +56,7 @@ import {
 import { EMIL_EASE, EMIL_SPRING } from "@/lib/motion";
 import {
   consumeInternalQueryNavigation,
+  isTrustedExternalQueryReferrer,
   sanitizeBpsHref,
 } from "@/lib/security/client-url";
 import {
@@ -91,6 +100,7 @@ const MAX_THREAD_MESSAGES = 60;
 const MAX_HISTORY_MESSAGES = 6;
 const MAX_HISTORY_ASSISTANT_CHARS = 1200;
 const MAX_QUERY_PARAM_CHARS = 2000;
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 function createMessageId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -156,6 +166,7 @@ export default function HomePage() {
   const [historyToken, setHistoryToken] = useState<string | null>(null);
   const [typingMessageId, setTypingMessageId] = useState<string | null>(null);
   const [hasHydratedStorage, setHasHydratedStorage] = useState(false);
+  const [isPendingPortalHandoff, setIsPendingPortalHandoff] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [liveProgressEvents, setLiveProgressEvents] = useState<AgentProgressEvent[]>([]);
   const [heroInput, setHeroInput] = useState("");
@@ -311,6 +322,19 @@ export default function HomePage() {
     }
   }, []);
 
+  useIsomorphicLayoutEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawQ = params.get("q")?.trim();
+    if (
+      rawQ &&
+      rawQ.length <= 500 &&
+      params.get("source") === "bpsppu" &&
+      isTrustedExternalQueryReferrer()
+    ) {
+      setIsPendingPortalHandoff(true);
+    }
+  }, []);
+
   const didRunQueryParamRef = useRef(false);
   useEffect(() => {
     if (!hasHydratedStorage || didRunQueryParamRef.current) return;
@@ -329,7 +353,13 @@ export default function HomePage() {
         setPreserveResultTab(true);
         setActiveResultTab(validTab);
       }
-      if (consumeInternalQueryNavigation(q)) {
+      const isTrustedPortalHandoff =
+        params.get("source") === "bpsppu" &&
+        q.length <= 500 &&
+        isTrustedExternalQueryReferrer();
+
+      setIsPendingPortalHandoff(false);
+      if (consumeInternalQueryNavigation(q) || isTrustedPortalHandoff) {
         void handleSendMessage(q);
       } else if (messages.length > 0) {
         setPendingChatDraft(q);
@@ -344,6 +374,10 @@ export default function HomePage() {
         });
       }
       return;
+    }
+
+    if (params.has("theme") || params.has("source")) {
+      window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash}`);
     }
 
     try {
@@ -1094,7 +1128,7 @@ export default function HomePage() {
     };
   }, [isLoading, isResultPanelMaximized, messages.length]);
 
-  const isLanding = messages.length === 0 && !isLoading;
+  const isLanding = messages.length === 0 && !isLoading && !isPendingPortalHandoff;
   const shouldAnimate = animateStage && !prefersReducedMotion;
 
   return (
@@ -1265,6 +1299,27 @@ export default function HomePage() {
               isLanding ? "" : "pointer-events-none"
             }`}
           >
+          <a
+            href="https://bpsppu.com"
+            className={`absolute top-2.5 left-16 z-30 inline-flex min-h-[44px] items-center gap-2 rounded-[8px] px-1.5 text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)] transition hover:opacity-80 motion-reduce:transition-none sm:text-sm lg:left-4 ${FOCUS}`}
+          >
+            <img
+              src="/assets/logo-bps-black.png"
+              alt="Logo BPS"
+              width={661}
+              height={512}
+              className="h-6 w-auto shrink-0 dark:hidden"
+            />
+            <img
+              src="/assets/logo-bps-white.png"
+              alt="Logo BPS"
+              width={661}
+              height={512}
+              className="hidden h-6 w-auto shrink-0 dark:block"
+            />
+            <span>BPS PPU</span>
+          </a>
+
           <div className="relative z-10 mx-auto my-auto flex w-full max-w-[880px] flex-col px-4 pt-[calc(3.75rem+env(safe-area-inset-top))] pb-3 sm:px-8 sm:pt-12 sm:pb-12">
             {/* Editorial Greeting & Bespoke AllStats Search Prism Brand Mark */}
             <div className="mb-4 text-center sm:mb-8">
@@ -1291,7 +1346,7 @@ export default function HomePage() {
               }`}
             >
               <div ref={heroSlashMenu.containerRef} className="relative">
-                <div className="allstats-prompt-aurora-shell shadow-[0_8px_28px_rgba(0,43,106,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.5)]">
+                <div className="allstats-prompt-aurora-shell allstats-search-dock-vt shadow-[0_8px_28px_rgba(0,43,106,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.5)]">
                   <div className="allstats-prompt-aurora-glow" aria-hidden="true" />
                   <div className="allstats-prompt-aurora-ring" aria-hidden="true" />
                   <div className="relative z-10 rounded-[23px] bg-[var(--bg-surface)] px-4 pt-3.5 pb-3 sm:px-6 sm:pt-5 sm:pb-4">

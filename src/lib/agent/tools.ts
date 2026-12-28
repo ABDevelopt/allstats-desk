@@ -1,7 +1,12 @@
 import { Type, type FunctionDeclaration } from "@google/genai";
 import { isSafeBpsHttpsUrl } from "@/lib/security/client-url";
 import { resolveDomainFromQuery } from "@/lib/bps/domain-resolver";
-import { getBpsConceptById, resolveBpsOntology } from "@/lib/bps/ontology";
+import {
+  getBpsConceptById,
+  getDimensionProfileForConcept,
+  getDisseminationForConcept,
+  resolveBpsOntology,
+} from "@/lib/bps/ontology";
 import {
   lookupBpsKnowledge,
   parseClassificationQuery,
@@ -840,24 +845,51 @@ export async function executeAgentTool(
       return {
         activated: resolved.activated,
         expandedKeywords: resolved.expandedKeywords,
-        matches: resolved.matches.map((m) => ({
-          id: m.concept.id,
-          prefLabel: m.concept.prefLabel,
-          acronyms: m.concept.acronyms,
-          score: m.score,
-          matchType: m.matchType,
-          catalogKeywords: m.concept.catalogKeywords,
-          plainDefinition: m.concept.plainDefinition,
-          disambiguation: m.concept.disambiguation ?? null,
-          unit: m.concept.unit ?? null,
-          sourceSurvey: m.concept.sourceSurvey ?? null,
-          components: (m.concept.components ?? [])
-            .map((cid) => getBpsConceptById(cid)?.prefLabel)
-            .filter(Boolean),
-          confusedWith: (m.concept.confusedWith ?? [])
-            .map((cid) => getBpsConceptById(cid)?.prefLabel)
-            .filter(Boolean),
-        })),
+        matches: resolved.matches.map((m) => {
+          const dissem = getDisseminationForConcept(m.concept.id);
+          const dim =
+            m.concept.entityKind === "activity"
+              ? null
+              : getDimensionProfileForConcept(m.concept.id);
+          return {
+            id: m.concept.id,
+            prefLabel: m.concept.prefLabel,
+            acronyms: m.concept.acronyms,
+            score: m.score,
+            matchType: m.matchType,
+            catalogKeywords: m.concept.catalogKeywords,
+            plainDefinition: m.concept.plainDefinition,
+            disambiguation: m.concept.disambiguation ?? null,
+            unit: m.concept.unit ?? null,
+            sourceSurvey: m.concept.sourceSurvey ?? null,
+            ...(dissem
+              ? {
+                  dissemination: {
+                    survey: dissem.survey,
+                    publicationSeries: dissem.publicationSeries,
+                    tableKeywords: dissem.tables,
+                    ...(dissem.url ? { referenceUrl: dissem.url } : {}),
+                  },
+                }
+              : {}),
+            ...(dim
+              ? {
+                  dimensions: {
+                    frequencies: dim.frequencies,
+                    ...(dim.semiannualPeriods ? { semiannualPeriods: dim.semiannualPeriods } : {}),
+                    ...(dim.basisChoices ? { basisChoices: dim.basisChoices } : {}),
+                    regionScope: dim.regionScope,
+                  },
+                }
+              : {}),
+            components: (m.concept.components ?? [])
+              .map((cid) => getBpsConceptById(cid)?.prefLabel)
+              .filter(Boolean),
+            confusedWith: (m.concept.confusedWith ?? [])
+              .map((cid) => getBpsConceptById(cid)?.prefLabel)
+              .filter(Boolean),
+          };
+        }),
         relatedConcepts: resolved.relatedConcepts.map((r) => ({
           id: r.id,
           prefLabel: r.prefLabel,

@@ -40,6 +40,10 @@ import {
   KBLI_EVERYDAY_CASES,
   KBJI_EVERYDAY_CASES,
 } from "@/lib/bps/ontology/learning-guides";
+import {
+  getDimensionProfileForConcept,
+  getDisseminationForConcept,
+} from "@/lib/bps/ontology/dissemination";
 
 const OntologyGraph3D = dynamic(
   () => import("@/components/OntologyGraph3D").then((m) => m.OntologyGraph3D),
@@ -714,6 +718,13 @@ export function OntologyExplorer({
   }, [selectedNode]);
 
   const selectedGuide = selectedNode ? CONCEPT_READING_GUIDES[selectedNode.id] : undefined;
+  const selectedDissemination = selectedNode
+    ? getDisseminationForConcept(selectedNode.id)
+    : undefined;
+  const selectedDimensions =
+    selectedNode && selectedNode.entityKind !== "activity"
+      ? getDimensionProfileForConcept(selectedNode.id)
+      : null;
 
   const filteredKbliCats = useMemo(() => {
     const q = kbliFilter.trim().toLowerCase();
@@ -1057,6 +1068,109 @@ export function OntologyExplorer({
                           </dd>
                         </div>
                       </dl>
+                    )}
+
+                    {selectedDissemination && (
+                      <div className="space-y-3 rounded-[12px] bg-[var(--bg-app)] p-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+                        <span className="block font-semibold text-[var(--text-primary)]">
+                          Publikasi, tabel, dan cakupan
+                        </span>
+
+                        {selectedNode.entityKind !== "activity" && (
+                          <div>
+                            <span className="font-medium text-[var(--text-primary)]">
+                              Survei / kegiatan:{" "}
+                            </span>
+                            {selectedDissemination.activityId &&
+                            nodeMap.has(selectedDissemination.activityId) ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedId(selectedDissemination.activityId!)}
+                                className="cursor-pointer font-medium text-[#003c80] underline decoration-[#003c80]/40 underline-offset-2 hover:text-[#002b6a] dark:text-sky-300"
+                              >
+                                {selectedDissemination.survey}
+                              </button>
+                            ) : (
+                              <span>{selectedDissemination.survey}</span>
+                            )}
+                          </div>
+                        )}
+
+                        <div>
+                          <span className="block font-medium text-[var(--text-primary)]">
+                            {selectedNode.entityKind === "activity"
+                              ? "Dipublikasikan ke:"
+                              : "Seri publikasi dan BRS:"}
+                          </span>
+                          <ul className="mt-1 list-disc space-y-1 pl-4">
+                            {selectedDissemination.publicationSeries.map((pub) => (
+                              <li key={pub}>{pub}</li>
+                            ))}
+                          </ul>
+                          {selectedDissemination.url && (
+                            <a
+                              href={selectedDissemination.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-2 inline-flex min-h-[36px] items-center gap-1.5 font-medium text-[#003c80] underline decoration-[#003c80]/40 underline-offset-2 hover:text-[#002b6a] dark:text-sky-300"
+                            >
+                              <span className="line-clamp-1">{selectedDissemination.title}</span>
+                              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            </a>
+                          )}
+                        </div>
+
+                        {selectedDissemination.tables.length > 0 && (
+                          <div className="border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+                            <span className="mb-1.5 block font-medium text-[var(--text-primary)]">
+                              Pola tabel terkait:
+                            </span>
+                            <div className="flex flex-col gap-1.5">
+                              {selectedDissemination.tables.slice(0, 3).map((tbl) => (
+                                <OntologyQueryAction
+                                  key={tbl}
+                                  query={tbl}
+                                  onAskQuery={onAskQuery}
+                                  className="inline-flex min-h-[38px] items-center gap-2 rounded-[8px] bg-[var(--bg-surface)] px-3 py-1.5 text-left text-xs text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)]"
+                                >
+                                  <Search
+                                    className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="leading-snug">{tbl}</span>
+                                </OntologyQueryAction>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {selectedDimensions && (
+                          <p className="border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+                            <span className="font-medium text-[var(--text-primary)]">
+                              Dimensi:{" "}
+                            </span>
+                            {[
+                              selectedDimensions.frequencies
+                                .map((f) =>
+                                  f === "monthly"
+                                    ? "Bulanan"
+                                    : f === "quarterly"
+                                      ? "Triwulanan"
+                                      : f === "semiannual"
+                                        ? `Semesteran (${selectedDimensions.semiannualPeriods?.join("/") ?? ""})`
+                                        : "Tahunan",
+                                )
+                                .join(" / "),
+                              selectedDimensions.basisChoices?.length
+                                ? selectedDimensions.basisChoices.join(", ")
+                                : "",
+                              selectedDimensions.regionScope,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        )}
+                      </div>
                     )}
 
                     {selectedOtherTerms.length > 0 && (

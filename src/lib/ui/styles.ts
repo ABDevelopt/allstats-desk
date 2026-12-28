@@ -92,9 +92,9 @@ export const LIST_ROW =
 /* ---------- Bilah atas (Minimalis ala Antigravity) ---------- */
 
 export const HEADER_BAR =
-  "sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-app)]/85 pt-[env(safe-area-inset-top)] text-[var(--text-primary)] backdrop-blur-md transition-colors duration-200";
+  "sticky top-0 z-40 border-0 bg-[var(--bg-app)]/82 pt-[env(safe-area-inset-top)] text-[var(--text-primary)] backdrop-blur-xl transition-colors duration-200";
 export const HEADER_INNER_BASE =
-  "mx-auto flex h-12 items-center justify-between gap-2 px-3.5 sm:h-[52px] sm:gap-4 sm:px-6 lg:px-8";
+  "mx-auto flex h-[56px] items-center justify-between gap-2 px-3.5 sm:gap-4 sm:px-6 lg:px-8";
 export const HEADER_BTN =
   "inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-elevated)]/80 hover:text-[var(--text-primary)] motion-reduce:transition-none sm:px-3 " +
   FOCUS;

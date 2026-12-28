@@ -484,7 +484,7 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
         </p>
         <p className="mt-1 max-w-md text-xs text-[var(--text-secondary)]">
           Ajukan pertanyaan tentang publikasi statistik, Berita Resmi Statistik (BRS), atau
-          indikator makro untuk menampilkan daftar dokumen resmi BPS di sini.
+          indikator makro untuk menampilkan daftar dokumen BPS di sini.
         </p>
       </div>
     );

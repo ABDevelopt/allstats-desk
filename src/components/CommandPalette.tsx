@@ -22,6 +22,7 @@ import { SLASH_SKILLS } from "@/lib/agent/slash-skills";
 import {
   ACTIVE_THREAD_SESSION_KEY,
   listThreads,
+  searchThreadIds,
   type ChatThreadRecord,
 } from "@/lib/chat/history-db";
 import type { BpsConceptNode } from "@/lib/bps/ontology/types";
@@ -86,6 +87,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [threads, setThreads] = useState<ChatThreadRecord[]>([]);
+  const [contentMatchIds, setContentMatchIds] = useState<Set<string> | null>(null);
   const [concepts, setConcepts] = useState<readonly BpsConceptNode[]>([]);
   const [isDark, setIsDark] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -339,8 +341,38 @@ export function CommandPalette() {
       return [...actionItems, ...threadItems, ...slashItems];
     }
 
-    return filterCommandPaletteItems(allEntries, trimmed).slice(0, 20);
-  }, [allEntries, query]);
+    const matchedIds = contentMatchIds;
+    const baseFiltered = filterCommandPaletteItems(allEntries, trimmed);
+    if (!matchedIds || matchedIds.size === 0) {
+      return baseFiltered.slice(0, 20);
+    }
+    const existingIds = new Set(baseFiltered.map((e) => e.id));
+    const extraThreads = allEntries.filter(
+      (e) =>
+        e.group === "Riwayat" &&
+        !existingIds.has(e.id) &&
+        matchedIds.has(e.id.replace(/^thread-/, "")),
+    );
+    return [...baseFiltered, ...extraThreads].slice(0, 20);
+  }, [allEntries, contentMatchIds, query]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!isOpen || !q) {
+      setContentMatchIds(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void searchThreadIds(q).then((ids) => {
+        if (!cancelled) setContentMatchIds(new Set(ids));
+      });
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isOpen, query, threads]);
 
   const safeActiveIndex =
     visibleEntries.length > 0 ? Math.min(activeIndex, visibleEntries.length - 1) : 0;
