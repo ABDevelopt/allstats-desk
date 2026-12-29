@@ -477,22 +477,32 @@ export function guideDataRequest(
   if (!state.year && !state.latest) {
     const now = new Date().getFullYear();
     const yearStep = hasFreqStep ? 3 : 2;
+    const isAnnualOnly =
+      state.frequency === "tahun" ||
+      (dim.frequencies.length === 1 && dim.frequencies[0] === "annual");
+    const yearChoices = isAnnualOnly
+      ? [now - 1, now - 2, now - 3]
+      : [now, now - 1, now - 2];
     return ask(
       yearStep,
       "Tahun berapa yang ingin dilihat?",
       [
-        { label: String(now), value: String(now), recommended: true },
-        { label: String(now - 1), value: String(now - 1) },
-        { label: String(now - 2), value: String(now - 2) },
         {
           label: "Terbaru",
           value: "Terbaru",
-          description: "Ambil tahun terakhir yang tersedia di BPS",
+          description: "Ambil tahun terakhir yang sudah dirilis BPS",
+          recommended: true,
         },
+        ...yearChoices.map((y) => ({ label: String(y), value: String(y) })),
       ],
       {
+        ...(isAnnualOnly
+          ? {
+              hint: "Data tahunan BPS umumnya dirilis pada akhir tahun atau tahun berikutnya.",
+            }
+          : {}),
         allowOther: true,
-        otherPlaceholder: "Ketik tahun lain (mis. 2020)...",
+        otherPlaceholder: `Ketik tahun lain (mis. ${isAnnualOnly ? now : 2020})...`,
         gridColumns: 2,
       },
     );

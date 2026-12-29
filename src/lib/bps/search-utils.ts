@@ -380,8 +380,10 @@ export function extractItemRecencyTimestamp(
 }
 
 function extractItemBestYear(item: Pick<BpsSearchResult, "title" | "date">): number | null {
-  const ts = extractItemRecencyTimestamp(item);
-  return ts > 0 ? Math.floor(ts / 10000) : null;
+  const titleTs = extractItemRecencyTimestamp({ title: item.title });
+  if (titleTs > 0) return Math.floor(titleTs / 10000);
+  const dateTs = extractItemRecencyTimestamp({ title: "", date: item.date });
+  return dateTs > 0 ? Math.floor(dateTs / 10000) : null;
 }
 
 function computeLexicalScore(query: string, title: string, snippet?: string): number {

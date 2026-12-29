@@ -6,6 +6,7 @@ import {
   getInFlightRequestCount,
   normalizeBpsDateParam,
   rankSearchResults,
+  scoreSearchResultStage1,
 } from "../search-utils";
 
 describe("Layer 1: search-utils (Hygiene, Year Extraction, Hybrid Ranker, Resilience)", () => {
@@ -220,6 +221,25 @@ describe("Layer 1: search-utils (Hygiene, Year Extraction, Hybrid Ranker, Resili
         referenceYear: 2026,
       });
       expect(ranked[0].id).toBe("new2026");
+    });
+
+    it("uses title data year instead of release-date year for explicit year scoring", () => {
+      const s = scoreSearchResultStage1(
+        {
+          title: "Indeks Pembangunan Manusia Kota Surabaya 2025",
+          snippet: "Publikasi IPM Kota Surabaya tahun 2025",
+          category: "Publikasi",
+          date: "2026-06-30",
+          domain: "3578",
+        },
+        {
+          query: "Indeks Pembangunan Manusia Kota Surabaya 2026",
+          requestedDomain: "3578",
+          referenceYear: 2026,
+        },
+      );
+      expect(s.detectedYear).toBe(2025);
+      expect(s.recencyScore).toBeLessThan(0.5);
     });
   });
 

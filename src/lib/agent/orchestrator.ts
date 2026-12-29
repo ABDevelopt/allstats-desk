@@ -1990,6 +1990,52 @@ interface FallbackContextInfo {
 const SEARCH_UNAVAILABLE =
   "Pencarian terganggu. Saya belum bisa memastikan ketersediaan data BPS. Silakan coba lagi nanti.";
 
+const YEAR_UNAVAILABLE_NOTICE_RE =
+  /\b(?:belum tersedia|belum dirilis|tidak tersedia|tidak ditemukan|belum dipublikasikan|belum ada data)\b/i;
+
+function hasExplicitYearEvidence(
+  explicitYears: number[],
+  acc: Pick<AgentAccumulator, "tables" | "resources">,
+): boolean {
+  if (explicitYears.length === 0) return true;
+  const patterns = explicitYears.map((y) => new RegExp(`(?<!\\d)${y}(?!\\d)`));
+  const matchesAny = (text: string) => {
+    const cleaned = text
+      .replace(/\b(?:19|20)\d{2}-\d{2}-\d{2}\b/g, " ")
+      .replace(/\b(?:19|20)\d{2}\s*=\s*100\b/g, " ")
+      .replace(/\bseri\s*(?:19|20)\d{2}\b/gi, " ");
+    return patterns.some((re) => re.test(cleaned));
+  };
+
+  for (const table of acc.tables) {
+    if (matchesAny(table.title)) return true;
+    if (table.headers.some((h) => matchesAny(String(h ?? "")))) return true;
+    for (const row of table.rows.slice(0, 40)) {
+      if (row.some((cell) => matchesAny(String(cell ?? "")))) return true;
+    }
+  }
+  for (const res of acc.resources) {
+    // Check title only (not release date, since a 2025 edition can be released in 2026)
+    if (matchesAny(res.title)) return true;
+  }
+  return false;
+}
+
+function prependMissingYearNoticeIfNeeded(
+  answer: string,
+  query: string,
+  acc: Pick<AgentAccumulator, "tables" | "resources">,
+): string {
+  const explicitYears = extractQueryYearFilter(query).explicitYears;
+  if (explicitYears.length === 0) return answer;
+  if (acc.tables.length === 0 && acc.resources.length === 0) return answer;
+  if (hasExplicitYearEvidence(explicitYears, acc)) return answer;
+  const opening = answer.slice(0, 260);
+  if (YEAR_UNAVAILABLE_NOTICE_RE.test(opening)) return answer;
+  const yearsLabel = explicitYears.join(", ");
+  return `> **Catatan ketersediaan tahun:** Data BPS untuk tahun **${yearsLabel}** belum tersedia atau belum dirilis untuk pencarian ini. Berikut data periode terbaru yang tersedia sebagai referensi.\n\n${answer}`;
+}
+
 function buildFallbackAnswer(
   query: string,
   keyword: string,
@@ -2052,6 +2098,16 @@ function buildFallbackAnswer(
 
   const displayKeyword = keyword.trim() || query.trim();
   const sections: string[] = [];
+  const requestedYears = extractQueryYearFilter(query).explicitYears;
+  const missingRequestedYear =
+    requestedYears.length > 0 &&
+    (acc.tables.length > 0 || acc.resources.length > 0) &&
+    !hasExplicitYearEvidence(requestedYears, acc);
+  if (missingRequestedYear) {
+    sections.push(
+      `> **Catatan ketersediaan tahun:** Data BPS untuk tahun **${requestedYears.join(", ")}** belum tersedia atau belum dirilis untuk wilayah **${domainLabel}**. Berikut data periode terbaru yang tersedia sebagai referensi.`,
+    );
+  }
   sections.push(
     displayKeyword
       ? `Hasil penelusuran data BPS untuk wilayah **${domainLabel}** dengan kata kunci **"${displayKeyword}"**:`
@@ -5698,6 +5754,17 @@ async function runGeminiOrchestrator(
   if (ontologyRes.activated && ontologyRes.promptContext) {
     systemInstructionParts.push(ontologyRes.promptContext);
   }
+  const explicitRequestedYears = extractQueryYearFilter(topicQuery).explicitYears;
+  if (explicitRequestedYears.length > 0) {
+    const yearsLabel = explicitRequestedYears.join(", ");
+    systemInstructionParts.push(
+      `TAHUN DIMINTA SECARA EKSPLISIT (${yearsLabel}): Pengguna secara spesifik meminta data tahun ${yearsLabel}. ` +
+        `JANGAN menyamakan tahun tanggal rilis publikasi (misalnya edisi 2025 yang terbit pada 2026) dengan tahun data ${yearsLabel}. ` +
+        `Jika setelah memeriksa tabel, BRS, dan publikasi BPS data tahun ${yearsLabel} belum tersedia atau belum dirilis, ` +
+        `WAJIB nyatakan dengan tegas di kalimat pertama bahwa data tahun ${yearsLabel} belum tersedia/belum dirilis oleh BPS, ` +
+        `baru kemudian sajikan data tahun terbaru yang benar-benar tersedia sebagai referensi pembanding.`,
+    );
+  }
   if (skill) {
     systemInstructionParts.push(buildSlashSkillSystemDirective(skill));
   }
@@ -6171,6 +6238,10 @@ async function runGeminiOrchestrator(
         finalText = `${finalText}\n\n### ${heading}\n${lines.join("\n")}`;
       }
     }
+  }
+
+  if (finalText) {
+    finalText = prependMissingYearNoticeIfNeeded(finalText, topicQuery, acc);
   }
 
   emitProgress(

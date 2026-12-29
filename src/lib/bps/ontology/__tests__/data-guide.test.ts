@@ -67,6 +67,23 @@ describe("Ontology Data Guide: Option A Clarification & Dissemination Chain", ()
       /Nilai Tukar Petani Jawa Timur Juni 2025/i,
     );
     expect(chat("IPM", "Kaltim", "2025")).toMatch(/Indeks Pembangunan Manusia Kalimantan Timur 2025/i);
+
+    // Annual-only indicators recommend "Terbaru" first and completed prior years instead of unreleased current year
+    const ipmStep1 = guideDataRequest("IPM");
+    const ipmYearStep =
+      ipmStep1 && typeof ipmStep1 !== "string"
+        ? guideDataRequest("surabaya", ipmStep1.workingMemory)
+        : undefined;
+    expect(ipmYearStep && typeof ipmYearStep !== "string").toBe(true);
+    if (ipmYearStep && typeof ipmYearStep !== "string") {
+      const now = new Date().getFullYear();
+      const values = ipmYearStep.clarification?.options.map((o) => o.value) ?? [];
+      expect(values[0]).toBe("Terbaru");
+      expect(ipmYearStep.clarification?.options[0]?.recommended).toBe(true);
+      expect(values).toContain(String(now - 1));
+      expect(values).not.toContain(String(now));
+      expect(ipmYearStep.clarification?.allowOther).toBe(true);
+    }
   });
 
   it("navigates from indicators or surveys to publication series and table patterns", () => {

@@ -129,6 +129,31 @@ describe("publication-match", () => {
     ];
 
     expect(findDirectPublicationMatch("Profil Anak Usia Dini 2026", resources)).toBeNull();
+
+    // A 2025 edition released in 2026 must NOT match an explicit 2026 request
+    const ipm2025ReleasedIn2026: BpsResourceItem[] = [
+      makePub({
+        id: "ipm-sby-2025",
+        title: "Indeks Pembangunan Manusia Kota Surabaya 2025",
+        domain: "3578",
+        domainName: "Kota Surabaya",
+        date: "2026-06-30",
+        officialUrl:
+          "https://surabayakota.bps.go.id/id/publication/2026/06/30/b080a4eff4ac219cbc07c94e/indeks-pembangunan-manusia-kota-surabaya-2025.html",
+      }),
+    ];
+    expect(
+      findDirectPublicationMatch(
+        "Indeks Pembangunan Manusia Kota Surabaya 2026",
+        ipm2025ReleasedIn2026,
+      ),
+    ).toBeNull();
+    expect(
+      findDirectPublicationMatch(
+        "Indeks Pembangunan Manusia Kota Surabaya 2025",
+        ipm2025ReleasedIn2026,
+      )?.id,
+    ).toBe("ipm-sby-2025");
   });
 
   it("returns null for broad topic searches, quantitative indicator queries, and non-publication skills", () => {

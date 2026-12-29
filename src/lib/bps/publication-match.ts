@@ -273,15 +273,17 @@ export function scorePublicationMatch(
   const queryYears = extractYears(cleanQuery);
   const titleYears = extractYears(item.title);
   const dateYears = extractYears(item.date ?? "");
-  const pubYears = Array.from(new Set([...titleYears, ...dateYears])).sort((a, b) => b - a);
-  const bestYear = pubYears[0] ?? 0;
+  const effectiveYears = titleYears.length > 0 ? titleYears : dateYears;
+  const bestYear = [...effectiveYears].sort((a, b) => b - a)[0] ?? 0;
   const bestDateKey = extractItemRecencyTimestamp({ title: item.title, date: item.date });
 
+  // Prefer edition/data year(s) in the title over release date so a 2025 edition
+  // published in 2026 never masquerades as a 2026 match.
   let yearStatus: "exact" | "none" | "mismatch" = "none";
   if (queryYears.length > 0) {
-    if (queryYears.some((y) => titleYears.includes(y) || dateYears.includes(y))) {
+    if (queryYears.some((y) => effectiveYears.includes(y))) {
       yearStatus = "exact";
-    } else if (pubYears.length > 0) {
+    } else if (effectiveYears.length > 0) {
       yearStatus = "mismatch";
     }
   }
