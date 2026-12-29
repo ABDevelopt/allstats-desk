@@ -500,9 +500,12 @@ function isFooterNoteRow(row: string[], meta?: GridRowMeta): boolean {
       first
     );
   if (!looksLikeNotePrefix) return false;
-  // Footer notes span the row (single value repeated) or only occupy the first cell
+  // Footer notes span the row (single value repeated), occupy only cell 0, or split into 2-3 cells ("Sumber :" | "BPS...")
   const distinct = new Set(nonEmpty.map((v) => v.toLowerCase()));
-  return distinct.size === 1 || Boolean(meta?.isSingleValueAcrossRow) || nonEmpty.length === 1;
+  if (distinct.size === 1 || Boolean(meta?.isSingleValueAcrossRow) || nonEmpty.length === 1) {
+    return true;
+  }
+  return distinct.size <= 3 && !hasMeasurementValuesInDataCols(row);
 }
 
 const BILINGUAL_HEADER_PAIRS: Record<string, string[]> = {
@@ -542,6 +545,12 @@ const BILINGUAL_HEADER_PAIRS: Record<string, string[]> = {
   bulanan: ["month-to-month", "m-to-m", "mtm", "monthly"],
   kumulatif: ["year-to-date", "y-to-d", "ytd", "cumulative"],
   tahunan: ["year-on-year", "y-on-y", "yoy", "annual"],
+  "garis kemiskinan": ["poverty line"],
+  "garis kemiskinan (rp)": ["poverty line (rupiah)", "poverty line (rp)", "poverty line"],
+  "penduduk miskin": ["poor people", "poor population", "number of poor people"],
+  "jumlah penduduk miskin": ["number of poor people", "poor population"],
+  "persentase penduduk miskin": ["percentage of poor people", "poverty rate"],
+  "(rp)": ["(rupiah)", "(idr)"],
 };
 
 function normalizeBilingualKey(text: string): string {
@@ -602,6 +611,34 @@ export interface ParsedBpsHtmlTable {
   notes?: string;
 }
 
+function isLeadingTitleBannerRow(
+  row: string[],
+  meta: GridRowMeta,
+  hasBannerAlready: boolean,
+): boolean {
+  if (meta.isEmpty || meta.isSingleValueAcrossRow) return true;
+  const distinct = Array.from(
+    new Set(row.map((c) => c.trim()).filter(Boolean)),
+  );
+  if (distinct.length === 0) return true;
+  if (distinct.length <= 2) {
+    const first = distinct[0];
+    // Classic BPS Excel export 2-cell banner: "Tabel | Garis Kemiskinan..." or "Table 4.1 | Poverty Line..."
+    if (/^(?:tabel|table)(?:\s+[0-9]+(?:\.[0-9]+)*[a-z]?)?\s*:?$/i.test(first)) {
+      return true;
+    }
+    // Continuation banner line (e.g. bilingual subtitle wrapped across 2 merged cells)
+    if (
+      hasBannerAlready &&
+      !hasMeasurementValuesInDataCols(row) &&
+      distinct.some((text) => text.length >= 28)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function parseGridBlock(
   allGrid: string[][],
   allMetas: GridRowMeta[],
@@ -634,14 +671,24 @@ function parseGridBlock(
       (m) => !m.isEmpty && !m.isSingleValueAcrossRow
     );
 
-    // 1. Skip leading blank rows and full-width title/subtitle banner rows
+    // 1. Skip leading blank rows and title/subtitle banner rows (both single-cell and 2-cell "Tabel | Title" Excel exports)
     let headerStart = 0;
     while (
       headerStart < allGrid.length - 1 &&
       (allMetas[headerStart].isEmpty ||
-        (hasMultiValueRow && allMetas[headerStart].isSingleValueAcrossRow))
+        (hasMultiValueRow &&
+          isLeadingTitleBannerRow(
+            allGrid[headerStart],
+            allMetas[headerStart],
+            Boolean(bannerTitle),
+          )))
     ) {
-      const candidateTitle = allGrid[headerStart].find((c) => c.trim())?.trim();
+      const distinctVals = Array.from(
+        new Set(allGrid[headerStart].map((c) => c.trim()).filter(Boolean)),
+      );
+      const candidateTitle = distinctVals.find(
+        (v) => !/^(?:tabel|table)(?:\s+[0-9]+(?:\.[0-9]+)*[a-z]?)?\s*:?$/i.test(v),
+      ) ?? distinctVals[0];
       if (candidateTitle && !bannerTitle) bannerTitle = candidateTitle;
       headerStart++;
     }
@@ -799,8 +846,26 @@ function parseGridBlock(
       continue;
     }
 
+    // Collapse adjacent columns that are 100% identical across all body rows AND share the same header
+    // (artifact of Excel-exported BPS static tables using uniform colspan="2"/"3" layout grids).
+    const candidateHeader = parts.length > 0 ? parts.join(" - ") : "";
+    if (keptColIndices.length > 0) {
+      const prevCol = keptColIndices[keptColIndices.length - 1];
+      const prevHeader = rawHeaders[rawHeaders.length - 1] ?? "";
+      const sameHeaderOrEmpty =
+        candidateHeader === "" ||
+        candidateHeader.toLowerCase() === prevHeader.toLowerCase() ||
+        headerGrid.every((row) => (row[c] ?? "").trim() === (row[prevCol] ?? "").trim());
+      const identicalBody =
+        bodyGrid.length > 0 &&
+        bodyGrid.every((row) => (row[c] ?? "").trim() === (row[prevCol] ?? "").trim());
+      if (sameHeaderOrEmpty && identicalBody) {
+        continue;
+      }
+    }
+
     keptColIndices.push(c);
-    rawHeaders.push(parts.length > 0 ? parts.join(" - ") : `Kolom ${keptColIndices.length}`);
+    rawHeaders.push(candidateHeader || `Kolom ${keptColIndices.length}`);
   }
 
   if (keptColIndices.length === 0) {
@@ -2093,7 +2158,11 @@ export async function getDynamicData(
   }
 
   const thAttempts = resolvedTh
-    ? [resolvedTh, ...(recentIds.length > 2 ? [recentIds.slice(0, 2).join(";")] : [])]
+    ? [
+        resolvedTh,
+        ...(recentIds.length > 2 ? [recentIds.slice(0, 2).join(";")] : []),
+        ...(!opts.th?.trim() ? [undefined] : []),
+      ]
     : [undefined];
 
   let raw: RawDynamicDataResponse | null = null;

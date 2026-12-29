@@ -1146,22 +1146,63 @@ function escapeMarkdownCell(val: string | number | null | undefined): string {
     .trim();
 }
 
+function extractLeadingYearCell(val: string | number | null | undefined): number | null {
+  if (val === null || val === undefined) return null;
+  const match = String(val).trim().match(/^(19\d{2}|20\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  return year >= 1970 && year <= 2035 ? year : null;
+}
+
 function formatMarkdownTablePreview(
   table: AgentAccumulator["tables"][number],
   maxCols = 6,
   maxRows = 8,
 ): string {
   if (!table.headers.length || !table.rows.length) return "";
-  const colCount = Math.min(table.headers.length, maxCols);
-  const headers = table.headers.slice(0, colCount).map(escapeMarkdownCell);
+
+  // When headers after stub col 0 are ascending chronological years, keep stub + newest year columns
+  let colIndices: number[];
+  if (table.headers.length > maxCols) {
+    const trailingYears = table.headers
+      .slice(1)
+      .map((h) => extractLeadingYearCell(h));
+    const validTrailing = trailingYears.filter((y): y is number => y !== null);
+    const isAscendingYearCols =
+      validTrailing.length >= Math.max(3, Math.ceil((table.headers.length - 1) * 0.6)) &&
+      validTrailing[0] < validTrailing[validTrailing.length - 1];
+    if (isAscendingYearCols) {
+      const start = Math.max(1, table.headers.length - (maxCols - 1));
+      colIndices = [0, ...Array.from({ length: table.headers.length - start }, (_, i) => start + i)];
+    } else {
+      colIndices = Array.from({ length: maxCols }, (_, i) => i);
+    }
+  } else {
+    colIndices = Array.from({ length: table.headers.length }, (_, i) => i);
+  }
+
+  // When col 0 is ascending chronological years, preview the newest tail rows instead of the oldest
+  let previewRows = table.rows;
+  let showingLatestTail = false;
+  if (table.rows.length > maxRows) {
+    const col0Years = table.rows.map((r) => extractLeadingYearCell(r[0]));
+    const validCol0 = col0Years.filter((y): y is number => y !== null);
+    const isAscendingYearRows =
+      validCol0.length >= Math.max(3, Math.ceil(table.rows.length * 0.6)) &&
+      validCol0[0] < validCol0[validCol0.length - 1];
+    if (isAscendingYearRows) {
+      previewRows = table.rows.slice(-maxRows);
+      showingLatestTail = true;
+    } else {
+      previewRows = table.rows.slice(0, maxRows);
+    }
+  }
+
+  const headers = colIndices.map((idx) => escapeMarkdownCell(table.headers[idx]));
   const separator = headers.map(() => "---");
-  const body = table.rows
-    .slice(0, maxRows)
-    .map((row) =>
-      headers
-        .map((_, idx) => escapeMarkdownCell(row[idx]))
-        .join(" | "),
-    );
+  const body = previewRows.map((row) =>
+    colIndices.map((idx) => escapeMarkdownCell(row[idx])).join(" | "),
+  );
   const lines = [
     `| ${headers.join(" | ")} |`,
     `| ${separator.join(" | ")} |`,
@@ -1169,7 +1210,9 @@ function formatMarkdownTablePreview(
   ];
   if (table.rows.length > maxRows) {
     lines.push(
-      `\n*(Menampilkan ${maxRows} dari ${table.rows.length} baris; lihat tabel lengkap di tab **Tabel Data**.)*`,
+      showingLatestTail
+        ? `\n*(Menampilkan ${maxRows} baris terbaru dari ${table.rows.length} baris; lihat tabel lengkap di tab **Tabel Data**.)*`
+        : `\n*(Menampilkan ${maxRows} dari ${table.rows.length} baris; lihat tabel lengkap di tab **Tabel Data**.)*`,
     );
   }
   return lines.join("\n");
@@ -1326,9 +1369,21 @@ export function syncAnswerAndResultPanel(
       if (answerDiff !== 0) return answerDiff;
       const relA = scoreTableRelevance(a, query, keyword);
       const relB = scoreTableRelevance(b, query, keyword);
-      if (preferLatest && Math.abs(relB - relA) <= 0.15) {
-        const recDiff = extractTableRecencyKey(b) - extractTableRecencyKey(a);
-        if (recDiff !== 0) return recDiff;
+      if (preferLatest) {
+        const latestA = extractTableLatestYear(a);
+        const latestB = extractTableLatestYear(b);
+        const freshA = latestA >= 2020 && relA >= LOW_TABLE_RELEVANCE_THRESHOLD;
+        const freshB = latestB >= 2020 && relB >= LOW_TABLE_RELEVANCE_THRESHOLD;
+        const staleA = latestA > 0 && latestA < 2020;
+        const staleB = latestB > 0 && latestB < 2020;
+        if (freshA && staleB) return -1;
+        if (freshB && staleA) return 1;
+        if (Math.abs(relB - relA) <= 0.15) {
+          const recDiff = extractTableRecencyKey(b) - extractTableRecencyKey(a);
+          if (recDiff !== 0) return recDiff;
+          const dynPref = Number(b.source === "dynamic") - Number(a.source === "dynamic");
+          if (dynPref !== 0) return dynPref;
+        }
       }
       return relB - relA;
     });
@@ -1751,17 +1806,30 @@ export function isConceptualOnlyQuery(
 }
 
 function extractTableLatestYear(table: BpsTableResult): number {
-  const candidates = [
-    table.updatedAt ?? "",
+  const stripBaseYear = (text: string) =>
+    text
+      .replace(/\b(?:19|20)\d{2}\s*=\s*100\b/gi, " ")
+      .replace(/\bseri\s*(?:19|20)\d{2}\b/gi, " ");
+
+  // Prefer actual data years from title, headers, and col-0 rows over upload/updatedAt timestamp
+  // so a 2011-2019 static table uploaded in 2020-03-13 reports 2019, not 2020.
+  const dataCandidates = [
     table.title ?? "",
     ...(table.headers ?? []),
+    ...(table.rows ?? []).slice(0, 40).map((r) => String(r[0] ?? "")),
   ].join(" ");
-  const cleaned = candidates
-    .replace(/\b(?:19|20)\d{2}\s*=\s*100\b/gi, " ")
-    .replace(/\bseri\s*(?:19|20)\d{2}\b/gi, " ");
-  const matches = cleaned.match(/\b(19\d{2}|20\d{2})\b/g);
-  if (!matches) return 0;
-  return Math.max(...matches.map(Number));
+  const dataMatches = stripBaseYear(dataCandidates).match(/\b(19\d{2}|20\d{2})\b/g);
+  if (dataMatches && dataMatches.length > 0) {
+    return Math.max(...dataMatches.map(Number));
+  }
+
+  const fallbackMatches = stripBaseYear(table.updatedAt ?? "").match(/\b(19\d{2}|20\d{2})\b/g);
+  if (!fallbackMatches) return 0;
+  return Math.max(...fallbackMatches.map(Number));
+}
+
+function getStaleYearCutoff(): number {
+  return Math.max(2022, new Date().getFullYear() - 3);
 }
 
 function areExistingTablesStale(
@@ -1769,11 +1837,12 @@ function areExistingTablesStale(
   query: string,
 ): boolean {
   if (tables.length === 0) return false;
-  // Respect explicit historical year requests (e.g. "IPM 2014")
+  const staleCutoff = getStaleYearCutoff();
+  // Respect explicit historical year requests (e.g. "IPM 2014", "kemiskinan 2019")
   const explicitYears = (query.match(/\b(19\d{2}|20\d{2})\b/g) ?? []).map(Number);
-  if (explicitYears.some((y) => y < 2020)) return false;
+  if (explicitYears.some((y) => y < staleCutoff)) return false;
   const maxYear = Math.max(...tables.map(extractTableLatestYear));
-  return maxYear > 0 && maxYear < 2020;
+  return maxYear > 0 && maxYear < staleCutoff;
 }
 
 /**
@@ -4437,6 +4506,19 @@ async function runFallbackOrchestrator(
       ).catch(() => false)
     : Promise.resolve(false);
 
+  // Strip region name from topicQuery for dynamic variable search while preserving measure qualifiers ("persentase", "jumlah", etc.)
+  const shortDomainName = domain.domain_name
+    .replace(/^(?:Kabupaten|Kota|Provinsi)\s+/i, "")
+    .trim();
+  const dynamicTopicQuery =
+    (shortDomainName
+      ? topicQuery
+          .replace(new RegExp(shortDomainName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), " ")
+          .replace(/\b(?:kabupaten|kota|provinsi|di|tahun)\b/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+      : topicQuery) || searchKeyword;
+
   const [
     staticRes,
     dynRes,
@@ -4451,7 +4533,7 @@ async function runFallbackOrchestrator(
     _didCompare,
   ] = await Promise.allSettled([
     searchStaticTables(webApiDomain, searchKeyword, 1),
-    listDynamicVars(webApiDomain, searchKeyword, 1),
+    listDynamicVars(webApiDomain, dynamicTopicQuery, 1),
     listPublications(webApiDomain, publicationKeyword, 1),
     listPressReleases(webApiDomain, searchKeyword, 1),
     shouldFetchIndicators ? getStrategicIndicators(webApiDomain) : Promise.resolve([]),
@@ -4500,8 +4582,33 @@ async function runFallbackOrchestrator(
   );
   const detailPromises: Promise<void>[] = [];
 
+  const preferLatestFallback = extractQueryYearFilter(effectiveQuery).explicitYears.length === 0;
+
+  // Score candidate titles against the FULL topicQuery (preserving qualifiers like "persentase", "jumlah", "garis")
+  const qualifierTerms = Array.from(
+    new Set(
+      normalizeRelevanceText(topicQuery)
+        .split(" ")
+        .filter((tok) => tok.length >= 3 && !/^\d{4}$/.test(tok)),
+    ),
+  );
+  const scoreCandidateTitle = (title: string, dateHint?: string): number => {
+    const normTitle = normalizeRelevanceText(title);
+    const hits = qualifierTerms.filter((tok) => normTitle.includes(tok)).length;
+    const cov = qualifierTerms.length > 0 ? hits / qualifierTerms.length : 0;
+    const recTs = extractItemRecencyTimestamp({ title, date: dateHint });
+    const recYr = recTs > 0 ? Math.floor(recTs / 10000) : 0;
+    const stalePenalty = preferLatestFallback && recYr > 0 && recYr < 2020 ? -0.45 : 0;
+    const freshBonus = preferLatestFallback && recYr >= 2020 ? Math.min(0.2, (recYr - 2019) * 0.03) : 0;
+    return cov + freshBonus + stalePenalty;
+  };
+
   if (staticRes.status === "fulfilled" && staticRes.value.items.length > 0) {
-    const firstStatic = staticRes.value.items[0];
+    const rankedStaticItems = [...staticRes.value.items].sort(
+      (a, b) =>
+        scoreCandidateTitle(b.title, b.updt_date) - scoreCandidateTitle(a.title, a.updt_date),
+    );
+    const firstStatic = rankedStaticItems[0];
     acc.toolsCalled.push("get_static_table_detail");
     detailPromises.push(
       getStaticTableDetail(webApiDomain, firstStatic.table_id)
@@ -4536,7 +4643,7 @@ async function runFallbackOrchestrator(
     );
 
     // Include remaining relevant static tables from the search list in sources
-    for (const staticItem of staticRes.value.items.slice(0, 15)) {
+    for (const staticItem of rankedStaticItems.slice(0, 15)) {
       const staticUrl =
         pickSpecificBpsUrl((staticItem as { officialUrl?: string }).officialUrl) ??
         buildBpsTableUrl({
@@ -4562,13 +4669,23 @@ async function runFallbackOrchestrator(
   }
 
   if (dynRes.status === "fulfilled" && dynRes.value.items.length > 0) {
-    const firstDyn = dynRes.value.items[0];
+    const rankedDynItems = [...dynRes.value.items].sort(
+      (a, b) =>
+        scoreCandidateTitle(`${b.title} ${b.sub_name ?? ""}`, b.updatedAt) -
+        scoreCandidateTitle(`${a.title} ${a.sub_name ?? ""}`, a.updatedAt),
+    );
     acc.toolsCalled.push("get_dynamic_data");
+    // Try up to top 3 ranked dynamic variables (so if items[0] is empty/unrelated, exact matches like var_id=163 still load)
     detailPromises.push(
-      getDynamicData(webApiDomain, firstDyn.var_id)
-        .then((dynData) => {
-          if (!dynData) return;
+      (async () => {
+        let fetchedDynCount = 0;
+        for (const dynCandidate of rankedDynItems.slice(0, 3)) {
+          if (fetchedDynCount >= 2) break;
+          const dynData = await getDynamicData(webApiDomain, dynCandidate.var_id).catch(() => null);
+          if (!dynData) continue;
           const { table, chart } = dynamicDataToTableAndChart(dynData);
+          if (table.rows.length === 0) continue;
+          fetchedDynCount++;
           if (!acc.tables.some((t) => t.id === table.id && t.source === table.source)) {
             acc.tables.push(table);
           }
@@ -4600,12 +4717,12 @@ async function runFallbackOrchestrator(
               `https://webapi.bps.go.id/v1/api/list/model/data/domain/${dynData.domain}/var/${dynData.varId}/`,
             toolUsed: "get_dynamic_data",
           });
-        })
-        .catch(() => undefined),
+        }
+      })(),
     );
 
     // Include remaining dynamic variables from the search list in sources
-    for (const dynItem of dynRes.value.items.slice(0, 15)) {
+    for (const dynItem of rankedDynItems.slice(0, 15)) {
       const dynUrl = buildBpsTableUrl({
         id: String(dynItem.var_id),
         title: dynItem.title,
@@ -4660,47 +4777,132 @@ async function runFallbackOrchestrator(
     }
   }
 
-  // Escalation Step A: Try Deepsearch CSA/Yearbook table (`tablestatistic`) if primary tables are empty
+  // Escalation Step A: Try Deepsearch table hydration when tables are empty OR only stale pre-2020 static tables exist
+  const needsFreshTableRecovery =
+    acc.tables.length === 0 || areExistingTablesStale(acc.tables, effectiveQuery);
   if (
-    acc.tables.length === 0 &&
+    needsFreshTableRecovery &&
     deepTableRes.status === "fulfilled" &&
     deepTableRes.value.length > 0
   ) {
-    const firstDeepTbl = deepTableRes.value[0];
-    if (firstDeepTbl?.id) {
-      acc.toolsCalled.push("get_yearbook_tables");
-      const targetCsaDomain = /^\d{4}$/.test(firstDeepTbl.domain ?? "")
-        ? firstDeepTbl.domain!
-        : webApiDomain;
-      const csaTbl = await getCsaTableDetail(targetCsaDomain, firstDeepTbl.id).catch(() => null);
-      if (csaTbl) {
-        acc.tables.push(csaTbl);
-        const cleanUrl =
-          pickSpecificBpsUrl(firstDeepTbl.url) ??
-          pickSpecificBpsUrl(csaTbl.officialUrl) ??
-          buildBpsTableUrl({
+    const onlyStale = areExistingTablesStale(acc.tables, effectiveQuery);
+    for (const deepHit of deepTableRes.value.slice(0, 3)) {
+      const parsed = parseBpsTableUrl(deepHit.url);
+      if (parsed?.tablesource === "2") {
+        const dynData = await getDynamicData(parsed.domain, parsed.id).catch(() => null);
+        if (dynData) {
+          const { table, chart } = dynamicDataToTableAndChart(dynData);
+          if (table.rows.length > 0 && (!onlyStale || extractTableLatestYear(table) >= 2020)) {
+            acc.tables.unshift(table);
+            if (chart && !acc.charts.some((c) => c.id === chart.id)) {
+              acc.charts.unshift(chart);
+            }
+            if (!acc.toolsCalled.includes("get_dynamic_data")) {
+              acc.toolsCalled.push("get_dynamic_data");
+            }
+            addCitationUnique(acc, {
+              id: parsed.id,
+              title: table.title,
+              sourceType: "webapi",
+              resourceType: "dynamic",
+              domain: parsed.domain,
+              domainName:
+                dynData.domainName ??
+                deepHit.domainName ??
+                (domainId === "all" ? "Semua Domain BPS" : domain.domain_name),
+              period: dynData.tahun.map((t) => t.label).join(", ") || undefined,
+              ...(pickSpecificBpsUrl(deepHit.url) ? { url: pickSpecificBpsUrl(deepHit.url) } : {}),
+              toolUsed: "get_dynamic_data",
+            });
+            break;
+          }
+        }
+      } else if (deepHit?.id) {
+        acc.toolsCalled.push("get_yearbook_tables");
+        const targetCsaDomain = /^\d{4}$/.test(deepHit.domain ?? "")
+          ? deepHit.domain!
+          : webApiDomain;
+        const csaTbl = await getCsaTableDetail(targetCsaDomain, deepHit.id).catch(() => null);
+        if (csaTbl && (!onlyStale || extractTableLatestYear(csaTbl) >= 2020)) {
+          acc.tables.unshift(csaTbl);
+          const cleanUrl =
+            pickSpecificBpsUrl(deepHit.url) ??
+            pickSpecificBpsUrl(csaTbl.officialUrl) ??
+            buildBpsTableUrl({
+              id: csaTbl.id,
+              title: csaTbl.title,
+              tablesource: csaTbl.source === "yearbook" ? "3" : "1",
+              domain: csaTbl.domain,
+              domainUrl: domain.domain_url,
+            });
+          addCitationUnique(acc, {
             id: csaTbl.id,
             title: csaTbl.title,
-            tablesource: csaTbl.source === "yearbook" ? "3" : "1",
+            sourceType: "webapi",
+            resourceType: "table",
             domain: csaTbl.domain,
-            domainUrl: domain.domain_url,
+            domainName:
+              csaTbl.domainName ??
+              deepHit.domainName ??
+              (domainId === "all" ? "Semua Domain BPS" : domain.domain_name),
+            period: csaTbl.updatedAt,
+            ...(cleanUrl ? { url: cleanUrl } : {}),
+            ...(csaTbl.apiEndpoint ? { apiEndpoint: csaTbl.apiEndpoint } : {}),
+            toolUsed: "get_yearbook_tables",
           });
-        addCitationUnique(acc, {
-          id: csaTbl.id,
-          title: csaTbl.title,
-          sourceType: "webapi",
-          resourceType: "table",
-          domain: csaTbl.domain,
-          domainName:
-            csaTbl.domainName ??
-            firstDeepTbl.domainName ??
-            (domainId === "all" ? "Semua Domain BPS" : domain.domain_name),
-          period: csaTbl.updatedAt,
-          ...(cleanUrl ? { url: cleanUrl } : {}),
-          ...(csaTbl.apiEndpoint ? { apiEndpoint: csaTbl.apiEndpoint } : {}),
-          toolUsed: "get_yearbook_tables",
-        });
+          break;
+        }
       }
+    }
+  }
+
+  // Escalation Step A2: For kabupaten/kota domains with zero fresh tables (e.g. local static table stopped in 2019),
+  // check the parent province's multi-kabupaten dynamic tables (e.g. 6400 Kaltim for 6409 PPU).
+  if (
+    /^\d{4}$/.test(webApiDomain) &&
+    webApiDomain !== "0000" &&
+    !webApiDomain.endsWith("00") &&
+    (acc.tables.length === 0 || areExistingTablesStale(acc.tables, effectiveQuery))
+  ) {
+    const parentProvinceDomain = `${webApiDomain.slice(0, 2)}00`;
+    const provDyn = await searchRankedDynamicVars(
+      parentProvinceDomain,
+      dynamicTopicQuery,
+      1,
+    ).catch(() => ({ items: [], total: 0 }));
+    for (const cand of provDyn.items.slice(0, 4)) {
+      const dynData = await getDynamicData(parentProvinceDomain, cand.var_id).catch(() => null);
+      if (!dynData) continue;
+      const { table, chart } = dynamicDataToTableAndChart(dynData);
+      if (table.rows.length === 0 || extractTableLatestYear(table) < getStaleYearCutoff()) continue;
+      if (!findMatchingRowForRegion(table.rows, domain, true)) continue;
+      acc.tables.unshift(table);
+      if (chart && !acc.charts.some((c) => c.id === chart.id)) {
+        acc.charts.unshift(chart);
+      }
+      if (!acc.toolsCalled.includes("get_dynamic_data")) {
+        acc.toolsCalled.push("get_dynamic_data");
+      }
+      const provUrl =
+        pickSpecificBpsUrl(table.officialUrl) ??
+        buildBpsTableUrl({
+          id: String(dynData.varId),
+          title: dynData.title,
+          tablesource: "2",
+          domain: parentProvinceDomain,
+        });
+      addCitationUnique(acc, {
+        id: String(dynData.varId),
+        title: dynData.title,
+        sourceType: "webapi",
+        resourceType: "dynamic",
+        domain: parentProvinceDomain,
+        domainName: formatRegionLabel(parentProvinceDomain),
+        period: dynData.tahun.map((t) => t.label).join(", ") || undefined,
+        ...(provUrl ? { url: provUrl } : {}),
+        toolUsed: "get_dynamic_data",
+      });
+      break;
     }
   }
 
@@ -5125,9 +5327,21 @@ async function runFallbackOrchestrator(
       }
       const relA = scoreTableRelevance(a, topicQuery, searchKeyword || keyword);
       const relB = scoreTableRelevance(b, topicQuery, searchKeyword || keyword);
-      if (preferLatest && Math.abs(relB - relA) <= 0.2) {
-        const recDiff = extractTableRecencyKey(b) - extractTableRecencyKey(a);
-        if (recDiff !== 0) return recDiff;
+      if (preferLatest) {
+        const latestA = extractTableLatestYear(a);
+        const latestB = extractTableLatestYear(b);
+        const freshA = latestA >= 2020 && relA >= LOW_TABLE_RELEVANCE_THRESHOLD;
+        const freshB = latestB >= 2020 && relB >= LOW_TABLE_RELEVANCE_THRESHOLD;
+        const staleA = latestA > 0 && latestA < 2020;
+        const staleB = latestB > 0 && latestB < 2020;
+        if (freshA && staleB) return -1;
+        if (freshB && staleA) return 1;
+        if (Math.abs(relB - relA) <= 0.2) {
+          const recDiff = extractTableRecencyKey(b) - extractTableRecencyKey(a);
+          if (recDiff !== 0) return recDiff;
+          const dynPref = Number(b.source === "dynamic") - Number(a.source === "dynamic");
+          if (dynPref !== 0) return dynPref;
+        }
       }
       return relB - relA;
     });

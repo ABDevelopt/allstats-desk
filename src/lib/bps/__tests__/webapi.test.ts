@@ -1274,4 +1274,101 @@ describe("webapi", () => {
     const { chart } = dynamicDataToTableAndChart(dyn!);
     expect(chart?.chartType).toBe("area");
   });
+
+  it("strips 2-cell Excel 'Tabel | Title' bilingual banners and collapses duplicate colspan columns in parseBpsHtmlTable", () => {
+    const excelHtml = `
+      <table>
+        <tr>
+          <td colspan="2">Tabel</td>
+          <td></td>
+          <td colspan="5">Garis Kemiskinan dan Penduduk Miskin di Kabupaten Penajam Paser Utara, 2011-2019</td>
+        </tr>
+        <tr>
+          <td colspan="2">Table</td>
+          <td></td>
+          <td colspan="5">Poverty Line and Number of Poor People in Penajam Paser Utara Regency 2011-2019</td>
+        </tr>
+        <tr>
+          <td colspan="3">Tahun</td>
+          <td colspan="2">Garis Kemiskinan (Rp)</td>
+          <td colspan="2">Jumlah Penduduk Miskin</td>
+          <td>Persentase Penduduk Miskin (%)</td>
+        </tr>
+        <tr>
+          <td colspan="3">Years</td>
+          <td colspan="2">Poverty Line</td>
+          <td colspan="2">Number of Poor People</td>
+          <td>Percentage of Poor People (%)</td>
+        </tr>
+        <tr>
+          <td colspan="3">2011</td>
+          <td colspan="2">295 854</td>
+          <td colspan="2">12,50</td>
+          <td>8,24</td>
+        </tr>
+        <tr>
+          <td colspan="3">2019</td>
+          <td colspan="2">468 912</td>
+          <td colspan="2">11,48</td>
+          <td>7,15</td>
+        </tr>
+      </table>
+    `;
+    const parsed = parseBpsHtmlTable(excelHtml);
+    expect(parsed.headers).toHaveLength(4);
+    expect(parsed.headers[0]).toBe("Tahun");
+    expect(parsed.headers[1]).toContain("Garis Kemiskinan");
+    expect(parsed.headers[2]).toContain("Jumlah Penduduk Miskin");
+    expect(parsed.headers[3]).toContain("Persentase Penduduk Miskin");
+    expect(parsed.rows).toHaveLength(2);
+    expect(parsed.rows[0][parsed.headers[0]]).toBe(2011);
+    expect(parsed.rows[1][parsed.headers[0]]).toBe(2019);
+    expect(parsed.rows[1][parsed.headers[3]]).toBe(7.15);
+  });
+
+  it("getDynamicData falls back to unfiltered default when semicolon-joined th returns empty", async () => {
+    const calledUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        calledUrls.push(url);
+        if (url.includes("/model/th/")) {
+          return new Response(
+            JSON.stringify({
+              status: "OK",
+              "data-availability": "available",
+              data: [{ total: 2 }, [{ th_id: 125, th: "2025" }, { th_id: 124, th: "2024" }]],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/th/125;124/")) {
+          return new Response(
+            JSON.stringify({ status: "OK", "data-availability": "list-not-available" }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            status: "OK",
+            "data-availability": "available",
+            var: [{ val: 163, label: "Persentase Penduduk Miskin (Persen)", unit: "Persen" }],
+            vervar: [{ val: 6409, label: "Penajam Paser Utara" }],
+            turvar: [{ val: 0, label: "Tidak ada" }],
+            tahun: [{ val: 125, label: "2025" }],
+            turtahun: [{ val: 0, label: "Tahun" }],
+            datacontent: { "640916301250": 6.89 },
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    const dyn = await getDynamicData("6409", 163, undefined, createEphemeralTestCredential("bps"));
+    expect(dyn).not.toBeNull();
+    expect(dyn?.title).toBe("Persentase Penduduk Miskin (Persen)");
+    expect(dyn?.table?.rows).toEqual([["Penajam Paser Utara", 6.89]]);
+    expect(calledUrls.some((u) => u.includes("/model/data/") && !u.includes("/th/"))).toBe(true);
+  });
 });

@@ -783,11 +783,11 @@ export function OntologyExplorer({
     <>
 
         {/* TAB 1: GRAF KONSEP */}
-        {activeTab === "graph" && (
+        {(embedded || activeTab === "graph") && (
           <section
             id="panel-graph"
-            role="tabpanel"
-            aria-labelledby="tab-graph"
+            role={embedded ? undefined : "tabpanel"}
+            aria-labelledby={embedded ? "embedded-ontology-concept-title" : "tab-graph"}
             className="space-y-5 sm:space-y-6"
           >
             {!embedded && (
@@ -1901,7 +1901,21 @@ export function OntologyExplorer({
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-4 sm:px-5 sm:py-5">
           <div className="space-y-4 sm:space-y-5">
-            {tabButtonsBar}
+            {selectedNode && (
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: groupColor(selectedNode.domain, false) }}
+                  aria-hidden="true"
+                />
+                <h2
+                  id="embedded-ontology-concept-title"
+                  className="min-w-0 truncate text-lg font-semibold leading-snug tracking-tight text-[var(--text-primary)] sm:text-xl"
+                >
+                  {selectedNode.label}
+                </h2>
+              </div>
+            )}
             {explorerPanels}
           </div>
         </div>
