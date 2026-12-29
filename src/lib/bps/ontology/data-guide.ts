@@ -12,6 +12,7 @@ import type {
   AgentClarificationOption,
   AgentOntologyLink,
   AgentResponsePayload,
+  BpsDomain,
 } from "../types";
 import type { ConversationWorkingMemory } from "@/lib/security/history-token";
 
@@ -89,9 +90,36 @@ function findBareIndicatorConcept(bare: string) {
   return candidate;
 }
 
+const NON_REGION_REPLY_RE =
+  /\b(?:batal|cancel|tidak|nggak|gak|enggak|jangan|ganti|berhenti|stop|halo|hai|hello|hi|selamat|terima kasih|makasih|thanks|apa|berapa|bagaimana|mengapa|kenapa|siapa|kapan|di mana|cari|carikan|tampilkan|lihat|bandingkan|publikasi|survei|sensus|tabel|grafik|pdf|brs)\b/i;
+
+function extractFreeformRegionReply(text: string): string | undefined {
+  if (NON_REGION_REPLY_RE.test(text)) return undefined;
+  const stripped = text
+    .replace(/\b(?:19|20)\d{2}\b/g, " ")
+    .replace(
+      /\b(?:terbaru|terakhir|terkini|bulanan|triwulanan|kuartalan|semesteran|tahunan|triwulan|kuartal|semester|y-?on-?y|m-?to-?m|y-?to-?d|q-?to-?q|c-?to-?c|yoy|mtm|ytd|qtq|ctc|adhb|adhk|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|i{1,3}|iv|[1-4])\b/gi,
+      " ",
+    )
+    .replace(/[^a-zA-Z\s.-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!stripped || stripped.length < 3 || stripped.length > 48) return undefined;
+  const words = stripped.split(" ").filter(Boolean);
+  if (words.length === 0 || words.length > 5) return undefined;
+  return words
+    .map((w) =>
+      /^(?:di|dan|ke|dari)$/i.test(w)
+        ? w.toLowerCase()
+        : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(),
+    )
+    .join(" ");
+}
+
 export function guideDataRequest(
   raw: string,
   memory?: ConversationWorkingMemory | null,
+  resolvedDomainOverride?: BpsDomain | null,
 ): AgentResponsePayload | string | undefined {
   const q = raw.trim().replace(/\bdimana\b/gi, "di mana").replace(/[?!.]+$/, "").trim();
   if (
@@ -111,7 +139,10 @@ export function guideDataRequest(
     (sourceQuestion.test(q) && !match
       ? getDisseminationBySurveyQuery(memory?.activeTopic ?? "")
       : undefined);
-  const domain = resolveLocalDomainFromQuery(q).domain;
+  const domain =
+    resolvedDomainOverride && resolvedDomainOverride.domain_id !== "all"
+      ? resolvedDomainOverride
+      : resolveLocalDomainFromQuery(q).domain;
   const year = q.match(/\b(?:19|20)\d{2}\b/)?.[0];
 
   // 1. Peta Survei -> Indikator -> Seri Publikasi/BRS -> Pola Tabel
@@ -207,6 +238,15 @@ export function guideDataRequest(
   const annual = /\btahunan\b/i.test(q);
   const basis = extractConceptBasis(concept.id, q);
 
+  const freeformRegion =
+    !start &&
+    prior &&
+    !prior.region &&
+    domain.domain_id === "all" &&
+    !match
+      ? extractFreeformRegionReply(q)
+      : undefined;
+
   const hasClarificationSignal = Boolean(
     year ||
       part ||
@@ -216,7 +256,8 @@ export function guideDataRequest(
       quarterly ||
       semiannual ||
       annual ||
-      domain.domain_id !== "all",
+      domain.domain_id !== "all" ||
+      freeformRegion,
   );
 
   if (
@@ -230,6 +271,7 @@ export function guideDataRequest(
 
   const state: Pending = start ? { concept: concept.id } : { ...prior! };
   if (domain.domain_id !== "all") state.region = domain.domain_name;
+  else if (freeformRegion) state.region = freeformRegion;
   if (year) state.year = year;
   if (latest && !year) {
     state.latest = true;

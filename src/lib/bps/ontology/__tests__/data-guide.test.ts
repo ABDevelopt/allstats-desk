@@ -32,6 +32,25 @@ describe("Ontology Data Guide: Option A Clarification & Dissemination Chain", ()
     expect(chat("inflasi", "Kaltim November 2025 yoy")).toMatch(/Timur y-on-y November 2025/);
     expect(chat("inflasi", "Indonesia terbaru")).toMatch(/Inflasi Indonesia terbaru/i);
 
+    // Cities outside built-in FALLBACK_DOMAINS (e.g. Banjarmasin) must continue Step 2 cleanly instead of escaping to a generic search
+    const bjmStep1 = guideDataRequest("inflasi");
+    expect(bjmStep1 && typeof bjmStep1 !== "string").toBe(true);
+    const bjmStep2 =
+      bjmStep1 && typeof bjmStep1 !== "string"
+        ? guideDataRequest("banjarmasin", bjmStep1.workingMemory)
+        : undefined;
+    expect(bjmStep2 && typeof bjmStep2 !== "string" && bjmStep2.clarification).toMatchObject({
+      topic: "Inflasi",
+      step: 2,
+      selectedSummary: [{ label: "Wilayah", value: "Banjarmasin" }],
+    });
+    expect(chat("inflasi", "banjarmasin terbaru")).toMatch(/Inflasi Banjarmasin terbaru/i);
+    // Refusal/courtesy replies still exit clarification cleanly
+    if (bjmStep1 && typeof bjmStep1 !== "string") {
+      expect(guideDataRequest("batal", bjmStep1.workingMemory)).toBeUndefined();
+      expect(guideDataRequest("halo", bjmStep1.workingMemory)).toBeUndefined();
+    }
+
     // Structured grill-me clarification card metadata
     const step1 = guideDataRequest("inflasi");
     expect(step1 && typeof step1 !== "string" && step1.clarification).toMatchObject({

@@ -6519,7 +6519,14 @@ export async function runBpsDataAgent(
   options?: AgentRunOptions,
 ): Promise<AgentResponsePayload> {
   throwIfAborted(options?.signal);
-  const guide = guideDataRequest(message, options?.memory);
+  // When awaiting the user's region answer in a clarification step, resolve against all 552 official BPS domains
+  const pendingNeedsRegion = Boolean(
+    options?.memory?.pendingData && !options.memory.pendingData.region,
+  );
+  const resolvedPendingDomain = pendingNeedsRegion
+    ? (await resolveDomainFromQuery(message).catch(() => null))?.domain
+    : undefined;
+  const guide = guideDataRequest(message, options?.memory, resolvedPendingDomain);
   if (guide && typeof guide !== "string") return guide;
   const result = await withSearchHealth(() => guide
     ? runAgent(guide, [], { ...options, memory: null })

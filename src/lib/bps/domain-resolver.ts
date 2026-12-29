@@ -273,7 +273,11 @@ function levelWeight(level?: BpsDomain["level"]): number {
 export function resolveLocalDomainFromQuery(
   query: string
 ): { domain: BpsDomain; matchedTerm?: string } {
-  const allSearchDomains = [ALL_DOMAIN, ...FALLBACK_DOMAINS];
+  const activeDomains =
+    domainCache && domainCache.expiresAt > Date.now()
+      ? domainCache.domains
+      : FALLBACK_DOMAINS;
+  const allSearchDomains = [ALL_DOMAIN, ...activeDomains];
   const normalizedQuery = normalizeText(query);
   if (!normalizedQuery) {
     return { domain: ALL_DOMAIN };
@@ -281,7 +285,7 @@ export function resolveLocalDomainFromQuery(
 
   const codeMatches = query.match(/\b(\d{4})\b/g) ?? [];
   for (const code of codeMatches) {
-    const found = FALLBACK_DOMAINS.find((d) => d.domain_id === code);
+    const found = activeDomains.find((d) => d.domain_id === code);
     if (found) {
       return { domain: found, matchedTerm: code };
     }
@@ -305,7 +309,7 @@ export function resolveLocalDomainFromQuery(
   }
 
   let bestFuzzyMatch: { domain: BpsDomain; term: string; score: number } | null = null;
-  for (const domain of FALLBACK_DOMAINS) {
+  for (const domain of activeDomains) {
     const fullNormalized = normalizeText(domain.domain_name);
     const stripped = stripRegionPrefix(domain.domain_name);
     if (fullNormalized.length >= 3 && containsWholePhrase(normalizedQuery, fullNormalized)) {
