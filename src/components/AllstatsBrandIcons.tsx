@@ -1,8 +1,24 @@
 import type { SVGProps } from "react";
 
+export interface AllstatsPrismPiece {
+  color: string;
+  points: ReadonlyArray<readonly [number, number]>;
+}
+
+/** Exact 15x13 modular isometric grid measured from the official AllStats Search logo. */
+export const ALLSTATS_PRISM_VIEWBOX = { width: 15, height: 13 } as const;
+
+export const ALLSTATS_PRISM_PIECES: ReadonlyArray<AllstatsPrismPiece> = [
+  { color: "#0094DD", points: [[0, 2], [3, 0], [3, 5], [0, 7]] },
+  { color: "#0094DD", points: [[4, 0], [7, 2], [7, 9], [4, 7]] },
+  { color: "#55CD29", points: [[4, 8], [7, 10], [7, 13], [4, 11]] },
+  { color: "#EB891B", points: [[8, 5], [11, 3], [11, 11], [8, 13]] },
+  { color: "#EB891B", points: [[12, 3], [15, 5], [15, 8], [12, 6]] },
+];
+
 /**
  * Vector prism brand mark derived directly from the AllStats Search logo
- * (slanted isometric parallelograms in BPS Blue #0093DD, Green #68B92E, Orange #EC8A1C).
+ * (slanted isometric parallelograms in #0094DD, #55CD29, #EB891B on a 15x13 grid).
  */
 export function AllstatsMark({
   className = "h-8 w-auto",
@@ -11,16 +27,18 @@ export function AllstatsMark({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 68 58"
+      viewBox={`0 0 ${ALLSTATS_PRISM_VIEWBOX.width} ${ALLSTATS_PRISM_VIEWBOX.height}`}
       fill="none"
       className={className}
       {...props}
     >
-      <path d="M2 14L15 5V29L2 38V14Z" fill="#0093DD" />
-      <path d="M19 5L32 14V40L19 31V5Z" fill="#0093DD" />
-      <path d="M19 35L32 44V55L19 46V35Z" fill="#68B92E" />
-      <path d="M36 24L49 15V46L36 55V24Z" fill="#EC8A1C" />
-      <path d="M53 15L66 24V37L53 28V15Z" fill="#EC8A1C" />
+      {ALLSTATS_PRISM_PIECES.map((piece, idx) => (
+        <path
+          key={idx}
+          d={`M${piece.points.map(([x, y]) => `${x} ${y}`).join("L")}Z`}
+          fill={piece.color}
+        />
+      ))}
     </svg>
   );
 }

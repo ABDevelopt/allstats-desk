@@ -1,12 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Loader2 } from "lucide-react";
 import { EMIL_ENTER, EMIL_STAGE_TRANSITION } from "@/lib/motion";
 import type { AgentProgressEvent } from "@/lib/bps/types";
 import { THOUGHT_RAIL } from "@/lib/ui/styles";
 import { AllstatsMark } from "./AllstatsBrandIcons";
+
+const AllstatsPrism3D = dynamic(
+  () => import("./AllstatsPrism3D").then((m) => m.AllstatsPrism3D),
+  {
+    ssr: false,
+    loading: () => <AllstatsMark className="h-6 w-auto" />,
+  },
+);
 
 interface AgentThinkingLoaderProps {
   query?: string;
@@ -85,12 +94,12 @@ export function AgentThinkingLoader({
       className={`${THOUGHT_RAIL} p-4 sm:p-5`}
     >
       <div className="flex items-start gap-3">
-        {/* Bespoke AllStats Search prism mark in hairline chip */}
+        {/* 3D extruded AllStats prism thinking mark in hairline chip */}
         <div
-          className="mt-0.5 flex h-8 w-9 shrink-0 items-center justify-center rounded-[8px] border border-slate-200/80 bg-[var(--bg-surface)] px-1.5 py-1.5 dark:border-slate-800"
+          className="mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-neutral-200/80 bg-[var(--bg-surface)] dark:border-neutral-700/75"
           aria-hidden="true"
         >
-          <AllstatsMark className="h-5 w-auto" />
+          <AllstatsPrism3D size={44} speed={1 + activeIndex * 0.12} />
         </div>
 
         <div className="min-w-0 flex-1 overflow-hidden">
@@ -133,7 +142,7 @@ export function AgentThinkingLoader({
                         ? "bg-[#1f630e]/10 text-[#1f630e] ring-[#1f630e]/25 dark:bg-lime-400/15 dark:text-lime-300 dark:ring-lime-400/30"
                         : isCurrent
                           ? "bg-[#003c80]/10 text-[#003c80] ring-[#003c80]/25 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/30"
-                          : "bg-[var(--bg-surface)] text-[var(--text-secondary)] ring-slate-200/80 dark:ring-slate-700"
+                          : "bg-[var(--bg-surface)] text-[var(--text-secondary)] ring-neutral-200/80 dark:ring-neutral-700"
                     }`}
                   >
                     {isDone ? (
