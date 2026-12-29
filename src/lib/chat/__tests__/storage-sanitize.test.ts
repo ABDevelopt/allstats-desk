@@ -197,4 +197,42 @@ describe("Chat storage sanitization & history helpers", () => {
     expect(sanitizeStoredPayload({ ...base, responseDurationMs: Number.NaN })?.responseDurationMs).toBeUndefined();
     expect(sanitizeStoredPayload({ ...base, responseDurationMs: 999_999 })?.responseDurationMs).toBeUndefined();
   });
+
+  it("preserves assistant feedback values and drops invalid or user-role feedback", () => {
+    const liked = sanitizeStoredMessage({
+      id: "m-a-1",
+      role: "assistant",
+      content: "Ringkasan",
+      createdAt: "2026-12-29T00:00:00Z",
+      feedback: "like",
+    });
+    expect(liked?.feedback).toBe("like");
+
+    const disliked = sanitizeStoredMessage({
+      id: "m-a-2",
+      role: "assistant",
+      content: "Ringkasan",
+      createdAt: "2026-12-29T00:00:00Z",
+      feedback: "dislike",
+    });
+    expect(disliked?.feedback).toBe("dislike");
+
+    const invalid = sanitizeStoredMessage({
+      id: "m-a-3",
+      role: "assistant",
+      content: "Ringkasan",
+      createdAt: "2026-12-29T00:00:00Z",
+      feedback: "love",
+    });
+    expect(invalid?.feedback).toBeUndefined();
+
+    const userMsg = sanitizeStoredMessage({
+      id: "m-u-1",
+      role: "user",
+      content: "Pertanyaan",
+      createdAt: "2026-12-29T00:00:00Z",
+      feedback: "like",
+    });
+    expect(userMsg?.feedback).toBeUndefined();
+  });
 });

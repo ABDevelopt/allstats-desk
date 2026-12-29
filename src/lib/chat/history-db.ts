@@ -45,6 +45,7 @@ export interface ChatMessageRecord {
   createdAt: string;
   order: number;
   isError?: boolean;
+  feedback?: "like" | "dislike";
   hasPayload?: boolean;
   payloadSummary?: string;
 }
@@ -340,6 +341,9 @@ export async function loadThreadSnapshot(
         content: m.content,
         createdAt: m.createdAt,
         ...(m.isError ? { isError: true } : {}),
+        ...(m.role === "assistant" && (m.feedback === "like" || m.feedback === "dislike")
+          ? { feedback: m.feedback }
+          : {}),
         ...(payload ? { payload } : {}),
       };
     });
@@ -403,6 +407,9 @@ async function writeThreadSnapshotTransaction(
       createdAt: msg.createdAt,
       order: index,
       ...(msg.isError ? { isError: true } : {}),
+      ...(msg.role === "assistant" && (msg.feedback === "like" || msg.feedback === "dislike")
+        ? { feedback: msg.feedback }
+        : {}),
       ...(hasPayload ? { hasPayload: true } : {}),
       ...(hasPayload && msg.payload
         ? { payloadSummary: summarizePayloadCompact(msg.payload) }

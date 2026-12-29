@@ -4111,4 +4111,34 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
       if (prevKeys !== undefined) process.env.GEMINI_API_KEYS = prevKeys;
     }
   });
+
+  it("does not leak stale relatedConcepts (e.g. Konsep: Inflasi) into an unrelated concept query like 'apa itu transmigrasi?'", async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Transmigrasi adalah perpindahan penduduk secara sukarela dari wilayah padat ke wilayah kurang padat.",
+    });
+
+    try {
+      const res = await runBpsDataAgent(
+        "apa itu transmigrasi?",
+        [{ id: "u1", role: "user", content: "apa itu inflasi?", createdAt: "2026-12-29T00:00:00Z" }],
+        { memory: { activeTopic: "Inflasi" } },
+      );
+      expect(res.mode).toBe("gemini");
+      expect(res.relatedConcepts).toBeUndefined();
+      expect(res.workingMemory?.activeTopic).toBeUndefined();
+      const callArg = mockGenerateContent.mock.calls[0]?.[0] as {
+        config?: { systemInstruction?: string };
+        contents?: unknown[];
+      };
+      expect(callArg?.config?.systemInstruction ?? "").not.toContain("Indeks Harga Konsumen");
+      expect(callArg?.contents).toHaveLength(1);
+    } finally {
+      if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+      else delete process.env.GEMINI_API_KEY;
+    }
+  });
 });

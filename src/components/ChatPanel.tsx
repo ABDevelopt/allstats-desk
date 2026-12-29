@@ -22,6 +22,8 @@ import {
   RotateCcw,
   Square,
   Table2,
+  ThumbsDown,
+  ThumbsUp,
 } from "lucide-react";
 import { filterSlashSkills, type SlashSkillDef } from "@/lib/agent/slash-skills";
 import {
@@ -318,6 +320,7 @@ interface ChatPanelProps {
   onStopGeneration?: () => void;
   onEditMessage?: (messageId: string, content: string) => void;
   onRegenerateMessage?: (assistantMessageId: string) => void;
+  onFeedbackMessage?: (messageId: string, feedback: "like" | "dislike" | undefined) => void;
   onSelectMessage: (messageId: string) => void;
   onSelectCitation?: (messageId: string) => void;
   onSelectTables?: (messageId: string) => void;
@@ -804,6 +807,7 @@ export function ChatPanel({
   onStopGeneration,
   onEditMessage,
   onRegenerateMessage,
+  onFeedbackMessage,
   onSelectMessage,
   onSelectCitation,
   onSelectTables,
@@ -1354,6 +1358,53 @@ export function ChatPanel({
                       )}
                     </div>
                   )}
+
+                {!isCurrentlyTyping && !msg.isError && msg.payload && onFeedbackMessage && (
+                  <div
+                    className="mt-3 flex items-center gap-0.5"
+                    role="group"
+                    aria-label="Penilaian jawaban"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFeedbackMessage(
+                          msg.id,
+                          msg.feedback === "like" ? undefined : "like",
+                        )
+                      }
+                      aria-label="Suka jawaban ini"
+                      aria-pressed={msg.feedback === "like"}
+                      title="Jawaban membantu"
+                      className={`inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[10px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+                        msg.feedback === "like"
+                          ? "bg-[#eef7e8] text-[#27630a] dark:bg-lime-950/60 dark:text-lime-300"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFeedbackMessage(
+                          msg.id,
+                          msg.feedback === "dislike" ? undefined : "dislike",
+                        )
+                      }
+                      aria-label="Tidak suka jawaban ini"
+                      aria-pressed={msg.feedback === "dislike"}
+                      title="Jawaban kurang membantu"
+                      className={`inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[10px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+                        msg.feedback === "dislike"
+                          ? "bg-[#fff3e6] text-[#9e4700] dark:bg-orange-950/60 dark:text-orange-300"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </div>
             </motion.div>
           );
@@ -1422,15 +1473,8 @@ export function ChatPanel({
               }}
               onKeyDown={handleKeyDown}
               disabled={isLoading}
-              role="combobox"
               aria-autocomplete="list"
-              aria-expanded={slashMenu.isOpen}
               aria-controls={slashMenu.isOpen ? "chat-slash-command-menu" : undefined}
-              aria-activedescendant={
-                slashMenu.isOpen
-                  ? `chat-slash-command-menu-option-${slashMenu.activeIndex}`
-                  : undefined
-              }
               placeholder="Tanyakan statistik BPS atau ketik / untuk perintah..."
               aria-label="Ketik pertanyaan statistik BPS"
               className={`min-h-[54px] max-h-[220px] w-full resize-none overscroll-contain bg-transparent py-1 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/85 focus:outline-none sm:min-h-[64px] sm:text-[15.5px] ${

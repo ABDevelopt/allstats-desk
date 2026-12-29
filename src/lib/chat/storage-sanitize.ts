@@ -576,6 +576,10 @@ export function sanitizeStoredMessage(raw: unknown): ChatMessage | null {
   const content = raw.content.slice(0, maxChars);
   const createdAt = readOptionalString(raw.createdAt, 64) ?? new Date().toISOString();
   const isError = typeof raw.isError === "boolean" ? raw.isError : undefined;
+  const feedback =
+    raw.role === "assistant" && (raw.feedback === "like" || raw.feedback === "dislike")
+      ? raw.feedback
+      : undefined;
   const payload =
     raw.role === "assistant" ? sanitizeStoredPayload(raw.payload) : undefined;
 
@@ -586,5 +590,6 @@ export function sanitizeStoredMessage(raw: unknown): ChatMessage | null {
     createdAt,
     ...(payload ? { payload } : {}),
     ...(isError ? { isError } : {}),
+    ...(feedback ? { feedback } : {}),
   };
 }

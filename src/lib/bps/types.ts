@@ -336,4 +336,5 @@ export interface ChatMessage {
   createdAt: string;
   payload?: AgentResponsePayload;
   isError?: boolean;
+  feedback?: "like" | "dislike";
 }

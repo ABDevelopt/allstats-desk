@@ -846,6 +846,34 @@ export default function HomePage() {
     });
   };
 
+  const handleFeedbackMessage = (
+    messageId: string,
+    feedback: "like" | "dislike" | undefined,
+  ) => {
+    const nextMessages = messages.map((m) => {
+      if (m.id !== messageId || m.role !== "assistant") return m;
+      if (!feedback) {
+        const rest = { ...m };
+        delete rest.feedback;
+        return rest;
+      }
+      return { ...m, feedback };
+    });
+    setMessages(nextMessages);
+    if (feedback) {
+      toast.success("Terima kasih atas masukannya.");
+    }
+    if (activeThreadId) {
+      void persistCurrentThread(
+        activeThreadId,
+        nextMessages,
+        activeMessageId,
+        activeResultTab,
+        historyToken,
+      );
+    }
+  };
+
   const activeHeroSkillCommand = useMemo(() => {
     const parsed = parseSlashCommand(heroInput);
     return parsed.skill?.command ?? null;
@@ -1385,15 +1413,8 @@ export default function HomePage() {
                         handleHeroSubmit();
                       }
                     }}
-                    role="combobox"
                     aria-autocomplete="list"
-                    aria-expanded={heroSlashMenu.isOpen}
                     aria-controls={heroSlashMenu.isOpen ? "hero-slash-command-menu" : undefined}
-                    aria-activedescendant={
-                      heroSlashMenu.isOpen
-                        ? `hero-slash-command-menu-option-${heroSlashMenu.activeIndex}`
-                        : undefined
-                    }
                     placeholder="Contoh: inflasi Kalimantan Timur terbaru, atau ketik / untuk perintah..."
                     className={`max-h-[200px] min-h-[58px] w-full resize-none overscroll-contain bg-transparent py-1 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 focus:outline-none sm:max-h-[260px] sm:min-h-[96px] sm:text-[16.5px] ${
                       isHeroInputScrollable ? "touch-pan-y" : "touch-none"
@@ -1592,6 +1613,7 @@ export default function HomePage() {
                   onStopGeneration={handleStopGeneration}
                   onEditMessage={handleEditMessage}
                   onRegenerateMessage={handleRegenerateMessage}
+                  onFeedbackMessage={handleFeedbackMessage}
                   onSelectMessage={handleSelectMessage}
                   onSelectCitation={handleSelectCitation}
                   onSelectTables={handleSelectTables}

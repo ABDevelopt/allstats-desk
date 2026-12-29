@@ -6775,6 +6775,42 @@ function buildDirectConceptFallbackAnswer(
   return null;
 }
 
+function resolveNoSearchConceptContext(
+  message: string,
+  memory?: AgentRunOptions["memory"],
+) {
+  const directOnt = resolveBpsOntology(message);
+  const trimmed = message.trim();
+  const isStandaloneNewConcept =
+    /^(?:apa(?:\s+itu|\s+yang\s+dimaksud|\s+arti|\s+pengertian|\s+definisi)|maksud\s+dari|pengertian|definisi|rumus(?:an)?|formula)\b/i.test(
+      trimmed,
+    );
+  const isShortRuleFollowUp =
+    /\b(?:minimal|minimum|paling sedikit|batas(?:an)?)\b/i.test(trimmed) &&
+    /\b(?:jam|hari|umur|usia|seminggu|sehari)\b/i.test(trimmed);
+  const inheritPriorTopic =
+    !directOnt.activated &&
+    Boolean(memory?.activeTopic) &&
+    (isShortRuleFollowUp || (!isStandaloneNewConcept && isFollowUpQuery(trimmed)));
+  const effectiveOnt = inheritPriorTopic
+    ? resolveBpsOntology(memory!.activeTopic!)
+    : directOnt;
+  const matchedConcept = effectiveOnt.matches[0]?.concept;
+  const baseMemory = memory ? { ...memory } : undefined;
+  let nextMemory = baseMemory;
+  if (directOnt.activated && matchedConcept) {
+    nextMemory = { ...(baseMemory ?? {}), activeTopic: matchedConcept.prefLabel };
+  } else if (!inheritPriorTopic && nextMemory && "activeTopic" in nextMemory) {
+    delete nextMemory.activeTopic;
+  }
+  return {
+    directOnt,
+    effectiveOnt,
+    inheritPriorTopic,
+    nextMemory: nextMemory && Object.keys(nextMemory).length > 0 ? nextMemory : undefined,
+  };
+}
+
 async function runGeminiNoSearch(
   apiKey: string,
   message: string,
@@ -6784,11 +6820,10 @@ async function runGeminiNoSearch(
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 20_000 } });
 
-  const directOnt = resolveBpsOntology(message);
-  const effectiveOnt =
-    directOnt.activated || !options?.memory?.activeTopic
-      ? directOnt
-      : resolveBpsOntology(options.memory.activeTopic);
+  const { effectiveOnt, inheritPriorTopic, nextMemory } = resolveNoSearchConceptContext(
+    message,
+    options?.memory,
+  );
   const ontologyNotes = effectiveOnt.matches.slice(0, 3).map((m) => {
     const c = m.concept;
     return [
@@ -6812,7 +6847,7 @@ async function runGeminiNoSearch(
 
   const response = await ai.models.generateContent({
     model,
-    contents: buildGeminiContents(message, history),
+    contents: buildGeminiContents(message, inheritPriorTopic ? history : undefined),
     config: {
       systemInstruction,
       temperature: 0.2,
@@ -6826,15 +6861,6 @@ async function runGeminiNoSearch(
   if (!answer) {
     throw new Error("Respons kosong dari layanan AI untuk pertanyaan statistika umum.");
   }
-
-  const matchedConcept = effectiveOnt.matches[0]?.concept;
-  const nextMemory =
-    directOnt.activated && matchedConcept
-      ? {
-          ...(options?.memory ?? {}),
-          activeTopic: matchedConcept.prefLabel,
-        }
-      : options?.memory;
 
   return {
     answer,
@@ -6906,21 +6932,15 @@ async function runAgent(
   const keys = getGeminiApiKeys();
 
   const noSearchFallback = (defaultAnswer: string): AgentResponsePayload => {
-    const directOnt = resolveBpsOntology(trimmed);
-    const effectiveOnt =
-      directOnt.activated || !options?.memory?.activeTopic
-        ? directOnt
-        : resolveBpsOntology(options.memory.activeTopic);
+    const { effectiveOnt, inheritPriorTopic, nextMemory } = resolveNoSearchConceptContext(
+      trimmed,
+      options?.memory,
+    );
     const groundedConceptAnswer = buildDirectConceptFallbackAnswer(
       trimmed,
       effectiveOnt,
-      options?.memory,
+      inheritPriorTopic ? options?.memory : undefined,
     );
-    const matchedConcept = effectiveOnt.matches[0]?.concept;
-    const nextMemory =
-      directOnt.activated && matchedConcept
-        ? { ...(options?.memory ?? {}), activeTopic: matchedConcept.prefLabel }
-        : options?.memory;
     return {
       answer: groundedConceptAnswer ?? defaultAnswer,
       mode: "fallback",
