@@ -57,3 +57,31 @@ export function observationPeriod(header: string, title: string) {
   const label = [part.label,year].filter(Boolean).join(" ");
   return { label, basis, year: Number(year), order: Number(year) * 12 + part.end };
 }
+
+/**
+ * Computes a sortable numeric key (`YYYYMM`, e.g. `202403` for `"Semester 1 (Maret) 2024"`)
+ * for ordering dynamic table columns and time-series chart rows chronologically.
+ */
+export function chronologicalPeriodOrder(text: string): number | null {
+  const years = text.match(/\b(?:19|20)\d{2}\b/g);
+  if (!years || years.length !== 1) return null;
+  const year = Number(years[0]);
+  const tokens = text.toLowerCase().match(/[a-z]+/g) ?? [];
+  const foundMonths = tokens.map((t) => monthIndex.get(t)).filter((m): m is number => Boolean(m));
+  if (foundMonths.length > 0) {
+    return year * 100 + foundMonths[foundMonths.length - 1]!;
+  }
+  const iso = text.match(/\b(?:19|20)\d{2}[-/](0?[1-9]|1[012])\b/);
+  if (iso) {
+    return year * 100 + Number(iso[1]);
+  }
+  const part = text.match(/\b(triwulan|kuartal|tw|q|semester|sem)\s*[-.]?\s*(iv|iii|ii|i|[1-4])\b/i);
+  if (part) {
+    const isSem = /^sem/i.test(part[1]);
+    const idx = Number(part[2]) || ["", "I", "II", "III", "IV"].indexOf(part[2].toUpperCase());
+    if (idx >= 1 && (!isSem || idx <= 2)) {
+      return year * 100 + idx * (isSem ? 6 : 3);
+    }
+  }
+  return year * 100 + 12;
+}

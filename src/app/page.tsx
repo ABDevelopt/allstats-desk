@@ -66,12 +66,15 @@ import {
 } from "@/components/AllstatsBrandIcons";
 import { ChatHistorySidebar } from "@/components/ChatHistorySidebar";
 import { ChatPanel, SlashCommandMenu, useSlashAutocomplete } from "@/components/ChatPanel";
-import {
-  ResultPanel,
-  type ResultTab,
-  type ResultTurnOption,
+import type {
+  ResultTab,
+  ResultTurnOption,
 } from "@/components/ResultPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
+
+const ResultPanel = dynamic(
+  () => import("@/components/ResultPanel").then((m) => m.ResultPanel),
+);
 
 const EmbeddedOntologyPanel = dynamic(
   () => import("@/components/EmbeddedOntologyPanel").then((m) => m.EmbeddedOntologyPanel),
@@ -615,6 +618,7 @@ export default function HomePage() {
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    const requestStartedAt = performance.now();
 
     try {
       const response = await fetch("/api/chat", {
@@ -700,7 +704,11 @@ export default function HomePage() {
         readOptionalString(nextHistoryToken, MAX_HISTORY_TOKEN_CHARS) ?? effectiveToken ?? null;
       setHistoryToken(sanitizedToken);
 
-      const payload = restPayload as AgentResponsePayload;
+      const responseDurationMs = Math.max(0, Math.round(performance.now() - requestStartedAt));
+      const payload: AgentResponsePayload = {
+        ...(restPayload as AgentResponsePayload),
+        responseDurationMs,
+      };
       const assistantMsg: ChatMessage = {
         id: createMessageId(),
         role: "assistant",

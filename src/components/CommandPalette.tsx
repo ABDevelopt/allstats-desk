@@ -19,13 +19,10 @@ import {
   X,
 } from "lucide-react";
 import { SLASH_SKILLS } from "@/lib/agent/slash-skills";
-import {
-  ACTIVE_THREAD_SESSION_KEY,
-  listThreads,
-  searchThreadIds,
-  type ChatThreadRecord,
-} from "@/lib/chat/history-db";
+import type { ChatThreadRecord } from "@/lib/chat/history-db";
 import type { BpsConceptNode } from "@/lib/bps/ontology/types";
+
+const ACTIVE_THREAD_SESSION_KEY = "allstats-active-thread-id";
 import {
   dispatchWorkspacePaletteAction,
   filterCommandPaletteItems,
@@ -96,7 +93,9 @@ export function CommandPalette() {
   const loadPaletteContext = useCallback(async () => {
     setIsDark(readCurrentThemeIsDark());
     const [loadedThreads, ontologyMod] = await Promise.all([
-      listThreads().catch(() => [] as ChatThreadRecord[]),
+      import("@/lib/chat/history-db")
+        .then((m) => m.listThreads())
+        .catch(() => [] as ChatThreadRecord[]),
       concepts.length > 0
         ? Promise.resolve(null)
         : import("@/lib/bps/ontology").catch(() => null),
@@ -364,9 +363,12 @@ export function CommandPalette() {
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void searchThreadIds(q).then((ids) => {
-        if (!cancelled) setContentMatchIds(new Set(ids));
-      });
+      void import("@/lib/chat/history-db")
+        .then((m) => m.searchThreadIds(q))
+        .then((ids) => {
+          if (!cancelled) setContentMatchIds(new Set(ids));
+        })
+        .catch(() => undefined);
     }, 120);
     return () => {
       cancelled = true;

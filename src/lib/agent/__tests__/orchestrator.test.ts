@@ -132,6 +132,7 @@ import {
   runBpsDataAgent,
   sanitizeErrorMessage,
   scoreTableRelevance,
+  shouldSkipBpsSearch,
   stripGenericBpsLinks,
   stripGenericResmiWord,
   syncAnswerAndResultPanel,
@@ -3951,5 +3952,163 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
     expect(mockGenerateContent).toHaveBeenCalledTimes(2);
     expect(ungroundedNegYear.answer).not.toMatch(/2025|inflasi/i);
     expect(ungroundedNegYear.workingMemory?.activeYears).toBeUndefined();
+  });
+
+  it("classifies general statistics and formula queries to skip BPS search while keeping data queries routed to search", () => {
+    // Should skip search (pure formula / methodology / concept questions)
+    expect(shouldSkipBpsSearch("rumus simpangan rata-raa")).toBe(true);
+    expect(shouldSkipBpsSearch("rumus rata-rata")).toBe(true);
+    expect(shouldSkipBpsSearch("rumus rata-rata data kelompok")).toBe(true);
+    expect(shouldSkipBpsSearch("rumus simpangan rata-rata data tunggal")).toBe(true);
+    expect(shouldSkipBpsSearch("cara menghitung standar deviasi sampel")).toBe(true);
+    expect(shouldSkipBpsSearch("perbedaan antara mean median dan modus")).toBe(true);
+    expect(shouldSkipBpsSearch("apa itu distribusi Poisson")).toBe(true);
+    expect(shouldSkipBpsSearch("jelaskan asumsi homoskedastisitas pada regresi OLS")).toBe(true);
+
+    // Must still search BPS / curated BPS ontology (explicit data/region/year/slash/publication/BPS methodology/follow-ups)
+    expect(shouldSkipBpsSearch("/table inflasi 2025")).toBe(false);
+    expect(shouldSkipBpsSearch("data rata-rata lama sekolah 2025")).toBe(false);
+    expect(shouldSkipBpsSearch("rata-rata lama sekolah Kalimantan Timur")).toBe(false);
+    expect(shouldSkipBpsSearch("tabel kemiskinan Indonesia 2024")).toBe(false);
+    expect(shouldSkipBpsSearch("berapa inflasi tahun 2025")).toBe(false);
+    expect(shouldSkipBpsSearch("rumus inflasi dari publikasi BPS")).toBe(false);
+    expect(shouldSkipBpsSearch("cara menghitung IPM")).toBe(false);
+    expect(shouldSkipBpsSearch("bagaimana cara menghitungnya?", { activeTopic: "Indeks Pembangunan Manusia" })).toBe(false);
+
+    // Conceptual threshold/criteria questions skip BPS table search even with "berapa" or ontology keywords
+    expect(
+      shouldSkipBpsSearch(
+        "berapa minimal jam bekerja dalam seminggu hingga dikatakan bukan pengangguran?",
+      ),
+    ).toBe(true);
+    expect(shouldSkipBpsSearch("minimal berapa jam dalam seminggu?")).toBe(true);
+    expect(
+      shouldSkipBpsSearch("minimal berapa jam?", { activeTopic: "Tingkat Pengangguran Terbuka" }),
+    ).toBe(true);
+    expect(shouldSkipBpsSearch("batas umur usia kerja menurut BPS?")).toBe(true);
+    expect(shouldSkipBpsSearch("apa yang dimaksud pengangguran?")).toBe(true);
+    expect(shouldSkipBpsSearch("apa yang dimaksud dengan TPT?")).toBe(true);
+  });
+
+  it("answers 'apa yang dimaksud pengangguran?' directly with all 4 BPS/Sakernas criteria and zero stale tables", async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    const prevKey2 = process.env.GEMINI_API_KEY_2;
+    const prevKeys = process.env.GEMINI_API_KEYS;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY_2;
+    delete process.env.GEMINI_API_KEYS;
+
+    try {
+      const res = await runBpsDataAgent("apa yang dimaksud pengangguran?");
+      expect(res.tables).toEqual([]);
+      expect(res.charts).toEqual([]);
+      expect(res.toolsCalled).toEqual([]);
+      expect(res.answer).toContain("mencari pekerjaan");
+      expect(res.answer).toContain("mempersiapkan usaha");
+      expect(res.answer).toContain("putus asa");
+      expect(res.answer).toContain("belum mulai bekerja");
+      expect(mockSearchStaticTables).not.toHaveBeenCalled();
+      expect(mockGlobalSearchBps).not.toHaveBeenCalled();
+    } finally {
+      if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+      if (prevKey2 !== undefined) process.env.GEMINI_API_KEY_2 = prevKey2;
+      if (prevKeys !== undefined) process.env.GEMINI_API_KEYS = prevKeys;
+    }
+  });
+
+  it("answers Sakernas minimum working-hour threshold questions accurately without searching BPS tables", async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    const prevKey2 = process.env.GEMINI_API_KEY_2;
+    const prevKeys = process.env.GEMINI_API_KEYS;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY_2;
+    delete process.env.GEMINI_API_KEYS;
+
+    try {
+      const turn1 = await runBpsDataAgent(
+        "berapa minimal jam bekerja dalam seminggu hingga dikatakan bukan pengangguran?",
+      );
+      expect(turn1.tables).toEqual([]);
+      expect(turn1.toolsCalled).toEqual([]);
+      expect(turn1.answer).toContain("1 jam tidak terputus");
+      expect(turn1.answer).toContain("35 jam");
+      expect(mockSearchStaticTables).not.toHaveBeenCalled();
+      expect(mockGlobalSearchBps).not.toHaveBeenCalled();
+
+      // Short follow-up inherits labor context and answers cleanly with zero table search
+      const turn2 = await runBpsDataAgent("minimal berapa jam dalam seminggu?", [], {
+        memory: turn1.workingMemory,
+      });
+      expect(turn2.tables).toEqual([]);
+      expect(turn2.toolsCalled).toEqual([]);
+      expect(turn2.answer).toContain("1 jam tidak terputus");
+      expect(mockSearchStaticTables).not.toHaveBeenCalled();
+      expect(mockGlobalSearchBps).not.toHaveBeenCalled();
+    } finally {
+      if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+      if (prevKey2 !== undefined) process.env.GEMINI_API_KEY_2 = prevKey2;
+      if (prevKeys !== undefined) process.env.GEMINI_API_KEYS = prevKeys;
+    }
+  });
+
+  it("answers general formula queries directly via Gemini without tool declarations or BPS API calls", async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = createEphemeralTestCredential("gemini");
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: undefined,
+      text: "Rumus rata-rata hitung:\n\n$$\\bar{x} = \\frac{\\sum_{i=1}^{n} x_i}{n}$$",
+    });
+
+    try {
+      const res = await runBpsDataAgent("rumus rata-rata data kelompok");
+      expect(res.mode).toBe("gemini");
+      expect(res.answer).toContain("$$\\bar{x} =");
+      expect(res.tables).toEqual([]);
+      expect(res.resources).toEqual([]);
+      expect(res.sources).toEqual([]);
+      expect(res.toolsCalled).toEqual([]);
+
+      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+      const callArg = mockGenerateContent.mock.calls[0]?.[0] as {
+        config?: { tools?: unknown };
+      };
+      expect(callArg?.config?.tools).toBeUndefined();
+
+      expect(mockSearchStaticTables).not.toHaveBeenCalled();
+      expect(mockSearchRankedDynamicVars).not.toHaveBeenCalled();
+      expect(mockGetStrategicIndicators).not.toHaveBeenCalled();
+      expect(mockListPublications).not.toHaveBeenCalled();
+      expect(mockListPressReleases).not.toHaveBeenCalled();
+      expect(mockGlobalSearchBps).not.toHaveBeenCalled();
+    } finally {
+      if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+      else delete process.env.GEMINI_API_KEY;
+    }
+  });
+
+  it("returns a clean no-search fallback when Gemini keys are missing for general formula queries", async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    const prevKey2 = process.env.GEMINI_API_KEY_2;
+    const prevKeys = process.env.GEMINI_API_KEYS;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY_2;
+    delete process.env.GEMINI_API_KEYS;
+    mockGenerateContent.mockReset();
+
+    try {
+      const res = await runBpsDataAgent("rumus simpangan rata-raa");
+      expect(res.mode).toBe("fallback");
+      expect(res.tables).toEqual([]);
+      expect(res.toolsCalled).toEqual([]);
+      expect(res.answer).toMatch(/tidak memerlukan pencarian tabel BPS/i);
+      expect(mockGenerateContent).not.toHaveBeenCalled();
+      expect(mockSearchStaticTables).not.toHaveBeenCalled();
+      expect(mockGlobalSearchBps).not.toHaveBeenCalled();
+    } finally {
+      if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+      if (prevKey2 !== undefined) process.env.GEMINI_API_KEY_2 = prevKey2;
+      if (prevKeys !== undefined) process.env.GEMINI_API_KEYS = prevKeys;
+    }
   });
 });

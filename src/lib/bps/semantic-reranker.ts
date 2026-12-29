@@ -12,7 +12,11 @@
 
 import os from "node:os";
 import path from "node:path";
+import pLimit from "p-limit";
 import { resolveBpsOntology, type OntologyResolutionResult } from "./ontology";
+
+const rerankQueueLimit = pLimit(1);
+const MAX_QUEUED_RERANKS = 4;
 
 export const DEFAULT_RERANKER_MODEL = "onnx-community/bge-reranker-v2-m3-ONNX";
 export const DEFAULT_RERANKER_REVISION =
@@ -290,9 +294,9 @@ export async function scorePairsWithCrossEncoder(
     return null;
   }
 
-  // Prevent CPU starvation when multiple parallel searches run concurrently:
-  // if one ONNX forward pass is already active, auxiliary calls fast-fallback to Stage-1 (<5 ms).
-  if (!testScorerOverride && activeInferenceCount >= 1) {
+  // Serialize parallel search channels within a request via a shallow micro-queue (max 4 waiting)
+  // instead of dropping sibling search channels, while still shedding excess burst load to Stage-1.
+  if (!testScorerOverride && rerankQueueLimit.pendingCount >= MAX_QUEUED_RERANKS) {
     return null;
   }
 
@@ -301,11 +305,17 @@ export async function scorePairsWithCrossEncoder(
     if (testScorerOverride) {
       return testScorerOverride(query, documents);
     }
-    const loaded = await getOrLoadCrossEncoder();
-    return loaded.score(query, documents);
+    return rerankQueueLimit(async () => {
+      activeInferenceCount++;
+      try {
+        const loaded = await getOrLoadCrossEncoder();
+        return await loaded.score(query, documents);
+      } finally {
+        activeInferenceCount = Math.max(0, activeInferenceCount - 1);
+      }
+    });
   };
 
-  activeInferenceCount++;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const scores = await Promise.race<number[] | null>([
@@ -323,7 +333,6 @@ export async function scorePairsWithCrossEncoder(
   } catch {
     return null;
   } finally {
-    activeInferenceCount = Math.max(0, activeInferenceCount - 1);
     if (timer) clearTimeout(timer);
   }
 }

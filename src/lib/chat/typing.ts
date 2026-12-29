@@ -1,5 +1,8 @@
 const INLINE_ATOMIC_REGEX =
-  /(<br\s*\/?>|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/gi;
+  /(<br\s*\/?>|\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\((?:\\.|[^\\\n])+?\\\)|(?<!\\|\$)\$(?!\s|\$)(?:[^\n$]*?[^\s$\\]|[^\s$\\])\$(?!\d|\$)|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/gi;
+
+const BLOCK_MATH_ENV_OPEN_RE =
+  /^\\begin\{(equation\*?|align\*?|aligned|gather\*?|gathered|cases|split|matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix)\}/;
 
 function isTableLine(line: string): boolean {
   const trimmed = line.trim();
@@ -70,6 +73,34 @@ export function tokenizeMarkdownForTyping(content: string): string[] {
     const line = lines[i];
     const isLastLine = i === lines.length - 1;
     const nl = isLastLine ? "" : "\n";
+    const trimmedLine = line.trim();
+
+    // Group multi-line display math ($$...$$, \[...\], \begin{env}...\end{env}) into one atomic chunk
+    const envOpen = BLOCK_MATH_ENV_OPEN_RE.exec(trimmedLine);
+    const blockClose =
+      envOpen && !trimmedLine.includes(`\\end{${envOpen[1]}}`)
+        ? `\\end{${envOpen[1]}}`
+        : trimmedLine.startsWith("$$") && !(trimmedLine.endsWith("$$") && trimmedLine.length > 4)
+          ? "$$"
+          : trimmedLine.startsWith("\\[") && !(trimmedLine.endsWith("\\]") && trimmedLine.length > 4)
+            ? "\\]"
+            : null;
+    if (blockClose) {
+      let endIdx = i + 1;
+      while (endIdx < lines.length) {
+        const candidate = lines[endIdx].trim();
+        if (envOpen ? candidate.includes(blockClose) : candidate.endsWith(blockClose)) {
+          break;
+        }
+        endIdx += 1;
+      }
+      if (endIdx < lines.length) {
+        const endIsLast = endIdx === lines.length - 1;
+        chunks.push(`${lines.slice(i, endIdx + 1).join("\n")}${endIsLast ? "" : "\n"}`);
+        i = endIdx;
+        continue;
+      }
+    }
 
     // Pair Markdown table header + separator row into one atomic chunk so raw pipes never flash
     if (

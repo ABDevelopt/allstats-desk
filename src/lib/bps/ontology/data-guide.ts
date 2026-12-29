@@ -170,7 +170,7 @@ export function guideDataRequest(
   if (
     !q ||
     q.startsWith("/") ||
-    /\b(?:bandingkan|perbandingan|vs|versus|bedanya|apa itu|definisi|jelaskan)\b/i.test(q)
+    /\b(?:bandingkan|perbandingan|vs|versus|bedanya|apa itu|definisi|jelaskan|rumus|formula|persamaan|notasi|cara menghitung|perbedaan|contoh soal|turunan|penurunan|pembuktian)\b/i.test(q)
   ) {
     return;
   }
@@ -189,14 +189,19 @@ export function guideDataRequest(
       ? resolvedDomainOverride
       : resolveLocalDomainFromQuery(q).domain;
   const year = q.match(/\b(?:19|20)\d{2}\b/)?.[0];
+  const hasExplicitArtifactDownload =
+    /\b(?:unduh|download|pdf|dalam angka|brs|berita resmi statistik|infografis|katalog|buku|dokumen)\b/i.test(
+      q,
+    );
 
   // 1. Peta Survei -> Indikator -> Seri Publikasi/BRS -> Pola Tabel
   if (
-    sourceQuestion.test(q) ||
-    (survey &&
-      !year &&
-      domain.domain_id === "all" &&
-      !/\b(?:unduh|pdf|terbaru|cari publikasi)\b/i.test(q))
+    !hasExplicitArtifactDownload &&
+    (sourceQuestion.test(q) ||
+      (survey &&
+        !year &&
+        domain.domain_id === "all" &&
+        !/\b(?:terbaru|cari publikasi)\b/i.test(q)))
   ) {
     const isReferential =
       /\b(?:ini|itu|tadi|data tersebut|survei tersebut|nya)\b|nya\b|^(?:publikasi|survei|tabel|indikator) (?:apa|mana)$/i.test(
@@ -259,6 +264,10 @@ export function guideDataRequest(
         toOntologyLink(concept.id),
         memory,
       );
+    }
+
+    if (year || domain.domain_id !== "all") {
+      return;
     }
 
     return reply(

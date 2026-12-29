@@ -32,10 +32,17 @@ import type {
 interface CachedDbHandle {
   dbPath: string;
   mtimeMs: number;
+  checkedAt: number;
   db: DatabaseSync;
+  stats?: OntologyStoreStats;
+  classificationSummary?: {
+    kbli2025Categories: KbliCategorySummary[];
+    kbji2026Groups: KbjiGroupSummary[];
+  };
 }
 
 let cachedHandle: CachedDbHandle | null = null;
+const STAT_CHECK_TTL_MS = 5_000;
 
 function resolveDbPath(): string {
   const envPath = process.env.BPS_ONTOLOGY_DB_PATH?.trim();
@@ -43,8 +50,18 @@ function resolveDbPath(): string {
   return path.join(process.cwd(), "data", "ontology", "bps-ontology.sqlite");
 }
 
-function openReadOnlyDb(): { db: DatabaseSync; dbPath: string } | null {
+function openReadOnlyDb(): { db: DatabaseSync; dbPath: string; handle: CachedDbHandle } | null {
   const dbPath = resolveDbPath();
+  const now = Date.now();
+  if (
+    cachedHandle &&
+    cachedHandle.dbPath === dbPath &&
+    process.env.NODE_ENV !== "test" &&
+    now - cachedHandle.checkedAt < STAT_CHECK_TTL_MS
+  ) {
+    return { db: cachedHandle.db, dbPath, handle: cachedHandle };
+  }
+
   let stat: fs.Stats;
   try {
     stat = fs.statSync(/*turbopackIgnore: true*/ dbPath);
@@ -58,7 +75,8 @@ function openReadOnlyDb(): { db: DatabaseSync; dbPath: string } | null {
     cachedHandle.dbPath === dbPath &&
     cachedHandle.mtimeMs === stat.mtimeMs
   ) {
-    return { db: cachedHandle.db, dbPath };
+    cachedHandle.checkedAt = now;
+    return { db: cachedHandle.db, dbPath, handle: cachedHandle };
   }
 
   if (cachedHandle) {
@@ -72,8 +90,8 @@ function openReadOnlyDb(): { db: DatabaseSync; dbPath: string } | null {
 
   try {
     const db = new DatabaseSync(dbPath, { readOnly: true });
-    cachedHandle = { dbPath, mtimeMs: stat.mtimeMs, db };
-    return { db, dbPath };
+    cachedHandle = { dbPath, mtimeMs: stat.mtimeMs, checkedAt: now, db };
+    return { db, dbPath, handle: cachedHandle };
   } catch {
     return null;
   }
@@ -657,7 +675,10 @@ export function getOntologyStoreStats(): OntologyStoreStats {
     };
   }
 
-  const { db, dbPath } = handle;
+  const { db, dbPath, handle: activeHandle } = handle;
+  if (activeHandle.stats) {
+    return activeHandle.stats;
+  }
   const metaRows = db
     .prepare(`SELECT key, value FROM metadata_manifest`)
     .all() as Array<{ key: string; value: string }>;
@@ -692,7 +713,7 @@ export function getOntologyStoreStats(): OntologyStoreStats {
     byScheme[r.scheme] = Number(r.cnt);
   }
 
-  return {
+  const computedStats: OntologyStoreStats = {
     coreConcepts: coreStats.totalConcepts,
     coreRelations: coreStats.totalRelations,
     sqliteAvailable: true,
@@ -704,6 +725,8 @@ export function getOntologyStoreStats(): OntologyStoreStats {
     byTier,
     byScheme,
   };
+  activeHandle.stats = computedStats;
+  return computedStats;
 }
 
 export interface KbliCategorySummary {
@@ -728,7 +751,10 @@ export function getOntologyClassificationSummary(): {
   if (!handle) {
     return { kbli2025Categories: [], kbji2026Groups: [] };
   }
-  const { db } = handle;
+  const { db, handle: activeHandle } = handle;
+  if (activeHandle.classificationSummary) {
+    return activeHandle.classificationSummary;
+  }
   const kbliRows = db
     .prepare(
       `SELECT code, label, corresponds_to_json,
@@ -758,7 +784,7 @@ export function getOntologyClassificationSummary(): {
     )
     .all() as Array<Record<string, unknown>>;
 
-  return {
+  const summary = {
     kbli2025Categories: kbliRows.map((r) => ({
       code: String(r.code ?? ""),
       label: String(r.label ?? ""),
@@ -771,4 +797,6 @@ export function getOntologyClassificationSummary(): {
       jobs6Digit: Number(r.child_count ?? 0),
     })),
   };
+  activeHandle.classificationSummary = summary;
+  return summary;
 }

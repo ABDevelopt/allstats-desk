@@ -87,6 +87,12 @@ app
     process.once("SIGINT", () => shutdown("SIGINT"));
 
     server.listen(port, hostname, () => {
+      const trustProxy = (process.env.TRUST_PROXY || "none").trim().toLowerCase();
+      if (process.env.NODE_ENV === "production" && trustProxy === "none") {
+        console.warn(
+          "> [security] TRUST_PROXY=none in production: behind a reverse proxy all clients share one rate-limit bucket ('direct'). Set TRUST_PROXY=single-proxy or cloudflare.",
+        );
+      }
       console.log(`> Allstats Desk ready on http://${hostname}:${port}`);
     });
   })

@@ -320,6 +320,8 @@ export interface AgentResponsePayload {
   pdfTableCatalog?: BpsPdfTableCatalogItem[];
   /** Related BPS statistical ontology concepts linked from the query. */
   relatedConcepts?: AgentOntologyLink[];
+  /** Client-measured elapsed response time in milliseconds. */
+  responseDurationMs?: number;
   /** Server-signed token certifying recent conversation history turns. */
   historyToken?: string;
   /** Internal structured working memory persisted inside signed historyToken (stripped from HTTP JSON). */

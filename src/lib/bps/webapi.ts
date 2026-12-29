@@ -14,6 +14,7 @@ function isTagElement(node: unknown): node is HtmlElement {
     ElementType.isTag(node as { type: ElementType.ElementType })
   );
 }
+import { chronologicalPeriodOrder } from "@/lib/agent/comparison-period";
 import { isSafeBpsHttpsUrl } from "@/lib/security/client-url";
 import { FALLBACK_DOMAINS } from "./domain-resolver";
 import type {
@@ -209,23 +210,30 @@ export function buildWebApiUrl(
   return segments.join("/");
 }
 
+const WEBAPI_READ_CACHE_TTL_MS = 180_000;
+
 async function fetchWebApiJson<T = Record<string, unknown>>(url: string): Promise<T | null> {
   try {
     const cacheKey = `webapi:${stripApiKeyFromCacheKey(url)}`;
-    const res = await fetchWithDedupAndRetry(cacheKey, async () => {
-      const response = await fetch(url, {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": "BpsDataAgent/1.0",
-        },
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!response.ok) {
-        return { status: response.status, data: null as T | null };
-      }
-      const data = (await response.json()) as T;
-      return { status: response.status, data };
-    });
+    const ttlMs = process.env.NODE_ENV === "test" ? 0 : WEBAPI_READ_CACHE_TTL_MS;
+    const res = await fetchWithDedupAndRetry(
+      cacheKey,
+      async () => {
+        const response = await fetch(url, {
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "BpsDataAgent/1.0",
+          },
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!response.ok) {
+          return { status: response.status, data: null as T | null };
+        }
+        const data = (await response.json()) as T;
+        return { status: response.status, data };
+      },
+      { ttlMs },
+    );
     if (res.data === null && res.status !== 404) recordSearchFailure();
     return res.data;
   } catch {
@@ -1900,26 +1908,43 @@ export async function searchRankedDynamicVars(
   let nonEmptyHits = 0;
   const maxCandidateProbes = Math.min(candidates.length, 4);
 
-  for (let i = 0; i < maxCandidateProbes; i++) {
-    const kw = candidates[i];
+  const probeCandidate = async (kw: string) => {
     const firstPage = await fetchDynamicVarPage(domain, kw, page, key);
-    if (firstPage.total > maxTotal) maxTotal = firstPage.total;
+    const secondPage =
+      firstPage.items.length > 0 && page === 1 && firstPage.total > firstPage.items.length
+        ? await fetchDynamicVarPage(domain, kw, 2, key)
+        : null;
+    return { firstPage, secondPage };
+  };
 
-    if (firstPage.items.length > 0) {
+  const absorbProbe = (res: Awaited<ReturnType<typeof probeCandidate>>) => {
+    if (res.firstPage.total > maxTotal) maxTotal = res.firstPage.total;
+    if (res.firstPage.items.length > 0) {
       nonEmptyHits++;
-      for (const item of firstPage.items) {
+      for (const item of res.firstPage.items) {
         if (!merged.has(item.var_id)) merged.set(item.var_id, item);
       }
-
-      if (page === 1 && firstPage.total > firstPage.items.length) {
-        const secondPage = await fetchDynamicVarPage(domain, kw, 2, key);
-        for (const item of secondPage.items) {
+      if (res.secondPage) {
+        for (const item of res.secondPage.items) {
           if (!merged.has(item.var_id)) merged.set(item.var_id, item);
         }
       }
     }
+  };
 
-    if (nonEmptyHits >= 2) break;
+  // Probe top 2 keyword variants in parallel to cut multi-variant latency in half
+  const initialBatchCount = Math.min(2, maxCandidateProbes);
+  if (initialBatchCount > 0) {
+    const initialResults = await Promise.all(
+      candidates.slice(0, initialBatchCount).map((kw) => probeCandidate(kw)),
+    );
+    for (const res of initialResults) {
+      absorbProbe(res);
+    }
+  }
+
+  for (let i = initialBatchCount; i < maxCandidateProbes && nonEmptyHits < 2; i++) {
+    absorbProbe(await probeCandidate(candidates[i]));
   }
 
   const ontology = resolveBpsOntology(keyword);
@@ -2272,12 +2297,16 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
     periodLabel: string;
     turvarVal: string | number;
     turvarLabel: string;
+    turvarIdx: number;
     thVal: string | number;
     turthVal: string | number;
+    periodOrder: number | null;
+    seq: number;
   }
 
-  const columns: ColumnDef[] = [];
-  for (const tv of turvarList) {
+  const rawColumns: ColumnDef[] = [];
+  let seq = 0;
+  turvarList.forEach((tv, turvarIdx) => {
     for (const th of tahunList) {
       for (const tth of turtahunList) {
         const thLabel = String(th.label ?? "").trim();
@@ -2296,17 +2325,40 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
           header = periodLabel;
         }
 
-        columns.push({
+        rawColumns.push({
           header,
           periodLabel,
           turvarVal: tv.val,
           turvarLabel: tv.label,
+          turvarIdx,
           thVal: th.val,
           turthVal: tth.val,
+          periodOrder: chronologicalPeriodOrder(`${tthLabel} ${thLabel}`),
+          seq: seq++,
         });
       }
     }
-  }
+  });
+
+  rawColumns.sort((a, b) => {
+    if (a.turvarIdx !== b.turvarIdx) return a.turvarIdx - b.turvarIdx;
+    if (a.periodOrder !== null && b.periodOrder !== null && a.periodOrder !== b.periodOrder) {
+      return a.periodOrder - b.periodOrder;
+    }
+    return a.seq - b.seq;
+  });
+
+  const nonEmptyColumns =
+    rawColumns.length > 1 && vervarList.length > 0
+      ? rawColumns.filter((col) =>
+          vervarList.some((vv) => {
+            const compositeKey = `${vv.val}${varIdStr}${col.turvarVal}${col.thVal}${col.turthVal}`;
+            const val = data.datacontent[compositeKey];
+            return val !== undefined && val !== null && val !== "";
+          }),
+        )
+      : rawColumns;
+  const columns = nonEmptyColumns.length > 0 ? nonEmptyColumns : rawColumns;
 
   const cleanLabelVervar = cleanBpsText(data.labelvervar);
   const cleanNotes = cleanBpsText(data.notes);

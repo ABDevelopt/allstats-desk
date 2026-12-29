@@ -1503,6 +1503,7 @@ interface GeminiPdfTableSchema {
  */
 export async function extractTableFromPublicationPdf(options: {
   pdfUrl: string;
+  cacheKey?: string;
   pubTitle: string;
   query: string;
   domain?: string;
@@ -1514,6 +1515,7 @@ export async function extractTableFromPublicationPdf(options: {
 }): Promise<PdfExtractionOutput> {
   const {
     pdfUrl,
+    cacheKey,
     pubTitle,
     query,
     domain = "0000",
@@ -1528,7 +1530,7 @@ export async function extractTableFromPublicationPdf(options: {
     throw new Error("URL PDF harus berasal dari domain *.bps.go.id.");
   }
 
-  const { bytes, pages } = await fetchAndCachePdf(pdfUrl);
+  const { bytes, pages } = await fetchAndCachePdf(pdfUrl, cacheKey);
 
   let selected: SelectedPdfPage[];
   if (Array.isArray(pageNumbers) && pageNumbers.length > 0) {
@@ -1898,6 +1900,7 @@ export async function extractPublicationCatalogAndPrimaryTables(options: {
           }
         : await extractTableFromPublicationPdf({
           pdfUrl,
+          cacheKey,
           pubTitle,
           query: chosen.map((c) => c.title).join("; ") || query,
           domain,

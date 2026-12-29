@@ -948,20 +948,24 @@ export async function executeAgentTool(
 
       const results = await globalSearchBps(query, content, page, domain, false);
       results.slice(0, 15).forEach((hit, idx) => {
+        const mappedResource = searchHitToResource(hit, idx);
         if (idx < 8) {
-          pushUniqueResource(accumulator, searchHitToResource(hit, idx));
+          pushUniqueResource(accumulator, mappedResource);
         }
         const cleanHitUrl = pickSpecificBpsUrl(hit.url);
-        const mappedResourceType: AgentSourceCitation["resourceType"] =
-          hit.category === "publication"
-            ? "publication"
-            : hit.category === "pressrelease"
-              ? "pressrelease"
-              : hit.category === "infographic"
-                ? "infographic"
-                : hit.category === "table"
-                  ? "table"
-                  : "search";
+        const lowerCat = hit.category?.toLowerCase() ?? "";
+        const isTableHit =
+          mappedResource.kind === "search" &&
+          (lowerCat === "table" ||
+            lowerCat.includes("tabel") ||
+            /\/(?:id|en)\/statistics-table\//i.test(hit.url));
+        const mappedResourceType: AgentSourceCitation["resourceType"] = isTableHit
+          ? "table"
+          : mappedResource.kind === "publication" ||
+              mappedResource.kind === "pressrelease" ||
+              mappedResource.kind === "infographic"
+            ? mappedResource.kind
+            : "search";
         pushUniqueSource(accumulator, {
           id: hit.id,
           title: hit.title,

@@ -1795,7 +1795,7 @@ export function isConceptualOnlyQuery(
   ) {
     return false;
   }
-  return /\b(?:apa\s+(?:itu|bedanya|beda|perbedaan|pengertian|definisi|arti|maksud|saja\s+komponen)|jelaskan\s+(?:beda|perbedaan|pengertian|definisi|apa\s+itu)|beda(?:nya)?\s+.+\s+(?:dan|vs|dengan)|perbedaan\s+.+\s+(?:dan|vs|dengan)|komponen\s+penyusun|indikator\s+pembentuk|definisi\s+|pengertian\s+)\b/i.test(
+  return /\b(?:apa\s+(?:itu|yang\s+dimaksud(?:\s+dengan)?|bedanya|beda|perbedaan|pengertian|definisi|arti|maksud|saja\s+komponen)|jelaskan\s+(?:beda|perbedaan|pengertian|definisi|apa\s+itu|apa\s+yang\s+dimaksud)|beda(?:nya)?\s+.+\s+(?:dan|vs|dengan)|perbedaan\s+.+\s+(?:dan|vs|dengan)|komponen\s+penyusun|indikator\s+pembentuk|definisi\s+|pengertian\s+|maksud\s+dari\s+)\b/i.test(
     norm,
   );
 }
@@ -6434,6 +6434,10 @@ async function runGeminiOrchestrator(
     skill?.command,
   );
 
+  const featuredPublicationPromise = initialPublicationMatch
+    ? hydrateFeaturedPublication(initialPublicationMatch, acc)
+    : Promise.resolve(null);
+
   const hydratedTableFromLinks = skipDataTableRecovery
     ? false
     : await hydrateTablesFromDiscoveredUrls(
@@ -6444,21 +6448,20 @@ async function runGeminiOrchestrator(
         skill?.command,
       );
 
-  const recoveredDataTable = skipDataTableRecovery
-    ? false
-    : await runGeminiDataTableRecovery(
-        topicQuery,
-        acc,
-        ontologyRes,
-        hasExplicitRegion || ctx.inheritedRegion,
-        skill?.command,
-        extractedKw,
-        rejectedStaleTopicAnswer,
-      );
-
-  const featuredPublication = initialPublicationMatch
-    ? await hydrateFeaturedPublication(initialPublicationMatch, acc)
-    : null;
+  const [recoveredDataTable, featuredPublication] = await Promise.all([
+    skipDataTableRecovery
+      ? Promise.resolve(false)
+      : runGeminiDataTableRecovery(
+          topicQuery,
+          acc,
+          ontologyRes,
+          hasExplicitRegion || ctx.inheritedRegion,
+          skill?.command,
+          extractedKw,
+          rejectedStaleTopicAnswer,
+        ),
+    featuredPublicationPromise,
+  ]);
 
   const pdfTableCatalog = featuredPublication
     ? lookupOrQueuePublicationIndex({
@@ -6612,6 +6615,9 @@ export async function runBpsDataAgent(
   const pendingNeedsRegion = Boolean(
     options?.memory?.pendingData && !options.memory.pendingData.region,
   );
+  if (!pendingNeedsRegion && shouldSkipBpsSearch(message, options?.memory)) {
+    return runAgent(message, history, options);
+  }
   const resolvedPendingDomain = pendingNeedsRegion
     ? (await resolveDomainFromQuery(message).catch(() => null))?.domain
     : undefined;
@@ -6635,6 +6641,214 @@ export async function runBpsDataAgent(
   return result;
 }
 
+const STATS_DATA_PHRASE_RE =
+  /\bdata\s+(?:tunggal|kelompok|berkelompok|mentah|sampel|populasi|observasi|pengamatan|kuantitatif|kualitatif|nominal|ordinal|interval|rasio|diskrit|kontinu|primer|sekunder|bivariat|multivariat|univariat|silang|acak)\b/gi;
+
+const DATA_RETRIEVAL_INTENT_RE =
+  /\b(?:data|tabel|publikasi|brs|berita resmi statistik|infografis|unduh|download|pdf|berapa|perkembangan|tren|rilis|terbaru|angka)\b/i;
+
+const EXPLICIT_ARTIFACT_OR_SERIES_RE =
+  /\b(?:data|tabel|publikasi|brs|berita resmi statistik|infografis|unduh|download|pdf|perkembangan|tren|rilis|terbaru|angka)\b/i;
+
+const CONCEPT_THRESHOLD_OR_RULE_RE =
+  /(?:\b(?:minimal|minimum|paling sedikit|batas(?:an)?)\s+berapa\s+(?:jam|hari|minggu|bulan|tahun|umur|usia)\b|\bberapa\s+(?:minimal|minimum|paling sedikit|batas(?:an)?)\s+(?:jam|hari|minggu|bulan|tahun|umur|usia)\b|\bberapa\s+jam\b.*\b(?:seminggu|per\s*minggu|sehari|bekerja|kerja|pengangguran|menganggur|tidak terputus)\b|\b(?:dikatakan|dianggap|disebut|dikategorikan|tergolong|digolongkan|dihitung sebagai)\s+(?:bukan\s+)?(?:bekerja|pekerja|menganggur|pengangguran|penganggur|setengah pengangguran|angkatan kerja|bukan angkatan kerja|usia kerja|miskin|penduduk miskin)\b|\b(?:syarat|kriteria|ketentuan|aturan|standar|batasan)\s+(?:untuk\s+)?(?:dikatakan|dianggap|disebut|dikategorikan|masuk|tergolong|bekerja|menganggur|pengangguran|setengah pengangguran|angkatan kerja|usia kerja|miskin)\b|\bbatas\s+(?:umur|usia|jam\s*kerja|minimal\s*jam|waktu\s*referensi)\b|\b(?:umur|usia)\s+berapa\b.*\b(?:usia kerja|angkatan kerja|bekerja|menganggur|pengangguran|pensiun)\b)/i;
+
+const LABOR_HOURS_RULE_RE =
+  /\b(?:jam\s*(?:bekerja|kerja)|seminggu|per\s*minggu|minimal\s+berapa\s+jam|berapa\s+minimal\s+jam|tidak terputus)\b/i;
+
+const GENERAL_FORMULA_OR_METHOD_RE =
+  /\b(?:rumus(?:an)?|formula|persamaan|notasi|simbol|cara menghitung|bagaimana (?:cara )?menghitung|hitung(?:an)? manual|langkah menghitung|contoh soal|contoh perhitungan|turunan rumus|penurunan rumus|pembuktian rumus)\b/i;
+
+const GENERAL_STATS_COMPARE_RE =
+  /\b(?:perbedaan|beda(?:nya)?)\s+(?:antara\s+)?(?:mean|median|modus|rata[\s-]*rat?a|varians|ragam|simpangan|standar deviasi|deviasi standar|korelasi|regresi|uji[\s-]*[tzf]|anova|chi[\s-]*square|parametrik|non[\s-]*parametrik|sampel|populasi|distribusi|kuartil|desil|persentil|pearson|spearman)\b/i;
+
+const GENERAL_STATS_CONCEPT_RE =
+  /^(?:apa(?:\s+itu|\s+arti|\s+yang dimaksud)?|jelaskan|pengertian|definisi|kapan (?:menggunakan|pakai)|mengapa|kenapa|syarat|asumsi)\b.*\b(?:mean|median|modus|rata[\s-]*rat?a|simpangan|standar deviasi|deviasi standar|varians|ragam|kovarians|korelasi|pearson|spearman|kendall|regresi|ols|homoskedastisitas|heteroskedastisitas|multikolinearitas|autokorelasi|normalitas|uji[\s-]*(?:t|z|f|anova|chi|wilcoxon|mann|kruskal|shapiro|kolmogorov|levene|bartlett)|p[\s-]*value|hipotesis|taraf signifikansi|derajat bebas|selang kepercayaan|confidence interval|z[\s-]*score|t[\s-]*score|kuartil|desil|persentil|interkuartil|iqr|skewness|kemencengan|kurtosis|keruncingan|distribusi\s+(?:normal|binomial|poisson|student|chi|f|uniform|eksponensial|geometrik)|bayes|peluang|probabilitas|kombinasi|permutasi|faktorial|indeks\s+(?:laspeyres|paasche|fisher)|margin of error|slov[iy]n|sampling|central limit|teorema limit)\b/i;
+
+const DIRECT_STATS_SYSTEM_INSTRUCTION = [
+  "Anda adalah asisten statistika dan metodologi BPS berbahasa Indonesia di Allstats Desk.",
+  "Pertanyaan ini adalah pertanyaan ilmu statistika, rumus, atau konsep/definisi/kriteria umum yang tidak memerlukan penelusuran tabel atau publikasi BPS.",
+  "Jawab langsung secara ringkas, jelas, dan akurat dalam Bahasa Indonesia.",
+  "Bila terdapat konteks definisi/konsep BPS resmi yang disediakan di bawah, utamakan definisi tersebut secara akurat.",
+  "Selalu tulis rumus matematika dengan sintaks LaTeX standar: `$...$` untuk simbol/rumus inline dan `$$...$$` pada baris tersendiri untuk rumus utama.",
+  "Sertakan penjelasan singkat setiap simbol/variabel serta contoh sederhana bila relevan.",
+  "Jangan mengarang angka rilis BPS atau tautan bps.go.id. Jika pengguna sebenarnya memerlukan data aktual BPS, sarankan singkat untuk menyebutkan indikator beserta wilayah dan tahun.",
+].join("\n");
+
+function isConceptThresholdOrRuleQuery(
+  q: string,
+  memory?: AgentRunOptions["memory"],
+): boolean {
+  if (CONCEPT_THRESHOLD_OR_RULE_RE.test(q)) return true;
+  // Short follow-up like "minimal berapa jam?" after discussing labor/unemployment
+  if (
+    /\b(?:minimal|minimum|paling sedikit|batas(?:an)?)\b/i.test(q) &&
+    /\b(?:jam|hari|umur|usia|seminggu|sehari)\b/i.test(q) &&
+    /\b(?:pengangguran|menganggur|bekerja|pekerja|angkatan kerja|sakernas|jam kerja|setengah pengangguran)\b/i.test(
+      memory?.activeTopic ?? "",
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Classifies pure statistics/formula/methodology or conceptual threshold/rule questions
+ * that can be answered directly without calling BPS search APIs or tool-calling loops.
+ */
+export function shouldSkipBpsSearch(
+  message: string,
+  memory?: AgentRunOptions["memory"],
+): boolean {
+  const q = message.trim();
+  if (!q || q.startsWith("/")) return false;
+  const qForDataIntent = q.replace(STATS_DATA_PHRASE_RE, " ");
+  if (EXPLICIT_ARTIFACT_OR_SERIES_RE.test(qForDataIntent) || /\b(?:19|20)\d{2}\b/.test(q)) {
+    return false;
+  }
+  const local = resolveLocalDomainFromQuery(q);
+  if (local.matchedTerm && local.domain.domain_id !== "0000" && local.domain.domain_id !== "all") {
+    return false;
+  }
+  // Concept threshold/criteria & pure definitional questions (e.g. "apa yang dimaksud pengangguran?",
+  // "berapa minimal jam bekerja seminggu hingga dikatakan bukan pengangguran?") must skip BPS table
+  // search so stale 2011/2012 static tables never get attached.
+  if (isConceptThresholdOrRuleQuery(q, memory) || isConceptualOnlyQuery(q, false)) {
+    return true;
+  }
+  if (/\bbps\b/i.test(q)) return false;
+  if (DATA_RETRIEVAL_INTENT_RE.test(qForDataIntent)) {
+    return false;
+  }
+  // Keep official BPS indicator formula/methodology requests (e.g. "cara menghitung IPM") routed through curated ontology/search
+  if (resolveBpsOntology(q).activated) {
+    return false;
+  }
+  if (memory?.activeTopic && isFollowUpQuery(q)) {
+    return false;
+  }
+  return (
+    GENERAL_FORMULA_OR_METHOD_RE.test(q) ||
+    GENERAL_STATS_COMPARE_RE.test(q) ||
+    GENERAL_STATS_CONCEPT_RE.test(q)
+  );
+}
+
+function buildDirectConceptFallbackAnswer(
+  message: string,
+  ontology: ReturnType<typeof resolveBpsOntology>,
+  memory?: AgentRunOptions["memory"],
+): string | null {
+  const combined = `${message} ${memory?.activeTopic ?? ""}`;
+  const isLaborHoursQuestion =
+    LABOR_HOURS_RULE_RE.test(message) &&
+    (isConceptThresholdOrRuleQuery(message, memory) ||
+      /\b(?:pengangguran|menganggur|bekerja|pekerja|angkatan kerja|setengah pengangguran|sakernas)\b/i.test(
+        combined,
+      ));
+
+  if (isLaborHoursQuestion) {
+    return [
+      "Menurut konsep **BPS (Sakernas)**, batas minimal agar seseorang dikategorikan **bekerja** (dan **bukan pengangguran**) adalah **paling sedikit 1 jam tidak terputus dalam seminggu terakhir**.",
+      "- **Bekerja (minimal 1 jam tidak terputus/minggu):** Melakukan pekerjaan ekonomi dengan maksud memperoleh atau membantu memperoleh pendapatan/keuntungan, termasuk pekerja keluarga/tak dibayar.",
+      "- **Pekerja Penuh vs Tidak Penuh (batas 35 jam/minggu):** Bekerja **>= 35 jam/minggu** disebut pekerja penuh, sedangkan **< 35 jam/minggu** disebut pekerja tidak penuh (masuk **setengah pengangguran** bila masih mencari atau bersedia menerima pekerjaan tambahan, atau **pekerja paruh waktu** bila tidak mencari tambahan kerja).",
+      "- **Pengecualian (Sementara Tidak Bekerja):** Seseorang yang punya pekerjaan/usaha namun sementara tidak bekerja (cuti, sakit, menunggu panen, dsb.) tetap dikategorikan **bekerja**.",
+    ].join("\n\n");
+  }
+
+  const concept = ontology.matches[0]?.concept;
+  if (
+    concept?.plainDefinition &&
+    (isConceptThresholdOrRuleQuery(message, memory) || isConceptualOnlyQuery(message, false))
+  ) {
+    return [
+      `**${concept.prefLabel}**`,
+      concept.plainDefinition,
+      concept.disambiguation ?? "",
+      concept.sourceSurvey ? `Sumber konsep/metodologi: ${concept.sourceSurvey}.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
+
+  return null;
+}
+
+async function runGeminiNoSearch(
+  apiKey: string,
+  message: string,
+  history?: ChatMessage[],
+  options?: AgentRunOptions,
+): Promise<AgentResponsePayload> {
+  const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 20_000 } });
+
+  const directOnt = resolveBpsOntology(message);
+  const effectiveOnt =
+    directOnt.activated || !options?.memory?.activeTopic
+      ? directOnt
+      : resolveBpsOntology(options.memory.activeTopic);
+  const ontologyNotes = effectiveOnt.matches.slice(0, 3).map((m) => {
+    const c = m.concept;
+    return [
+      `- **${c.prefLabel}**${c.sourceSurvey ? ` (${c.sourceSurvey})` : ""}: ${c.plainDefinition}`,
+      c.disambiguation ? `  Catatan penting: ${c.disambiguation}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
+
+  const systemInstruction =
+    ontologyNotes.length > 0
+      ? `${DIRECT_STATS_SYSTEM_INSTRUCTION}\n\n[KONTEKS KONSEP BPS]\n${ontologyNotes.join("\n")}`
+      : DIRECT_STATS_SYSTEM_INSTRUCTION;
+
+  emitProgress(
+    options,
+    "Menyusun penjelasan & konsep",
+    "Menjawab langsung tanpa penelusuran tabel atau publikasi BPS",
+  );
+
+  const response = await ai.models.generateContent({
+    model,
+    contents: buildGeminiContents(message, history),
+    config: {
+      systemInstruction,
+      temperature: 0.2,
+      safetySettings: GEMINI_SAFETY_SETTINGS,
+      ...(options?.signal ? { abortSignal: options.signal } : {}),
+    },
+  });
+  throwIfAborted(options?.signal);
+
+  const answer = response.text?.trim();
+  if (!answer) {
+    throw new Error("Respons kosong dari layanan AI untuk pertanyaan statistika umum.");
+  }
+
+  const matchedConcept = effectiveOnt.matches[0]?.concept;
+  const nextMemory =
+    directOnt.activated && matchedConcept
+      ? {
+          ...(options?.memory ?? {}),
+          activeTopic: matchedConcept.prefLabel,
+        }
+      : options?.memory;
+
+  return {
+    answer,
+    mode: "gemini",
+    tables: [],
+    charts: [],
+    resources: [],
+    sources: [],
+    toolsCalled: [],
+    ...(effectiveOnt.activated ? { relatedConcepts: buildRelatedOntologyLinks(effectiveOnt) } : {}),
+    ...(nextMemory ? { workingMemory: nextMemory } : {}),
+  };
+}
+
 function answerLocally(
   message: string,
   memory: AgentRunOptions["memory"],
@@ -6653,7 +6867,7 @@ function answerLocally(
   }
   // Only answer a single, unambiguous glossary request. Leave compound
   // questions, regional data and year filters to the normal agent.
-  const term = message.match(/^(?:apa(?:kah)?\s+(?:itu|arti|pengertian|definisi)|(?:tolong\s+)?jelaskan(?:\s+(?:arti|definisi|pengertian))?|definisi|pengertian)\s+(.+?)(?:\s+dengan bahasa sederhana)?[?.!]*$/i)?.[1]?.trim();
+  const term = message.match(/^(?:apa(?:kah)?\s+(?:itu|yang\s+dimaksud(?:\s+dengan)?|arti|pengertian|definisi)|maksud\s+dari|(?:tolong\s+)?jelaskan(?:\s+(?:arti|definisi|pengertian))?|definisi|pengertian)\s+(.+?)(?:\s+dengan bahasa sederhana)?[?.!]*$/i)?.[1]?.trim();
   if (!term) return;
   const ontology = resolveBpsOntology(term);
   const concept = ontology.matches[0]?.concept;
@@ -6688,7 +6902,37 @@ async function runAgent(
   if (isPeriodCorrection(trimmed)) return correctComparisonPeriod(trimmed, history, options);
   const local = answerLocally(trimmed, options?.memory);
   if (local) return local;
+  const skipSearch = shouldSkipBpsSearch(trimmed, options?.memory);
   const keys = getGeminiApiKeys();
+
+  const noSearchFallback = (defaultAnswer: string): AgentResponsePayload => {
+    const directOnt = resolveBpsOntology(trimmed);
+    const effectiveOnt =
+      directOnt.activated || !options?.memory?.activeTopic
+        ? directOnt
+        : resolveBpsOntology(options.memory.activeTopic);
+    const groundedConceptAnswer = buildDirectConceptFallbackAnswer(
+      trimmed,
+      effectiveOnt,
+      options?.memory,
+    );
+    const matchedConcept = effectiveOnt.matches[0]?.concept;
+    const nextMemory =
+      directOnt.activated && matchedConcept
+        ? { ...(options?.memory ?? {}), activeTopic: matchedConcept.prefLabel }
+        : options?.memory;
+    return {
+      answer: groundedConceptAnswer ?? defaultAnswer,
+      mode: "fallback",
+      tables: [],
+      charts: [],
+      resources: [],
+      sources: [],
+      toolsCalled: [],
+      ...(effectiveOnt.activated ? { relatedConcepts: buildRelatedOntologyLinks(effectiveOnt) } : {}),
+      ...(nextMemory ? { workingMemory: nextMemory } : {}),
+    };
+  };
 
   if (keys.length > 0) {
     const now = Date.now();
@@ -6716,7 +6960,9 @@ async function runAgent(
         if (totalAttempts >= MAX_TOTAL_GEMINI_ATTEMPTS) break;
         totalAttempts++;
         try {
-          const result = await runGeminiOrchestrator(geminiKey, trimmed, history, options);
+          const result = skipSearch
+            ? await runGeminiNoSearch(geminiKey, trimmed, history, options)
+            : await runGeminiOrchestrator(geminiKey, trimmed, history, options);
           exhaustedGeminiKeys.delete(geminiKey);
           return result;
         } catch (err) {
@@ -6741,6 +6987,11 @@ async function runAgent(
     }
 
     throwIfAborted(options?.signal);
+    if (skipSearch) {
+      return noSearchFallback(
+        "Pertanyaan ini termasuk teori/rumus statistika umum sehingga tidak memerlukan pencarian tabel BPS. Saat ini layanan penjelasan AI sedang tidak tersedia, silakan coba lagi sebentar lagi.",
+      );
+    }
     return runFallbackOrchestrator(
       trimmed,
       [
@@ -6751,5 +7002,10 @@ async function runAgent(
     );
   }
 
+  if (skipSearch) {
+    return noSearchFallback(
+      "Pertanyaan ini termasuk teori/rumus statistika umum sehingga tidak memerlukan pencarian tabel BPS. Konfigurasikan layanan AI untuk menampilkan penjelasan dan rumus secara langsung.",
+    );
+  }
   return runFallbackOrchestrator(trimmed, [], history, options);
 }

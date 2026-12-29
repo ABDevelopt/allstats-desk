@@ -20,6 +20,7 @@ import {
   Table2,
   X,
 } from "lucide-react";
+import { chronologicalPeriodOrder } from "@/lib/agent/comparison-period";
 import {
   buildDynamicShareUrl,
   encodeDynamicViewHash,
@@ -656,12 +657,17 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
 
       const columns: Array<{
         header: string;
+        periodLabel: string;
         turvarVal: string | number;
+        turvarIdx: number;
         thVal: string | number;
         turthVal: string | number;
+        periodOrder: number | null;
+        seq: number;
       }> = [];
 
-      for (const tv of activeTurvars) {
+      let seq = 0;
+      activeTurvars.forEach((tv, turvarIdx) => {
         for (const th of activeTahuns) {
           for (const tth of activeTurtahuns) {
             const thLabel = stripHtmlTags(String(th.label ?? ""));
@@ -682,19 +688,43 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
 
             columns.push({
               header,
+              periodLabel,
               turvarVal: tv.val,
+              turvarIdx,
               thVal: th.val,
               turthVal: tth.val,
+              periodOrder: chronologicalPeriodOrder(`${tthLabel} ${thLabel}`),
+              seq: seq++,
             });
           }
         }
-      }
+      });
+
+      columns.sort((a, b) => {
+        if (a.turvarIdx !== b.turvarIdx) return a.turvarIdx - b.turvarIdx;
+        if (a.periodOrder !== null && b.periodOrder !== null && a.periodOrder !== b.periodOrder) {
+          return a.periodOrder - b.periodOrder;
+        }
+        return a.seq - b.seq;
+      });
+
+      const nonEmptyColumns =
+        columns.length > 1
+          ? columns.filter((col) =>
+              dynamicMeta.vervar.some((vv) => {
+                const key = `${vv.val}${varIdStr}${col.turvarVal}${col.thVal}${col.turthVal}`;
+                const val = dynamicMeta.datacontent[key];
+                return val !== undefined && val !== null && val !== "";
+              }),
+            )
+          : columns;
+      const effectiveColumns = nonEmptyColumns.length > 0 ? nonEmptyColumns : columns;
 
       const stubHeader = stripHtmlTags(dynamicMeta.labelvervar ?? "") || "Wilayah / Kategori";
-      baseHeaders = [stubHeader, ...columns.map((c) => c.header)];
+      baseHeaders = [stubHeader, ...effectiveColumns.map((c) => c.header)];
       baseRows = dynamicMeta.vervar.map((vv) => {
         const row: (string | number | null)[] = [stripHtmlTags(String(vv.label))];
-        for (const col of columns) {
+        for (const col of effectiveColumns) {
           const compositeKey = `${vv.val}${varIdStr}${col.turvarVal}${col.thVal}${col.turthVal}`;
           const val = dynamicMeta.datacontent[compositeKey];
           row.push(val !== undefined ? val : null);
@@ -1514,7 +1544,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
                 <div
                   role="group"
                   aria-label="Jumlah periode"
-                  className="inline-flex min-h-[44px] flex-wrap items-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] p-1"
+                  className="inline-flex flex-wrap items-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] p-0.5"
                 >
                   {(
                     [
@@ -1533,7 +1563,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
                           setPeriodCount(opt.value);
                           setSortState({ columnIndex: -1, direction: null });
                         }}
-                        className={`min-h-[36px] cursor-pointer rounded-[7px] px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
+                        className={`min-h-[44px] cursor-pointer rounded-[8px] px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
                           isActive
                             ? "bg-[#003c80] text-white shadow-xs dark:bg-[#00669e]"
                             : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"

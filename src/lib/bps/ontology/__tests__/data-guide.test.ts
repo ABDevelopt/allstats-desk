@@ -131,6 +131,8 @@ describe("Ontology Data Guide: Option A Clarification & Dissemination Chain", ()
     expect(chat("inflasi terbaru kaltim 2026 bandingkan dengan kalsel")).toBeUndefined();
     expect(chat("Data inflasi Kalimantan Timur")).toBeUndefined();
     expect(chat("Persentase penduduk miskin Indonesia terbaru")).toBeUndefined();
+    expect(chat("Di mana saya bisa mengunduh Provinsi Kalimantan Timur Dalam Angka 2025?")).toBeUndefined();
+    expect(chat("Di mana saya bisa mengunduh PDF BRS inflasi terbaru?")).toBeUndefined();
   });
 
   it("keeps dissemination registry aligned with Tier 0 concepts and RDF/OWL exports", () => {

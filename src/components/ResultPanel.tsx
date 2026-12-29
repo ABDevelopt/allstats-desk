@@ -42,11 +42,18 @@ import {
   PANEL,
   PANEL_LIST,
 } from "@/lib/ui/styles";
+import dynamic from "next/dynamic";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { DataTableView, type DynamicTableSliceUpdate } from "./DataTableView";
 import { ResourceCards } from "./ResourceCards";
-import { deriveChartsFromTables, TrendChart } from "./TrendChart";
+import { deriveChartsFromTables } from "./TrendChart.helpers";
 import { AgentThinkingLoader } from "./AgentThinkingLoader";
+
+const TrendChart = dynamic(() => import("./TrendChart").then((m) => m.TrendChart), {
+  loading: () => (
+    <div className="allstats-skeleton h-[340px] w-full rounded-[16px]" aria-hidden="true" />
+  ),
+});
 
 export type ResultTab = "tables" | "charts" | "resources" | "sources";
 

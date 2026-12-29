@@ -189,4 +189,12 @@ describe("Chat storage sanitization & history helpers", () => {
     const threads = await listThreads();
     expect(Array.isArray(threads)).toBe(true);
   });
+
+  it("sanitizes and preserves valid responseDurationMs while dropping invalid values", () => {
+    const base = { answer: "Ok", mode: "fallback", tables: [], charts: [], resources: [], sources: [] };
+    expect(sanitizeStoredPayload({ ...base, responseDurationMs: 2450.6 })?.responseDurationMs).toBe(2451);
+    expect(sanitizeStoredPayload({ ...base, responseDurationMs: -10 })?.responseDurationMs).toBeUndefined();
+    expect(sanitizeStoredPayload({ ...base, responseDurationMs: Number.NaN })?.responseDurationMs).toBeUndefined();
+    expect(sanitizeStoredPayload({ ...base, responseDurationMs: 999_999 })?.responseDurationMs).toBeUndefined();
+  });
 });

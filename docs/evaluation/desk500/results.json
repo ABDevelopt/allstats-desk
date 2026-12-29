@@ -10,7 +10,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 107.69,
+    "ms": 86.47,
     "keyword": "ipm",
     "years": [
       "2024"
@@ -67,7 +67,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 30.48,
+    "ms": 24.32,
     "keyword": "indeks pembangunan manusia",
     "years": [
       "2024"
@@ -124,7 +124,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 10.66,
+    "ms": 10.35,
     "keyword": "ipm",
     "years": [
       "2023"
@@ -181,7 +181,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 19.75,
+    "ms": 17.38,
     "keyword": "indeks pembangunan manusia",
     "years": [
       "2023"
@@ -238,7 +238,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 10.76,
+    "ms": 8.34,
     "keyword": "ipm",
     "years": [
       "2024"
@@ -295,7 +295,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.41,
+    "ms": 10.31,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2024"
@@ -323,7 +323,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.38,
+    "ms": 5.49,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2024"
@@ -351,7 +351,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.73,
+    "ms": 5.06,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2023"
@@ -379,7 +379,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.32,
+    "ms": 7.73,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2022"
@@ -407,7 +407,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 6.91,
+    "ms": 6.62,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2025"
@@ -435,7 +435,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.84,
+    "ms": 3.34,
     "keyword": "tpt",
     "years": [
       "2024"
@@ -463,7 +463,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.11,
+    "ms": 5.12,
     "keyword": "pengangguran terbuka",
     "years": [
       "2024"
@@ -491,7 +491,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.46,
+    "ms": 3.61,
     "keyword": "tpt",
     "years": [
       "2023"
@@ -519,7 +519,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.79,
+    "ms": 5.39,
     "keyword": "pengangguran terbuka",
     "years": [
       "2022"
@@ -547,7 +547,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 3.03,
+    "ms": 2.95,
     "keyword": "tpt",
     "years": [
       "2025"
@@ -575,7 +575,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.63,
+    "ms": 4.28,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2024"
@@ -603,7 +603,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.93,
+    "ms": 4.49,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2024"
@@ -631,7 +631,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.18,
+    "ms": 2.97,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2023"
@@ -659,7 +659,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.23,
+    "ms": 4.28,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2022"
@@ -687,7 +687,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 6,
+    "ms": 4,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2025"
@@ -715,7 +715,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.56,
+    "ms": 3.85,
     "keyword": "tpak",
     "years": [
       "2024"
@@ -743,7 +743,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.07,
+    "ms": 5.1,
     "keyword": "partisipasi angkatan kerja",
     "years": [
       "2024"
@@ -771,7 +771,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.38,
+    "ms": 3.26,
     "keyword": "tpak",
     "years": [
       "2023"
@@ -799,7 +799,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.42,
+    "ms": 4.47,
     "keyword": "partisipasi angkatan kerja",
     "years": [
       "2022"
@@ -827,7 +827,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 2.93,
+    "ms": 2.58,
     "keyword": "tpak",
     "years": [
       "2025"
@@ -855,7 +855,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.42,
+    "ms": 6.36,
     "keyword": "gini",
     "years": [
       "2024"
@@ -883,7 +883,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.11,
+    "ms": 3.51,
     "keyword": "gini ratio",
     "years": [
       "2024"
@@ -911,7 +911,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.18,
+    "ms": 3.97,
     "keyword": "gini",
     "years": [
       "2023"
@@ -939,7 +939,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.75,
+    "ms": 4.91,
     "keyword": "gini ratio",
     "years": [
       "2022"
@@ -967,7 +967,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 3.17,
+    "ms": 3.09,
     "keyword": "gini",
     "years": [
       "2025"
@@ -995,7 +995,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.42,
+    "ms": 3.1,
     "keyword": "rls",
     "years": [
       "2024"
@@ -1023,7 +1023,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 8.85,
+    "ms": 6.18,
     "keyword": "rata-rata lama sekolah",
     "years": [
       "2024"
@@ -1051,7 +1051,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 2.66,
+    "ms": 3.34,
     "keyword": "rls",
     "years": [
       "2023"
@@ -1079,7 +1079,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.1,
+    "ms": 4.96,
     "keyword": "rata-rata lama sekolah",
     "years": [
       "2022"
@@ -1107,7 +1107,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 5.91,
+    "ms": 3.73,
     "keyword": "rls",
     "years": [
       "2025"
@@ -1135,7 +1135,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.6,
+    "ms": 5.57,
     "keyword": "hls",
     "years": [
       "2024"
@@ -1163,7 +1163,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.8,
+    "ms": 8.7,
     "keyword": "harapan lama sekolah",
     "years": [
       "2024"
@@ -1191,7 +1191,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 2.88,
+    "ms": 3.22,
     "keyword": "hls",
     "years": [
       "2023"
@@ -1219,7 +1219,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 7.99,
+    "ms": 5.62,
     "keyword": "harapan lama sekolah",
     "years": [
       "2022"
@@ -1247,7 +1247,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 2.92,
+    "ms": 3.34,
     "keyword": "hls",
     "years": [
       "2025"
@@ -1275,7 +1275,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.23,
+    "ms": 6.1,
     "keyword": "kepadatan penduduk",
     "years": [
       "2024"
@@ -1303,7 +1303,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.48,
+    "ms": 3.38,
     "keyword": "kepadatan penduduk",
     "years": [
       "2024"
@@ -1331,7 +1331,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.06,
+    "ms": 3.07,
     "keyword": "kepadatan penduduk",
     "years": [
       "2023"
@@ -1359,7 +1359,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.94,
+    "ms": 3.57,
     "keyword": "kepadatan penduduk",
     "years": [
       "2022"
@@ -1387,7 +1387,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 3.06,
+    "ms": 3.18,
     "keyword": "kepadatan penduduk",
     "years": [
       "2025"
@@ -1415,7 +1415,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.45,
+    "ms": 3.95,
     "keyword": "garis kemiskinan",
     "years": [
       "2024"
@@ -1443,7 +1443,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.05,
+    "ms": 3.66,
     "keyword": "garis kemiskinan",
     "years": [
       "2024"
@@ -1471,7 +1471,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.91,
+    "ms": 2.89,
     "keyword": "garis kemiskinan",
     "years": [
       "2023"
@@ -1499,7 +1499,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.45,
+    "ms": 3.75,
     "keyword": "garis kemiskinan",
     "years": [
       "2022"
@@ -1527,7 +1527,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 3.39,
+    "ms": 3.37,
     "keyword": "garis kemiskinan",
     "years": [
       "2025"
@@ -1555,7 +1555,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.61,
+    "ms": 4.91,
     "keyword": "pdrb adhk",
     "years": [
       "2024"
@@ -1583,7 +1583,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.07,
+    "ms": 5.73,
     "keyword": "pdrb atas dasar harga konstan",
     "years": [
       "2024"
@@ -1611,7 +1611,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 2.44,
+    "ms": 2.78,
     "keyword": "pdrb adhk",
     "years": [
       "2023"
@@ -1639,7 +1639,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.25,
+    "ms": 4.93,
     "keyword": "pdrb atas dasar harga konstan",
     "years": [
       "2022"
@@ -1667,7 +1667,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 3.89,
+    "ms": 5.07,
     "keyword": "pdrb adhk",
     "years": [
       "2025"
@@ -1695,7 +1695,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.38,
+    "ms": 7.7,
     "keyword": "pdrb adhb",
     "years": [
       "2024"
@@ -1723,7 +1723,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.51,
+    "ms": 8.15,
     "keyword": "pdrb atas dasar harga berlaku",
     "years": [
       "2024"
@@ -1779,7 +1779,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.9,
+    "ms": 5.22,
     "keyword": "pdrb atas dasar harga berlaku",
     "years": [
       "2022"
@@ -1807,7 +1807,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 4.69,
+    "ms": 4.33,
     "keyword": "pdrb adhb",
     "years": [
       "2025"
@@ -1835,7 +1835,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.72,
+    "ms": 2.66,
     "keyword": "p1",
     "years": [
       "2024"
@@ -1863,7 +1863,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.55,
+    "ms": 6.65,
     "keyword": "indeks kedalaman kemiskinan",
     "years": [
       "2024"
@@ -1891,7 +1891,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.73,
+    "ms": 3.32,
     "keyword": "p1",
     "years": [
       "2023"
@@ -1919,7 +1919,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 9.36,
+    "ms": 5.2,
     "keyword": "indeks kedalaman kemiskinan",
     "years": [
       "2022"
@@ -1947,7 +1947,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 3.93,
+    "ms": 2.28,
     "keyword": "p1",
     "years": [
       "2025"
@@ -1975,7 +1975,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.84,
+    "ms": 3,
     "keyword": "p2",
     "years": [
       "2024"
@@ -2003,7 +2003,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.25,
+    "ms": 4.94,
     "keyword": "indeks keparahan kemiskinan",
     "years": [
       "2024"
@@ -2031,7 +2031,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.44,
+    "ms": 3.17,
     "keyword": "p2",
     "years": [
       "2023"
@@ -2059,7 +2059,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 7.62,
+    "ms": 4.25,
     "keyword": "indeks keparahan kemiskinan",
     "years": [
       "2022"
@@ -2087,7 +2087,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 4.36,
+    "ms": 3.65,
     "keyword": "p2",
     "years": [
       "2025"
@@ -2115,7 +2115,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.88,
+    "ms": 6.11,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2024"
@@ -2143,7 +2143,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.91,
+    "ms": 7.31,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2024"
@@ -2171,7 +2171,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.4,
+    "ms": 3.34,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2023"
@@ -2199,7 +2199,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.37,
+    "ms": 3.87,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2022"
@@ -2227,7 +2227,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 4.44,
+    "ms": 3.64,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2025"
@@ -2255,7 +2255,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.75,
+    "ms": 4.06,
     "keyword": "inflasi",
     "years": [
       "2024"
@@ -2283,7 +2283,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.92,
+    "ms": 3.74,
     "keyword": "inflasi",
     "years": [
       "2024"
@@ -2311,7 +2311,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.03,
+    "ms": 2.85,
     "keyword": "inflasi",
     "years": [
       "2023"
@@ -2339,7 +2339,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.92,
+    "ms": 3.61,
     "keyword": "inflasi",
     "years": [
       "2022"
@@ -2367,7 +2367,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 4.32,
+    "ms": 2.65,
     "keyword": "inflasi",
     "years": [
       "2025"
@@ -2395,7 +2395,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.15,
+    "ms": 3.76,
     "keyword": "ihk",
     "years": [
       "2024"
@@ -2423,7 +2423,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.2,
+    "ms": 4.54,
     "keyword": "indeks harga konsumen",
     "years": [
       "2024"
@@ -2451,7 +2451,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 13.48,
+    "ms": 2.39,
     "keyword": "ihk",
     "years": [
       "2023"
@@ -2479,7 +2479,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 8.47,
+    "ms": 4.15,
     "keyword": "indeks harga konsumen",
     "years": [
       "2022"
@@ -2507,7 +2507,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 4.01,
+    "ms": 2.24,
     "keyword": "ihk",
     "years": [
       "2025"
@@ -2535,7 +2535,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 11.13,
+    "ms": 4.05,
     "keyword": "ntp",
     "years": [
       "2024"
@@ -2563,7 +2563,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.7,
+    "ms": 4.6,
     "keyword": "nilai tukar petani",
     "years": [
       "2024"
@@ -2591,7 +2591,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.04,
+    "ms": 2.41,
     "keyword": "ntp",
     "years": [
       "2023"
@@ -2619,7 +2619,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.07,
+    "ms": 3.87,
     "keyword": "nilai tukar petani",
     "years": [
       "2022"
@@ -2647,7 +2647,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 2.91,
+    "ms": 2.78,
     "keyword": "ntp",
     "years": [
       "2025"
@@ -2675,7 +2675,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.66,
+    "ms": 5.11,
     "keyword": "tpk",
     "years": [
       "2024"
@@ -2703,7 +2703,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.23,
+    "ms": 4.75,
     "keyword": "tingkat penghunian kamar",
     "years": [
       "2024"
@@ -2731,7 +2731,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.38,
+    "ms": 2.29,
     "keyword": "tpk",
     "years": [
       "2023"
@@ -2759,7 +2759,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.67,
+    "ms": 4.06,
     "keyword": "tingkat penghunian kamar",
     "years": [
       "2022"
@@ -2787,7 +2787,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 6.09,
+    "ms": 2.12,
     "keyword": "tpk",
     "years": [
       "2025"
@@ -2815,7 +2815,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.24,
+    "ms": 3.87,
     "keyword": "apm",
     "years": [
       "2024"
@@ -2843,7 +2843,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 23.31,
+    "ms": 12.45,
     "keyword": "angka partisipasi murni",
     "years": [
       "2024"
@@ -2871,7 +2871,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.65,
+    "ms": 2.51,
     "keyword": "apm",
     "years": [
       "2023"
@@ -2899,7 +2899,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 13.09,
+    "ms": 7.48,
     "keyword": "angka partisipasi murni",
     "years": [
       "2022"
@@ -2927,7 +2927,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 2.45,
+    "ms": 2.38,
     "keyword": "apm",
     "years": [
       "2025"
@@ -2955,7 +2955,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 11.76,
+    "ms": 6.78,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -2986,7 +2986,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.9,
+    "ms": 4.98,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -3017,7 +3017,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 11.91,
+    "ms": 9.82,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -3048,19 +3048,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.17,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 8.34,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "6400"
+    ],
+    "resolved": "6400",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Kalimantan Timur** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Provinsi Kalimantan Timur Dalam Angka 2022** (Rilis: 2022-02-28) - **Provinsi Kalimantan Timur Dalam Angka 2026** (Rilis: 2026-02-28) - **Provinsi Kalimantan Timur Dalam Angka 2025** (Rilis: 2025-02-28) - **Provinsi Kalimantan Timur Dalam Angka 2024** (Rilis: 2024-02-28) ###",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Provinsi Kalimantan Timur Dalam Angka 2022"
+    "matchedTitle": "Provinsi Kalimantan Timur Dalam Angka 2022",
+    "featured": "Provinsi Kalimantan Timur Dalam Angka 2022"
   },
   {
     "id": "D105",
@@ -3073,7 +3079,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 6.6,
+    "ms": 5.54,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -3104,7 +3110,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 8.71,
+    "ms": 6.97,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -3135,7 +3141,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 8.21,
+    "ms": 6.59,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -3166,7 +3172,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 10.06,
+    "ms": 6.34,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -3197,19 +3203,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.13,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 9.07,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "6409"
+    ],
+    "resolved": "6409",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Kabupaten Penajam Paser Utara** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Kabupaten Penajam Paser Utara Dalam Angka 2022** (Rilis: 2022-02-28) - **Kabupaten Penajam Paser Utara Dalam Angka 2026** (Rilis: 2026-02-28) - **Kabupaten Penajam Paser Utara Dalam Angka 2025** (Rilis: 2025-02-28) - **Kabupaten Penajam Paser Utara Dalam Angka 2",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Kabupaten Penajam Paser Utara Dalam Angka 2022"
+    "matchedTitle": "Kabupaten Penajam Paser Utara Dalam Angka 2022",
+    "featured": "Kabupaten Penajam Paser Utara Dalam Angka 2022"
   },
   {
     "id": "D110",
@@ -3222,7 +3234,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 11.05,
+    "ms": 5.83,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -3253,7 +3265,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 8.11,
+    "ms": 4.37,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -3284,7 +3296,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.65,
+    "ms": 4.09,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -3315,7 +3327,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.95,
+    "ms": 3.32,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -3346,19 +3358,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.94,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 6.45,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "6471"
+    ],
+    "resolved": "6471",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Kota Balikpapan** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Kota Balikpapan Dalam Angka 2022** (Rilis: 2022-02-28) - **Kota Balikpapan Dalam Angka 2026** (Rilis: 2026-02-28) - **Kota Balikpapan Dalam Angka 2025** (Rilis: 2025-02-28) - **Kota Balikpapan Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BPS - Kota Balikpapan Dalam Angka",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Kota Balikpapan Dalam Angka 2022"
+    "matchedTitle": "Kota Balikpapan Dalam Angka 2022",
+    "featured": "Kota Balikpapan Dalam Angka 2022"
   },
   {
     "id": "D115",
@@ -3371,7 +3389,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 9.45,
+    "ms": 3.1,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -3402,7 +3420,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 7.55,
+    "ms": 4.05,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -3433,7 +3451,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.06,
+    "ms": 3.31,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -3464,7 +3482,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.59,
+    "ms": 3.98,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -3495,19 +3513,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.22,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.15,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "6472"
+    ],
+    "resolved": "6472",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Kota Samarinda** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Kota Samarinda Dalam Angka 2022** (Rilis: 2022-02-28) - **Kota Samarinda Dalam Angka 2026** (Rilis: 2026-02-28) - **Kota Samarinda Dalam Angka 2025** (Rilis: 2025-02-28) - **Kota Samarinda Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BPS - Kota Samarinda Dalam Angka 2022 ",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Kota Samarinda Dalam Angka 2022"
+    "matchedTitle": "Kota Samarinda Dalam Angka 2022",
+    "featured": "Kota Samarinda Dalam Angka 2022"
   },
   {
     "id": "D120",
@@ -3520,7 +3544,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 4.19,
+    "ms": 3.54,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -3551,7 +3575,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 6.59,
+    "ms": 4.91,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -3582,7 +3606,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.26,
+    "ms": 4.42,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -3613,7 +3637,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.35,
+    "ms": 4.6,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -3644,19 +3668,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.17,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 6.33,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "6300"
+    ],
+    "resolved": "6300",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Kalimantan Selatan** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Provinsi Kalimantan Selatan Dalam Angka 2022** (Rilis: 2022-02-28) - **Provinsi Kalimantan Selatan Dalam Angka 2026** (Rilis: 2026-02-28) - **Provinsi Kalimantan Selatan Dalam Angka 2025** (Rilis: 2025-02-28) - **Provinsi Kalimantan Selatan Dalam Angka 2024** (Rilis: 2024-",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Provinsi Kalimantan Selatan Dalam Angka 2022"
+    "matchedTitle": "Provinsi Kalimantan Selatan Dalam Angka 2022",
+    "featured": "Provinsi Kalimantan Selatan Dalam Angka 2022"
   },
   {
     "id": "D125",
@@ -3669,7 +3699,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 6.7,
+    "ms": 4.65,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -3700,7 +3730,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 8.14,
+    "ms": 4,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -3731,7 +3761,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.99,
+    "ms": 4.07,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -3762,7 +3792,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.39,
+    "ms": 3.94,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -3793,19 +3823,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.91,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.57,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "3200"
+    ],
+    "resolved": "3200",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Jawa Barat** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Provinsi Jawa Barat Dalam Angka 2022** (Rilis: 2022-02-28) - **Provinsi Jawa Barat Dalam Angka 2026** (Rilis: 2026-02-28) - **Provinsi Jawa Barat Dalam Angka 2025** (Rilis: 2025-02-28) - **Provinsi Jawa Barat Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BPS - Provinsi Jawa Ba",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Provinsi Jawa Barat Dalam Angka 2022"
+    "matchedTitle": "Provinsi Jawa Barat Dalam Angka 2022",
+    "featured": "Provinsi Jawa Barat Dalam Angka 2022"
   },
   {
     "id": "D130",
@@ -3818,7 +3854,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 5.12,
+    "ms": 3.79,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -3849,7 +3885,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 6.69,
+    "ms": 4.38,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -3880,7 +3916,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.51,
+    "ms": 3.99,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -3911,7 +3947,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.63,
+    "ms": 4.28,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -3942,19 +3978,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.18,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.7,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "3300"
+    ],
+    "resolved": "3300",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Jawa Tengah** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Provinsi Jawa Tengah Dalam Angka 2022** (Rilis: 2022-02-28) - **Provinsi Jawa Tengah Dalam Angka 2026** (Rilis: 2026-02-28) - **Provinsi Jawa Tengah Dalam Angka 2025** (Rilis: 2025-02-28) - **Provinsi Jawa Tengah Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BPS - Provinsi Ja",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Provinsi Jawa Tengah Dalam Angka 2022"
+    "matchedTitle": "Provinsi Jawa Tengah Dalam Angka 2022",
+    "featured": "Provinsi Jawa Tengah Dalam Angka 2022"
   },
   {
     "id": "D135",
@@ -3967,7 +4009,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 5.47,
+    "ms": 4.42,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -3998,7 +4040,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 4.73,
+    "ms": 3.85,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -4029,7 +4071,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.57,
+    "ms": 3.68,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -4060,7 +4102,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.95,
+    "ms": 3.54,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -4091,19 +4133,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 2.41,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.58,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "3500"
+    ],
+    "resolved": "3500",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Jawa Timur** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Provinsi Jawa Timur Dalam Angka 2022** (Rilis: 2022-02-28) - **Provinsi Jawa Timur Dalam Angka 2026** (Rilis: 2026-02-28) - **Provinsi Jawa Timur Dalam Angka 2025** (Rilis: 2025-02-28) - **Provinsi Jawa Timur Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BPS - Provinsi Jawa Ti",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Provinsi Jawa Timur Dalam Angka 2022"
+    "matchedTitle": "Provinsi Jawa Timur Dalam Angka 2022",
+    "featured": "Provinsi Jawa Timur Dalam Angka 2022"
   },
   {
     "id": "D140",
@@ -4116,7 +4164,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 3.71,
+    "ms": 4.59,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -4147,7 +4195,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 5.92,
+    "ms": 3.89,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -4178,7 +4226,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.95,
+    "ms": 3.09,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -4209,7 +4257,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.51,
+    "ms": 3.41,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -4240,19 +4288,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 2.4,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.23,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "5100"
+    ],
+    "resolved": "5100",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Bali** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Provinsi Bali Dalam Angka 2022** (Rilis: 2022-02-28) - **Provinsi Bali Dalam Angka 2026** (Rilis: 2026-02-28) - **Provinsi Bali Dalam Angka 2025** (Rilis: 2025-02-28) - **Provinsi Bali Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BPS - Provinsi Bali Dalam Angka 2022 (Wilayah Bali |",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Provinsi Bali Dalam Angka 2022"
+    "matchedTitle": "Provinsi Bali Dalam Angka 2022",
+    "featured": "Provinsi Bali Dalam Angka 2022"
   },
   {
     "id": "D145",
@@ -4265,7 +4319,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 4.96,
+    "ms": 3.54,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -4296,7 +4350,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 5.4,
+    "ms": 4.35,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -4327,7 +4381,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.75,
+    "ms": 3.19,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -4358,7 +4412,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.22,
+    "ms": 3.68,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -4389,19 +4443,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 2.62,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.41,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "6401"
+    ],
+    "resolved": "6401",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Kabupaten Paser** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Kabupaten Paser Dalam Angka 2022** (Rilis: 2022-02-28) - **Kabupaten Paser Dalam Angka 2026** (Rilis: 2026-02-28) - **Kabupaten Paser Dalam Angka 2025** (Rilis: 2025-02-28) - **Kabupaten Paser Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BPS - Kabupaten Paser Dalam Angka",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Kabupaten Paser Dalam Angka 2022"
+    "matchedTitle": "Kabupaten Paser Dalam Angka 2022",
+    "featured": "Kabupaten Paser Dalam Angka 2022"
   },
   {
     "id": "D150",
@@ -4414,7 +4474,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 5.2,
+    "ms": 4.74,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -4445,7 +4505,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 5.32,
+    "ms": 6.02,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -4476,7 +4536,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.29,
+    "ms": 3.94,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -4507,7 +4567,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.63,
+    "ms": 4.59,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -4538,19 +4598,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 2.64,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.59,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "6403"
+    ],
+    "resolved": "6403",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Kabupaten Kutai Kartanegara** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Kabupaten Kutai Kartanegara Dalam Angka 2022** (Rilis: 2022-02-28) - **Kabupaten Kutai Kartanegara Dalam Angka 2026** (Rilis: 2026-02-28) - **Kabupaten Kutai Kartanegara Dalam Angka 2025** (Rilis: 2025-02-28) - **Kabupaten Kutai Kartanegara Dalam Angka 2024** (Ril",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Kabupaten Kutai Kartanegara Dalam Angka 2022"
+    "matchedTitle": "Kabupaten Kutai Kartanegara Dalam Angka 2022",
+    "featured": "Kabupaten Kutai Kartanegara Dalam Angka 2022"
   },
   {
     "id": "D155",
@@ -4563,7 +4629,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 4.55,
+    "ms": 4.07,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -4594,7 +4660,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 5.8,
+    "ms": 4.27,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -4625,7 +4691,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.74,
+    "ms": 3.6,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -4656,7 +4722,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.93,
+    "ms": 3.9,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -4687,19 +4753,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 2.71,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.9,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "6404"
+    ],
+    "resolved": "6404",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Kabupaten Kutai Timur** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Kabupaten Kutai Timur Dalam Angka 2022** (Rilis: 2022-02-28) - **Kabupaten Kutai Timur Dalam Angka 2026** (Rilis: 2026-02-28) - **Kabupaten Kutai Timur Dalam Angka 2025** (Rilis: 2025-02-28) - **Kabupaten Kutai Timur Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BPS",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Kabupaten Kutai Timur Dalam Angka 2022"
+    "matchedTitle": "Kabupaten Kutai Timur Dalam Angka 2022",
+    "featured": "Kabupaten Kutai Timur Dalam Angka 2022"
   },
   {
     "id": "D160",
@@ -4712,7 +4784,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 5.49,
+    "ms": 5.05,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -4743,7 +4815,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 4.58,
+    "ms": 3.9,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -4774,7 +4846,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.72,
+    "ms": 3.67,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -4805,7 +4877,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.11,
+    "ms": 3.52,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -4836,19 +4908,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 2.29,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.76,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "3400"
+    ],
+    "resolved": "3400",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **DI Yogyakarta** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Provinsi DI Yogyakarta Dalam Angka 2022** (Rilis: 2022-02-28) - **Provinsi DI Yogyakarta Dalam Angka 2026** (Rilis: 2026-02-28) - **Provinsi DI Yogyakarta Dalam Angka 2025** (Rilis: 2025-02-28) - **Provinsi DI Yogyakarta Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BPS - P",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Provinsi DI Yogyakarta Dalam Angka 2022"
+    "matchedTitle": "Provinsi DI Yogyakarta Dalam Angka 2022",
+    "featured": "Provinsi DI Yogyakarta Dalam Angka 2022"
   },
   {
     "id": "D165",
@@ -4861,7 +4939,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 5.14,
+    "ms": 5.06,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -4892,7 +4970,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 5.46,
+    "ms": 5.47,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -4923,7 +5001,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.24,
+    "ms": 3.85,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -4954,7 +5032,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.31,
+    "ms": 4.51,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -4985,19 +5063,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.3,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 5.84,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "7300"
+    ],
+    "resolved": "7300",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Sulawesi Selatan** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Provinsi Sulawesi Selatan Dalam Angka 2022** (Rilis: 2022-02-28) - **Provinsi Sulawesi Selatan Dalam Angka 2026** (Rilis: 2026-02-28) - **Provinsi Sulawesi Selatan Dalam Angka 2025** (Rilis: 2025-02-28) - **Provinsi Sulawesi Selatan Dalam Angka 2024** (Rilis: 2024-02-28) ###",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Provinsi Sulawesi Selatan Dalam Angka 2022"
+    "matchedTitle": "Provinsi Sulawesi Selatan Dalam Angka 2022",
+    "featured": "Provinsi Sulawesi Selatan Dalam Angka 2022"
   },
   {
     "id": "D170",
@@ -5010,7 +5094,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 8.86,
+    "ms": 4.77,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -5041,7 +5125,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 6.52,
+    "ms": 4.45,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -5072,7 +5156,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.65,
+    "ms": 4.57,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -5103,7 +5187,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.51,
+    "ms": 4.28,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -5134,19 +5218,25 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 2.92,
-    "keyword": "",
-    "years": [],
-    "domainsSearched": [],
-    "excerpt": "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
+    "ms": 6.09,
+    "keyword": "dalam angka",
+    "years": [
+      "2022"
+    ],
+    "domainsSearched": [
+      "1200"
+    ],
+    "resolved": "1200",
+    "excerpt": "Hasil penelusuran data BPS untuk wilayah **Sumatera Utara** dengan kata kunci **\"dalam angka\"**: ### Publikasi BPS (6) - **Provinsi Sumatera Utara Dalam Angka 2022** (Rilis: 2022-02-28) - **Provinsi Sumatera Utara Dalam Angka 2026** (Rilis: 2026-02-28) - **Provinsi Sumatera Utara Dalam Angka 2025** (Rilis: 2025-02-28) - **Provinsi Sumatera Utara Dalam Angka 2024** (Rilis: 2024-02-28) ### Sumber BP",
     "checks": {
-      "wilayah": false,
-      "tahun": false,
+      "wilayah": true,
+      "tahun": true,
       "pemilihanJudul": true,
-      "publikasiUtama": false,
-      "publikasiTersedia": false
+      "publikasiUtama": true,
+      "publikasiTersedia": true
     },
-    "matchedTitle": "Provinsi Sumatera Utara Dalam Angka 2022"
+    "matchedTitle": "Provinsi Sumatera Utara Dalam Angka 2022",
+    "featured": "Provinsi Sumatera Utara Dalam Angka 2022"
   },
   {
     "id": "D175",
@@ -5159,7 +5249,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 4.6,
+    "ms": 4.07,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -5192,7 +5282,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 9.64,
+    "ms": 9.85,
     "keyword": "ipm",
     "years": [
       "2023"
@@ -5252,7 +5342,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.34,
+    "ms": 6.61,
     "keyword": "ipm",
     "years": [
       "2022"
@@ -5283,7 +5373,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.77,
+    "ms": 9.19,
     "keyword": "ipm",
     "years": [
       "2024"
@@ -5343,7 +5433,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.69,
+    "ms": 5.68,
     "keyword": "ipm",
     "years": [
       "2023"
@@ -5404,7 +5494,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 8.25,
+    "ms": 7.12,
     "keyword": "ipm",
     "years": [
       "2021"
@@ -5435,7 +5525,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 11.65,
+    "ms": 7.84,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2023"
@@ -5466,7 +5556,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 13.23,
+    "ms": 6.62,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2022"
@@ -5497,7 +5587,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 11.03,
+    "ms": 5.65,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2024"
@@ -5528,7 +5618,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.49,
+    "ms": 4.92,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2023"
@@ -5560,7 +5650,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 6.47,
+    "ms": 6.65,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2021"
@@ -5591,7 +5681,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.26,
+    "ms": 5.68,
     "keyword": "tpt",
     "years": [
       "2023"
@@ -5622,7 +5712,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.75,
+    "ms": 5.58,
     "keyword": "tpt",
     "years": [
       "2022"
@@ -5653,7 +5743,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.82,
+    "ms": 4.92,
     "keyword": "tpt",
     "years": [
       "2024"
@@ -5684,7 +5774,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.33,
+    "ms": 4.11,
     "keyword": "tpt",
     "years": [
       "2023"
@@ -5716,7 +5806,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 4.91,
+    "ms": 5.24,
     "keyword": "tpt",
     "years": [
       "2021"
@@ -5747,7 +5837,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.35,
+    "ms": 5.53,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2023"
@@ -5778,7 +5868,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.33,
+    "ms": 5.66,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2022"
@@ -5809,7 +5899,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.08,
+    "ms": 6.16,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2024"
@@ -5840,7 +5930,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.59,
+    "ms": 4.52,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2023"
@@ -5872,7 +5962,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 16.63,
+    "ms": 5.22,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2021"
@@ -5903,7 +5993,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 8.92,
+    "ms": 4.71,
     "keyword": "tpak",
     "years": [
       "2023"
@@ -5934,7 +6024,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.58,
+    "ms": 4.64,
     "keyword": "tpak",
     "years": [
       "2022"
@@ -5965,7 +6055,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.86,
+    "ms": 6.5,
     "keyword": "tpak",
     "years": [
       "2024"
@@ -5996,7 +6086,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.87,
+    "ms": 3.68,
     "keyword": "tpak",
     "years": [
       "2023"
@@ -6028,7 +6118,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 8.68,
+    "ms": 8.45,
     "keyword": "tpak",
     "years": [
       "2021"
@@ -6059,7 +6149,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.99,
+    "ms": 5.5,
     "keyword": "gini",
     "years": [
       "2023"
@@ -6090,7 +6180,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.54,
+    "ms": 4.7,
     "keyword": "gini",
     "years": [
       "2022"
@@ -6121,7 +6211,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.35,
+    "ms": 4.39,
     "keyword": "gini",
     "years": [
       "2024"
@@ -6152,7 +6242,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.58,
+    "ms": 3.88,
     "keyword": "gini",
     "years": [
       "2023"
@@ -6184,7 +6274,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 5.47,
+    "ms": 5.77,
     "keyword": "gini",
     "years": [
       "2021"
@@ -6215,7 +6305,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.81,
+    "ms": 6.03,
     "keyword": "rls",
     "years": [
       "2023"
@@ -6246,7 +6336,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.87,
+    "ms": 4.47,
     "keyword": "rls",
     "years": [
       "2022"
@@ -6277,7 +6367,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.44,
+    "ms": 4.39,
     "keyword": "rls",
     "years": [
       "2024"
@@ -6308,7 +6398,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 9.36,
+    "ms": 4.22,
     "keyword": "rls",
     "years": [
       "2023"
@@ -6340,7 +6430,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 8.72,
+    "ms": 5.6,
     "keyword": "rls",
     "years": [
       "2021"
@@ -6371,7 +6461,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.21,
+    "ms": 4.88,
     "keyword": "hls",
     "years": [
       "2023"
@@ -6402,7 +6492,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 8.14,
+    "ms": 5.9,
     "keyword": "hls",
     "years": [
       "2022"
@@ -6433,7 +6523,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.2,
+    "ms": 4,
     "keyword": "hls",
     "years": [
       "2024"
@@ -6464,7 +6554,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 8.51,
+    "ms": 3.6,
     "keyword": "hls",
     "years": [
       "2023"
@@ -6496,7 +6586,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 7.39,
+    "ms": 6.66,
     "keyword": "hls",
     "years": [
       "2021"
@@ -6527,7 +6617,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 12.52,
+    "ms": 5.37,
     "keyword": "kepadatan penduduk",
     "years": [
       "2023"
@@ -6558,7 +6648,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 8.52,
+    "ms": 5.07,
     "keyword": "kepadatan penduduk",
     "years": [
       "2022"
@@ -6589,7 +6679,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.14,
+    "ms": 5.29,
     "keyword": "kepadatan penduduk",
     "years": [
       "2024"
@@ -6620,7 +6710,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.69,
+    "ms": 5.02,
     "keyword": "kepadatan penduduk",
     "years": [
       "2023"
@@ -6652,7 +6742,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 9.34,
+    "ms": 6.03,
     "keyword": "kepadatan penduduk",
     "years": [
       "2021"
@@ -6683,7 +6773,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.98,
+    "ms": 5.24,
     "keyword": "garis kemiskinan",
     "years": [
       "2023"
@@ -6714,7 +6804,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 7.21,
+    "ms": 5.67,
     "keyword": "garis kemiskinan",
     "years": [
       "2022"
@@ -6745,7 +6835,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.42,
+    "ms": 5.22,
     "keyword": "garis kemiskinan",
     "years": [
       "2024"
@@ -6776,7 +6866,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.24,
+    "ms": 4.1,
     "keyword": "garis kemiskinan",
     "years": [
       "2023"
@@ -6808,7 +6898,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 8.48,
+    "ms": 5.66,
     "keyword": "garis kemiskinan",
     "years": [
       "2021"
@@ -6839,7 +6929,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.75,
+    "ms": 4.67,
     "keyword": "pdrb adhk",
     "years": [
       "2023"
@@ -6870,7 +6960,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 7.37,
+    "ms": 4.29,
     "keyword": "pdrb adhk",
     "years": [
       "2022"
@@ -6901,7 +6991,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.93,
+    "ms": 6.44,
     "keyword": "pdrb adhk",
     "years": [
       "2024"
@@ -6932,7 +7022,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.98,
+    "ms": 4.57,
     "keyword": "pdrb adhk",
     "years": [
       "2023"
@@ -6964,7 +7054,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 8.42,
+    "ms": 8.3,
     "keyword": "pdrb adhk",
     "years": [
       "2021"
@@ -6995,7 +7085,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.72,
+    "ms": 10.01,
     "keyword": "pdrb adhb",
     "years": [
       "2023"
@@ -7026,7 +7116,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.81,
+    "ms": 10.47,
     "keyword": "pdrb adhb",
     "years": [
       "2022"
@@ -7057,7 +7147,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.93,
+    "ms": 6.1,
     "keyword": "pdrb adhb",
     "years": [
       "2024"
@@ -7088,7 +7178,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.1,
+    "ms": 5.29,
     "keyword": "pdrb adhb",
     "years": [
       "2023"
@@ -7120,7 +7210,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 7.88,
+    "ms": 5.41,
     "keyword": "pdrb adhb",
     "years": [
       "2021"
@@ -7151,7 +7241,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 11.52,
+    "ms": 5.81,
     "keyword": "p1",
     "years": [
       "2023"
@@ -7182,7 +7272,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.84,
+    "ms": 4.65,
     "keyword": "p1",
     "years": [
       "2022"
@@ -7213,7 +7303,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.92,
+    "ms": 4.14,
     "keyword": "p1",
     "years": [
       "2024"
@@ -7244,7 +7334,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.6,
+    "ms": 3.3,
     "keyword": "p1",
     "years": [
       "2023"
@@ -7276,7 +7366,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 10.02,
+    "ms": 5.53,
     "keyword": "p1",
     "years": [
       "2021"
@@ -7307,7 +7397,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.58,
+    "ms": 4.95,
     "keyword": "p2",
     "years": [
       "2023"
@@ -7338,7 +7428,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.71,
+    "ms": 4,
     "keyword": "p2",
     "years": [
       "2022"
@@ -7369,7 +7459,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.44,
+    "ms": 3.75,
     "keyword": "p2",
     "years": [
       "2024"
@@ -7400,7 +7490,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.58,
+    "ms": 4.13,
     "keyword": "p2",
     "years": [
       "2023"
@@ -7432,7 +7522,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 8.73,
+    "ms": 4.86,
     "keyword": "p2",
     "years": [
       "2021"
@@ -7463,7 +7553,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 9.04,
+    "ms": 5.7,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2023"
@@ -7494,7 +7584,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.6,
+    "ms": 5.09,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2022"
@@ -7525,7 +7615,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 8.48,
+    "ms": 4.67,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2024"
@@ -7556,7 +7646,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 8.02,
+    "ms": 4.04,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2023"
@@ -7588,7 +7678,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 9.45,
+    "ms": 5.52,
     "keyword": "Rasio Jenis Kelamin",
     "years": [
       "2021"
@@ -7618,7 +7708,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 27.49,
+    "ms": 15.63,
     "keyword": "IPM",
     "years": [
       "2024"
@@ -7715,7 +7805,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 10.17,
+    "ms": 5.98,
     "keyword": "Indeks Pembangunan Manusia",
     "years": [
       "2023"
@@ -7750,7 +7840,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.54,
+    "ms": 4.27,
     "keyword": "IPM",
     "years": [
       "2022"
@@ -7786,7 +7876,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 15.39,
+    "ms": 9.35,
     "keyword": "Indeks Pembangunan Manusia",
     "years": [
       "2024"
@@ -7824,7 +7914,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 8.4,
+    "ms": 5.57,
     "keyword": "IPM",
     "years": [
       "2023"
@@ -7859,7 +7949,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 14.47,
+    "ms": 4.81,
     "keyword": "jumlah penduduk",
     "years": [
       "2024"
@@ -7895,7 +7985,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 12.2,
+    "ms": 4.6,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2023"
@@ -7930,7 +8020,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 7.8,
+    "ms": 3.59,
     "keyword": "jumlah penduduk",
     "years": [
       "2022"
@@ -7966,7 +8056,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.58,
+    "ms": 5.35,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2024"
@@ -8004,7 +8094,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.98,
+    "ms": 3.84,
     "keyword": "jumlah penduduk",
     "years": [
       "2023"
@@ -8039,7 +8129,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.63,
+    "ms": 4.29,
     "keyword": "TPT",
     "years": [
       "2024"
@@ -8075,7 +8165,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.72,
+    "ms": 5.19,
     "keyword": "Tingkat Pengangguran Terbuka",
     "years": [
       "2023"
@@ -8110,7 +8200,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.59,
+    "ms": 3.24,
     "keyword": "TPT",
     "years": [
       "2022"
@@ -8146,7 +8236,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.2,
+    "ms": 6.02,
     "keyword": "Tingkat Pengangguran Terbuka",
     "years": [
       "2024"
@@ -8184,7 +8274,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.14,
+    "ms": 3.54,
     "keyword": "TPT",
     "years": [
       "2023"
@@ -8219,7 +8309,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.71,
+    "ms": 3.52,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2024"
@@ -8255,7 +8345,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.89,
+    "ms": 5.36,
     "keyword": "Persentase Penduduk Miskin",
     "years": [
       "2023"
@@ -8290,7 +8380,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.05,
+    "ms": 3.85,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2022"
@@ -8326,7 +8416,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.65,
+    "ms": 6.66,
     "keyword": "Persentase Penduduk Miskin",
     "years": [
       "2024"
@@ -8364,7 +8454,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.63,
+    "ms": 4.18,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2023"
@@ -8399,7 +8489,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.27,
+    "ms": 5.28,
     "keyword": "TPAK",
     "years": [
       "2024"
@@ -8435,7 +8525,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 10.17,
+    "ms": 5.66,
     "keyword": "Tingkat Partisipasi Angkatan Kerja",
     "years": [
       "2023"
@@ -8470,7 +8560,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.16,
+    "ms": 3.07,
     "keyword": "TPAK",
     "years": [
       "2022"
@@ -8506,7 +8596,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 11.07,
+    "ms": 5.61,
     "keyword": "Tingkat Partisipasi Angkatan Kerja",
     "years": [
       "2024"
@@ -8544,7 +8634,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.95,
+    "ms": 3.56,
     "keyword": "TPAK",
     "years": [
       "2023"
@@ -8579,7 +8669,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.98,
+    "ms": 4.48,
     "keyword": "rasio gini",
     "years": [
       "2024"
@@ -8615,7 +8705,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.45,
+    "ms": 3.97,
     "keyword": "Gini Ratio",
     "years": [
       "2023"
@@ -8650,7 +8740,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.07,
+    "ms": 4.08,
     "keyword": "rasio gini",
     "years": [
       "2022"
@@ -8686,7 +8776,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.29,
+    "ms": 5.24,
     "keyword": "Gini Ratio",
     "years": [
       "2024"
@@ -8724,7 +8814,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.57,
+    "ms": 4.27,
     "keyword": "rasio gini",
     "years": [
       "2023"
@@ -8759,7 +8849,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.12,
+    "ms": 3.56,
     "keyword": "RLS",
     "years": [
       "2024"
@@ -8795,7 +8885,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.64,
+    "ms": 4.84,
     "keyword": "Rata-rata Lama Sekolah",
     "years": [
       "2023"
@@ -8830,7 +8920,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.53,
+    "ms": 4.13,
     "keyword": "RLS",
     "years": [
       "2022"
@@ -8866,7 +8956,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.52,
+    "ms": 5.87,
     "keyword": "Rata-rata Lama Sekolah",
     "years": [
       "2024"
@@ -8904,7 +8994,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.02,
+    "ms": 5.24,
     "keyword": "RLS",
     "years": [
       "2023"
@@ -8939,7 +9029,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.77,
+    "ms": 3.43,
     "keyword": "HLS",
     "years": [
       "2024"
@@ -8975,7 +9065,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 8.6,
+    "ms": 4.49,
     "keyword": "Harapan Lama Sekolah",
     "years": [
       "2023"
@@ -9010,7 +9100,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.06,
+    "ms": 4.87,
     "keyword": "HLS",
     "years": [
       "2022"
@@ -9046,7 +9136,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 8.21,
+    "ms": 5.52,
     "keyword": "Harapan Lama Sekolah",
     "years": [
       "2024"
@@ -9084,7 +9174,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.17,
+    "ms": 3.7,
     "keyword": "HLS",
     "years": [
       "2023"
@@ -9119,7 +9209,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.1,
+    "ms": 3.79,
     "keyword": "kepadatan penduduk",
     "years": [
       "2024"
@@ -9155,7 +9245,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.52,
+    "ms": 5.84,
     "keyword": "Kepadatan Penduduk",
     "years": [
       "2023"
@@ -9190,7 +9280,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 7.5,
+    "ms": 3.73,
     "keyword": "kepadatan penduduk",
     "years": [
       "2022"
@@ -9226,7 +9316,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 8.16,
+    "ms": 6.46,
     "keyword": "Kepadatan Penduduk",
     "years": [
       "2024"
@@ -9264,7 +9354,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 9.2,
+    "ms": 3.97,
     "keyword": "kepadatan penduduk",
     "years": [
       "2023"
@@ -9299,7 +9389,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 12.13,
+    "ms": 3.8,
     "keyword": "garis kemiskinan",
     "years": [
       "2024"
@@ -9335,7 +9425,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 15.76,
+    "ms": 6.03,
     "keyword": "Garis Kemiskinan",
     "years": [
       "2023"
@@ -9370,7 +9460,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 7.41,
+    "ms": 3.67,
     "keyword": "garis kemiskinan",
     "years": [
       "2022"
@@ -9406,7 +9496,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 13.18,
+    "ms": 6.2,
     "keyword": "Garis Kemiskinan",
     "years": [
       "2024"
@@ -9444,7 +9534,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 9.01,
+    "ms": 3.49,
     "keyword": "garis kemiskinan",
     "years": [
       "2023"
@@ -9478,7 +9568,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.66,
+    "ms": 3.49,
     "keyword": "indeks pembangunan manusia",
     "years": [
       "2024"
@@ -9506,7 +9596,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 9.84,
+    "ms": 4.58,
     "keyword": "indeks pembangunan manusia",
     "years": [
       "2023"
@@ -9563,7 +9653,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.79,
+    "ms": 2.41,
     "keyword": "nilai ipm",
     "years": [
       "2024"
@@ -9591,7 +9681,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.89,
+    "ms": 3.32,
     "keyword": "indeks pembangunan manusia",
     "years": [
       "2023"
@@ -9648,7 +9738,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 8.32,
+    "ms": 4.37,
     "keyword": "indeks pembangunan manusia",
     "years": [
       "2024"
@@ -9676,7 +9766,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.38,
+    "ms": 2.94,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2024"
@@ -9704,7 +9794,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.02,
+    "ms": 3.41,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2023"
@@ -9732,7 +9822,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.78,
+    "ms": 6.88,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2024"
@@ -9760,7 +9850,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.72,
+    "ms": 4.28,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2023"
@@ -9788,7 +9878,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 13.18,
+    "ms": 8.01,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2024"
@@ -9816,7 +9906,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.74,
+    "ms": 6.89,
     "keyword": "pengangguran",
     "years": [
       "2024"
@@ -9844,7 +9934,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.3,
+    "ms": 3.82,
     "keyword": "pengangguran",
     "years": [
       "2023"
@@ -9872,7 +9962,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.17,
+    "ms": 2.84,
     "keyword": "brp tpt",
     "years": [
       "2024"
@@ -9900,7 +9990,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.43,
+    "ms": 3.48,
     "keyword": "pengangguran",
     "years": [
       "2023"
@@ -9928,7 +10018,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.64,
+    "ms": 5.05,
     "keyword": "pengangguran",
     "years": [
       "2024"
@@ -9956,7 +10046,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.68,
+    "ms": 3.03,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2024"
@@ -9984,7 +10074,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.37,
+    "ms": 5.14,
     "keyword": "persentse penduduk miskin",
     "years": [
       "2023"
@@ -10012,7 +10102,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.6,
+    "ms": 4.97,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2024"
@@ -10040,7 +10130,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.45,
+    "ms": 3.96,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2023"
@@ -10068,7 +10158,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.08,
+    "ms": 8.07,
     "keyword": "ada persentse penduduk miskin gak",
     "years": [
       "2024"
@@ -10096,7 +10186,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 8.36,
+    "ms": 4.01,
     "keyword": "partisipasi angkatan kerja",
     "years": [
       "2024"
@@ -10124,7 +10214,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.41,
+    "ms": 2.94,
     "keyword": "brp tpak",
     "years": [
       "2023"
@@ -10152,7 +10242,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.78,
+    "ms": 5.88,
     "keyword": "tingkt partisipasi angkatan kerja",
     "years": [
       "2024"
@@ -10180,7 +10270,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.36,
+    "ms": 3.88,
     "keyword": "partisipasi angkatan kerja",
     "years": [
       "2023"
@@ -10208,7 +10298,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 2.38,
+    "ms": 1.99,
     "keyword": "ada brp tpak gak",
     "years": [
       "2024"
@@ -10236,7 +10326,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.26,
+    "ms": 4.14,
     "keyword": "gini",
     "years": [
       "2024"
@@ -10264,7 +10354,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.28,
+    "ms": 2.43,
     "keyword": "gini",
     "years": [
       "2023"
@@ -10292,7 +10382,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.14,
+    "ms": 4.43,
     "keyword": "gini",
     "years": [
       "2024"
@@ -10320,7 +10410,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.21,
+    "ms": 3.24,
     "keyword": "gini",
     "years": [
       "2023"
@@ -10348,7 +10438,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 2.58,
+    "ms": 2.35,
     "keyword": "ada gini gak",
     "years": [
       "2024"
@@ -10376,7 +10466,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.16,
+    "ms": 4.05,
     "keyword": "rata2 lama sekolah",
     "years": [
       "2024"
@@ -10404,7 +10494,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.44,
+    "ms": 4.14,
     "keyword": "rata-rata lama sekolah",
     "years": [
       "2023"
@@ -10432,7 +10522,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.49,
+    "ms": 4.44,
     "keyword": "rata-rata lama sekolah",
     "years": [
       "2024"
@@ -10460,7 +10550,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.99,
+    "ms": 4.51,
     "keyword": "min rata2 lama sekolah",
     "years": [
       "2023"
@@ -10488,7 +10578,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.34,
+    "ms": 3.48,
     "keyword": "rata-rata lama sekolah",
     "years": [
       "2024"
@@ -10516,7 +10606,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.4,
+    "ms": 6.62,
     "keyword": "harapan lama sekolah",
     "years": [
       "2024"
@@ -10544,7 +10634,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.16,
+    "ms": 2.81,
     "keyword": "brp hls",
     "years": [
       "2023"
@@ -10572,7 +10662,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.15,
+    "ms": 4.44,
     "keyword": "harapan lama sekolah",
     "years": [
       "2024"
@@ -10600,7 +10690,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.61,
+    "ms": 3.92,
     "keyword": "harapan lama sekolah",
     "years": [
       "2023"
@@ -10628,7 +10718,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 2.91,
+    "ms": 2.35,
     "keyword": "ada brp hls gak",
     "years": [
       "2024"
@@ -10656,7 +10746,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.06,
+    "ms": 2.92,
     "keyword": "kepadatan penduduk",
     "years": [
       "2024"
@@ -10684,7 +10774,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.44,
+    "ms": 5.27,
     "keyword": "Kepadatan Penduduk",
     "years": [
       "2023"
@@ -10712,7 +10802,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.36,
+    "ms": 4.81,
     "keyword": "kepadatan penduduk",
     "years": [
       "2024"
@@ -10740,7 +10830,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.1,
+    "ms": 3.27,
     "keyword": "kepadatan penduduk",
     "years": [
       "2023"
@@ -10768,7 +10858,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 8.19,
+    "ms": 4.91,
     "keyword": "Kepadatan Penduduk",
     "years": [
       "2024"
@@ -10796,7 +10886,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.66,
+    "ms": 3.58,
     "keyword": "garis kemiskinan",
     "years": [
       "2024"
@@ -10824,7 +10914,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.4,
+    "ms": 3.99,
     "keyword": "garis kemiskinan",
     "years": [
       "2023"
@@ -10852,7 +10942,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.24,
+    "ms": 6.03,
     "keyword": "garis kemiskinan",
     "years": [
       "2024"
@@ -10880,7 +10970,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.79,
+    "ms": 5.7,
     "keyword": "garis kemiskinan",
     "years": [
       "2023"
@@ -10908,7 +10998,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.44,
+    "ms": 7.15,
     "keyword": "garis kemiskinan",
     "years": [
       "2024"
@@ -10936,7 +11026,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 9.31,
+    "ms": 6.42,
     "keyword": "pdrb harga konstan",
     "years": [
       "2024"
@@ -10964,7 +11054,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.36,
+    "ms": 3.54,
     "keyword": "PDRB/PDB Atas Dasar Harga Konstan",
     "years": [
       "2023"
@@ -10992,7 +11082,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3,
+    "ms": 3.07,
     "keyword": "pdrb riil",
     "years": [
       "2024"
@@ -11020,7 +11110,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.88,
+    "ms": 5.44,
     "keyword": "min pdrb harga konstan",
     "years": [
       "2023"
@@ -11048,7 +11138,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 2.85,
+    "ms": 4.46,
     "keyword": "PDRB/PDB Atas Dasar Harga Konstan",
     "years": [
       "2024"
@@ -11076,7 +11166,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.19,
+    "ms": 4.16,
     "keyword": "pdrb harga brlaku",
     "years": [
       "2024"
@@ -11104,7 +11194,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.6,
+    "ms": 3.26,
     "keyword": "pdrb nominal",
     "years": [
       "2023"
@@ -11132,7 +11222,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 2.83,
+    "ms": 3.19,
     "keyword": "PDRB/PDB Atas Dasar Harga Berlaku",
     "years": [
       "2024"
@@ -11160,7 +11250,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.62,
+    "ms": 5.73,
     "keyword": "min pdrb harga brlaku",
     "years": [
       "2023"
@@ -11188,7 +11278,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.31,
+    "ms": 4.26,
     "keyword": "ada pdrb nominal gak",
     "years": [
       "2024"
@@ -11216,7 +11306,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.12,
+    "ms": 3.87,
     "keyword": "kedalaman kemiskinan",
     "years": [
       "2024"
@@ -11244,7 +11334,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.57,
+    "ms": 4.63,
     "keyword": "kedalaman kemiskinan",
     "years": [
       "2023"
@@ -11272,7 +11362,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.3,
+    "ms": 5.23,
     "keyword": "kedalaman kemiskinan",
     "years": [
       "2024"
@@ -11300,7 +11390,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.54,
+    "ms": 3.3,
     "keyword": "kedalaman kemiskinan",
     "years": [
       "2023"
@@ -11328,7 +11418,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 8.03,
+    "ms": 5.82,
     "keyword": "ada kedalaman kemiskinan gak",
     "years": [
       "2024"
@@ -11356,7 +11446,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.45,
+    "ms": 7.75,
     "keyword": "keparahan kemiskinan",
     "years": [
       "2024"
@@ -11384,7 +11474,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.01,
+    "ms": 3.22,
     "keyword": "keparahan kemiskinan",
     "years": [
       "2023"
@@ -11412,7 +11502,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.38,
+    "ms": 3.8,
     "keyword": "keparahan kemiskinan",
     "years": [
       "2024"
@@ -11440,7 +11530,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 4.65,
+    "ms": 3.85,
     "keyword": "keparahan kemiskinan",
     "years": [
       "2023"
@@ -11468,7 +11558,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.19,
+    "ms": 7.8,
     "keyword": "ada keparahan kemiskinan gak",
     "years": [
       "2024"
@@ -11496,7 +11586,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 3.76,
+    "ms": 7.28,
     "keyword": "rasio jenis kelamin",
     "years": [
       "2024"
@@ -11524,7 +11614,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 2.64,
+    "ms": 4.41,
     "keyword": "rasio jenis kelamin",
     "years": [
       "2023"
@@ -11552,7 +11642,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 4.39,
+    "ms": 5.09,
     "keyword": "rasio jenis kelamin",
     "years": [
       "2024"
@@ -11580,7 +11670,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 3.94,
+    "ms": 3.14,
     "keyword": "rasio jenis kelamin",
     "years": [
       "2023"
@@ -11608,7 +11698,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 2.12,
+    "ms": 1.83,
     "keyword": "rasio jenis kelamin",
     "years": [
       "2024"
@@ -11633,7 +11723,7 @@
     "concept": "bps:ipm",
     "anchor": "kesehatan|umur panjang|pendidikan",
     "status": 200,
-    "ms": 1.57,
+    "ms": 6.49,
     "keyword": "Indeks Pembangunan Manusia",
     "years": [],
     "domainsSearched": [],
@@ -11652,7 +11742,7 @@
     "concept": "bps:ipm",
     "anchor": "kesehatan|umur panjang|pendidikan",
     "status": 200,
-    "ms": 1.16,
+    "ms": 5.51,
     "keyword": "Indeks Pembangunan Manusia",
     "years": [],
     "domainsSearched": [],
@@ -11671,7 +11761,7 @@
     "concept": "bps:jumlah_penduduk",
     "anchor": "tinggal|domisili|menetap",
     "status": 200,
-    "ms": 1.13,
+    "ms": 2.85,
     "keyword": "Jumlah Penduduk",
     "years": [],
     "domainsSearched": [],
@@ -11690,7 +11780,7 @@
     "concept": "bps:jumlah_penduduk",
     "anchor": "tinggal|domisili|menetap",
     "status": 200,
-    "ms": 1.06,
+    "ms": 2.87,
     "keyword": "Jumlah Penduduk",
     "years": [],
     "domainsSearched": [],
@@ -11709,12 +11799,12 @@
     "concept": "bps:tpt",
     "anchor": "angkatan kerja",
     "status": 200,
-    "ms": 1.18,
+    "ms": 1.81,
     "keyword": "Tingkat Pengangguran Terbuka",
     "years": [],
     "domainsSearched": [],
     "top": "bps:tpt",
-    "excerpt": "**Tingkat Pengangguran Terbuka** Persentase jumlah pengangguran terhadap total Angkatan Kerja, menunjukkan proporsi angkatan kerja yang belum terserap oleh pasar kerja. Satuan yang digunakan adalah Persen.",
+    "excerpt": "**Tingkat Pengangguran Terbuka** Persentase jumlah pengangguran terhadap total Angkatan Kerja, menunjukkan proporsi angkatan kerja yang belum terserap oleh pasar kerja. Menurut BPS/Sakernas, pengangguran mencakup penduduk usia kerja (15+ tahun) yang tidak bekerja dan: (1) sedang mencari pekerjaan, (2) mempersiapkan usaha baru, (3) tidak mencari kerja karena merasa tidak mungkin mendapat pekerjaan ",
     "checks": {
       "konsepPertama": true,
       "petunjukDefinisi": true
@@ -11728,12 +11818,12 @@
     "concept": "bps:tpt",
     "anchor": "angkatan kerja",
     "status": 200,
-    "ms": 1.08,
+    "ms": 3.57,
     "keyword": "Tingkat Pengangguran Terbuka",
     "years": [],
     "domainsSearched": [],
     "top": "bps:tpt",
-    "excerpt": "**Tingkat Pengangguran Terbuka** Persentase jumlah pengangguran terhadap total Angkatan Kerja, menunjukkan proporsi angkatan kerja yang belum terserap oleh pasar kerja. Satuan yang digunakan adalah Persen.",
+    "excerpt": "**Tingkat Pengangguran Terbuka** Persentase jumlah pengangguran terhadap total Angkatan Kerja, menunjukkan proporsi angkatan kerja yang belum terserap oleh pasar kerja. Menurut BPS/Sakernas, pengangguran mencakup penduduk usia kerja (15+ tahun) yang tidak bekerja dan: (1) sedang mencari pekerjaan, (2) mempersiapkan usaha baru, (3) tidak mencari kerja karena merasa tidak mungkin mendapat pekerjaan ",
     "checks": {
       "konsepPertama": true,
       "petunjukDefinisi": true
@@ -11747,7 +11837,7 @@
     "concept": "bps:p0",
     "anchor": "garis kemiskinan",
     "status": 200,
-    "ms": 2.39,
+    "ms": 2.64,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [],
     "domainsSearched": [],
@@ -11766,7 +11856,7 @@
     "concept": "bps:p0",
     "anchor": "garis kemiskinan",
     "status": 200,
-    "ms": 1.27,
+    "ms": 3.41,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [],
     "domainsSearched": [],
@@ -11785,7 +11875,7 @@
     "concept": "bps:tpak",
     "anchor": "usia kerja",
     "status": 200,
-    "ms": 0.97,
+    "ms": 1.86,
     "keyword": "Tingkat Partisipasi Angkatan Kerja",
     "years": [],
     "domainsSearched": [],
@@ -11804,7 +11894,7 @@
     "concept": "bps:tpak",
     "anchor": "usia kerja",
     "status": 200,
-    "ms": 0.95,
+    "ms": 3.41,
     "keyword": "Tingkat Partisipasi Angkatan Kerja",
     "years": [],
     "domainsSearched": [],
@@ -11823,7 +11913,7 @@
     "concept": "bps:gini_ratio",
     "anchor": "ketimpangan|pemerataan",
     "status": 200,
-    "ms": 2.55,
+    "ms": 2.02,
     "keyword": "Rasio Gini",
     "years": [],
     "domainsSearched": [],
@@ -11842,7 +11932,7 @@
     "concept": "bps:gini_ratio",
     "anchor": "ketimpangan|pemerataan",
     "status": 200,
-    "ms": 1,
+    "ms": 2.95,
     "keyword": "Rasio Gini",
     "years": [],
     "domainsSearched": [],
@@ -11861,7 +11951,7 @@
     "concept": "bps:rls",
     "anchor": "25 tahun|pendidikan formal",
     "status": 200,
-    "ms": 1.06,
+    "ms": 1.65,
     "keyword": "Rata-rata Lama Sekolah",
     "years": [],
     "domainsSearched": [],
@@ -11880,7 +11970,7 @@
     "concept": "bps:rls",
     "anchor": "25 tahun|pendidikan formal",
     "status": 200,
-    "ms": 1.38,
+    "ms": 3.86,
     "keyword": "Rata-rata Lama Sekolah",
     "years": [],
     "domainsSearched": [],
@@ -11899,7 +11989,7 @@
     "concept": "bps:hls",
     "anchor": "7 tahun|tujuh tahun|diharapkan",
     "status": 200,
-    "ms": 0.97,
+    "ms": 1.53,
     "keyword": "Harapan Lama Sekolah",
     "years": [],
     "domainsSearched": [],
@@ -11918,7 +12008,7 @@
     "concept": "bps:hls",
     "anchor": "7 tahun|tujuh tahun|diharapkan",
     "status": 200,
-    "ms": 1.08,
+    "ms": 3.92,
     "keyword": "Harapan Lama Sekolah",
     "years": [],
     "domainsSearched": [],
@@ -11937,7 +12027,7 @@
     "concept": "bps:kepadatan_penduduk",
     "anchor": "luas|per km|kilometer",
     "status": 200,
-    "ms": 1.35,
+    "ms": 1.84,
     "keyword": "Kepadatan Penduduk",
     "years": [],
     "domainsSearched": [],
@@ -11956,7 +12046,7 @@
     "concept": "bps:kepadatan_penduduk",
     "anchor": "luas|per km|kilometer",
     "status": 200,
-    "ms": 1.11,
+    "ms": 3.71,
     "keyword": "Kepadatan Penduduk",
     "years": [],
     "domainsSearched": [],
@@ -11975,7 +12065,7 @@
     "concept": "bps:garis_kemiskinan",
     "anchor": "kebutuhan|pengeluaran",
     "status": 200,
-    "ms": 1.04,
+    "ms": 1.48,
     "keyword": "Garis Kemiskinan",
     "years": [],
     "domainsSearched": [],
@@ -11994,7 +12084,7 @@
     "concept": "bps:garis_kemiskinan",
     "anchor": "kebutuhan|pengeluaran",
     "status": 200,
-    "ms": 1.11,
+    "ms": 3.05,
     "keyword": "Garis Kemiskinan",
     "years": [],
     "domainsSearched": [],
@@ -12013,7 +12103,7 @@
     "concept": "bps:pdrb_adhk",
     "anchor": "tahun dasar|harga tetap",
     "status": 200,
-    "ms": 2.43,
+    "ms": 3.21,
     "keyword": "PDRB/PDB Atas Dasar Harga Konstan",
     "years": [],
     "domainsSearched": [],
@@ -12032,7 +12122,7 @@
     "concept": "bps:pdrb_adhk",
     "anchor": "tahun dasar|harga tetap",
     "status": 200,
-    "ms": 1.79,
+    "ms": 4.7,
     "keyword": "PDRB/PDB Atas Dasar Harga Konstan",
     "years": [],
     "domainsSearched": [],
@@ -12051,7 +12141,7 @@
     "concept": "bps:pdrb_adhb",
     "anchor": "tahun berjalan|harga berlaku",
     "status": 200,
-    "ms": 2.81,
+    "ms": 2.84,
     "keyword": "PDRB/PDB Atas Dasar Harga Berlaku",
     "years": [],
     "domainsSearched": [],
@@ -12070,7 +12160,7 @@
     "concept": "bps:pdrb_adhb",
     "anchor": "tahun berjalan|harga berlaku",
     "status": 200,
-    "ms": 2.06,
+    "ms": 4.83,
     "keyword": "PDRB/PDB Atas Dasar Harga Berlaku",
     "years": [],
     "domainsSearched": [],
@@ -12089,7 +12179,7 @@
     "concept": "bps:p1",
     "anchor": "jarak|kesenjangan|selisih",
     "status": 200,
-    "ms": 2.02,
+    "ms": 2.8,
     "keyword": "Indeks Kedalaman Kemiskinan (P1)",
     "years": [],
     "domainsSearched": [],
@@ -12108,7 +12198,7 @@
     "concept": "bps:p1",
     "anchor": "jarak|kesenjangan|selisih",
     "status": 200,
-    "ms": 2.51,
+    "ms": 4.27,
     "keyword": "Indeks Kedalaman Kemiskinan (P1)",
     "years": [],
     "domainsSearched": [],
@@ -12127,7 +12217,7 @@
     "concept": "bps:p2",
     "anchor": "penyebaran|ketimpangan|kuadrat",
     "status": 200,
-    "ms": 2.48,
+    "ms": 4.04,
     "keyword": "Indeks Keparahan Kemiskinan (P2)",
     "years": [],
     "domainsSearched": [],
@@ -12146,7 +12236,7 @@
     "concept": "bps:p2",
     "anchor": "penyebaran|ketimpangan|kuadrat",
     "status": 200,
-    "ms": 3.78,
+    "ms": 4.48,
     "keyword": "Indeks Keparahan Kemiskinan (P2)",
     "years": [],
     "domainsSearched": [],
@@ -12165,7 +12255,7 @@
     "concept": "bps:sex_ratio",
     "anchor": "laki-laki|perempuan",
     "status": 200,
-    "ms": 1.97,
+    "ms": 2.64,
     "keyword": "Rasio Jenis Kelamin",
     "years": [],
     "domainsSearched": [],
@@ -12184,7 +12274,7 @@
     "concept": "bps:sex_ratio",
     "anchor": "laki-laki|perempuan",
     "status": 200,
-    "ms": 1.07,
+    "ms": 3.21,
     "keyword": "Rasio Jenis Kelamin",
     "years": [],
     "domainsSearched": [],
@@ -12203,7 +12293,7 @@
     "concept": "bps:inflasi",
     "anchor": "kenaikan|naik",
     "status": 200,
-    "ms": 1.7,
+    "ms": 2.04,
     "keyword": "Inflasi",
     "years": [],
     "domainsSearched": [],
@@ -12222,7 +12312,7 @@
     "concept": "bps:inflasi",
     "anchor": "kenaikan|naik",
     "status": 200,
-    "ms": 1.5,
+    "ms": 3.46,
     "keyword": "Inflasi",
     "years": [],
     "domainsSearched": [],
@@ -12241,7 +12331,7 @@
     "concept": "bps:ihk",
     "anchor": "harga barang|harga dari|paket komoditas",
     "status": 200,
-    "ms": 2.22,
+    "ms": 2.49,
     "keyword": "Indeks Harga Konsumen",
     "years": [],
     "domainsSearched": [],
@@ -12260,7 +12350,7 @@
     "concept": "bps:ihk",
     "anchor": "harga barang|harga dari|paket komoditas",
     "status": 200,
-    "ms": 0.96,
+    "ms": 3.17,
     "keyword": "Indeks Harga Konsumen",
     "years": [],
     "domainsSearched": [],
@@ -12279,7 +12369,7 @@
     "concept": "bps:ntp",
     "anchor": "diterima|dibayar",
     "status": 200,
-    "ms": 2.06,
+    "ms": 2.37,
     "keyword": "Nilai Tukar Petani",
     "years": [],
     "domainsSearched": [],
@@ -12298,7 +12388,7 @@
     "concept": "bps:ntp",
     "anchor": "diterima|dibayar",
     "status": 200,
-    "ms": 4.05,
+    "ms": 7.42,
     "keyword": "Nilai Tukar Petani",
     "years": [],
     "domainsSearched": [],
@@ -12317,7 +12407,7 @@
     "concept": "bps:tpk",
     "anchor": "malam kamar|kamar tersedia",
     "status": 200,
-    "ms": 2.56,
+    "ms": 4.07,
     "keyword": "Tingkat Penghunian Kamar Hotel",
     "years": [],
     "domainsSearched": [],
@@ -12336,7 +12426,7 @@
     "concept": "bps:tpk",
     "anchor": "malam kamar|kamar tersedia",
     "status": 200,
-    "ms": 2.31,
+    "ms": 6.06,
     "keyword": "Tingkat Penghunian Kamar Hotel",
     "years": [],
     "domainsSearched": [],
@@ -12355,7 +12445,7 @@
     "concept": "bps:susenas",
     "anchor": "rumah tangga|kesejahteraan",
     "status": 200,
-    "ms": 2.19,
+    "ms": 3.15,
     "keyword": "Survei Sosial Ekonomi Nasional",
     "years": [],
     "domainsSearched": [],
@@ -12374,7 +12464,7 @@
     "concept": "bps:susenas",
     "anchor": "rumah tangga|kesejahteraan",
     "status": 200,
-    "ms": 1.29,
+    "ms": 3.88,
     "keyword": "Survei Sosial Ekonomi Nasional",
     "years": [],
     "domainsSearched": [],
@@ -12393,7 +12483,7 @@
     "concept": "bps:sakernas",
     "anchor": "ketenagakerjaan|tenaga kerja",
     "status": 200,
-    "ms": 2.15,
+    "ms": 2.69,
     "keyword": "Survei Angkatan Kerja Nasional",
     "years": [],
     "domainsSearched": [],
@@ -12412,7 +12502,7 @@
     "concept": "bps:sakernas",
     "anchor": "ketenagakerjaan|tenaga kerja",
     "status": 200,
-    "ms": 1.56,
+    "ms": 4.04,
     "keyword": "Survei Angkatan Kerja Nasional",
     "years": [],
     "domainsSearched": [],
@@ -12431,7 +12521,7 @@
     "concept": "bps:pdb",
     "anchor": "nilai tambah|barang dan jasa",
     "status": 200,
-    "ms": 1.87,
+    "ms": 3.75,
     "keyword": "Produk Domestik Bruto",
     "years": [],
     "domainsSearched": [],
@@ -12450,7 +12540,7 @@
     "concept": "bps:pdb",
     "anchor": "nilai tambah|barang dan jasa",
     "status": 200,
-    "ms": 0.87,
+    "ms": 4.7,
     "keyword": "Produk Domestik Bruto",
     "years": [],
     "domainsSearched": [],
@@ -12469,12 +12559,12 @@
     "concept": "bps:angkatan_kerja",
     "anchor": "bekerja|pengangguran",
     "status": 200,
-    "ms": 1.81,
+    "ms": 2.38,
     "keyword": "Angkatan Kerja",
     "years": [],
     "domainsSearched": [],
     "top": "bps:angkatan_kerja",
-    "excerpt": "**Angkatan Kerja** Penduduk usia kerja (15 tahun ke atas) yang bekerja, punya pekerjaan namun sementara tidak bekerja, atau sedang menganggur (mencari pekerjaan/mempersiapkan usaha). Satuan yang digunakan adalah Jiwa / Ribu Jiwa.",
+    "excerpt": "**Angkatan Kerja** Penduduk usia kerja (15 tahun ke atas) yang bekerja, punya pekerjaan namun sementara tidak bekerja, atau sedang menganggur (mencari pekerjaan/mempersiapkan usaha). Menurut definisi BPS/Sakernas, seseorang dikategorikan bekerja bila melakukan pekerjaan ekonomi paling sedikit 1 jam tidak terputus dalam seminggu terakhir. Satuan yang digunakan adalah Jiwa / Ribu Jiwa.",
     "checks": {
       "konsepPertama": true,
       "petunjukDefinisi": true
@@ -12488,12 +12578,12 @@
     "concept": "bps:angkatan_kerja",
     "anchor": "bekerja|pengangguran",
     "status": 200,
-    "ms": 1.1,
+    "ms": 3,
     "keyword": "Angkatan Kerja",
     "years": [],
     "domainsSearched": [],
     "top": "bps:angkatan_kerja",
-    "excerpt": "**Angkatan Kerja** Penduduk usia kerja (15 tahun ke atas) yang bekerja, punya pekerjaan namun sementara tidak bekerja, atau sedang menganggur (mencari pekerjaan/mempersiapkan usaha). Satuan yang digunakan adalah Jiwa / Ribu Jiwa.",
+    "excerpt": "**Angkatan Kerja** Penduduk usia kerja (15 tahun ke atas) yang bekerja, punya pekerjaan namun sementara tidak bekerja, atau sedang menganggur (mencari pekerjaan/mempersiapkan usaha). Menurut definisi BPS/Sakernas, seseorang dikategorikan bekerja bila melakukan pekerjaan ekonomi paling sedikit 1 jam tidak terputus dalam seminggu terakhir. Satuan yang digunakan adalah Jiwa / Ribu Jiwa.",
     "checks": {
       "konsepPertama": true,
       "petunjukDefinisi": true
@@ -12507,7 +12597,7 @@
     "concept": "bps:apm",
     "anchor": "usia|umur",
     "status": 200,
-    "ms": 1.56,
+    "ms": 4.75,
     "keyword": "Angka Partisipasi Murni",
     "years": [],
     "domainsSearched": [],
@@ -12526,7 +12616,7 @@
     "concept": "bps:apm",
     "anchor": "usia|umur",
     "status": 200,
-    "ms": 1.63,
+    "ms": 1.11,
     "keyword": "Angka Partisipasi Murni",
     "years": [],
     "domainsSearched": [],
@@ -12545,7 +12635,7 @@
     "concept": "bps:apk",
     "anchor": "usia|umur",
     "status": 200,
-    "ms": 2.15,
+    "ms": 2.85,
     "keyword": "Angka Partisipasi Kasar",
     "years": [],
     "domainsSearched": [],
@@ -12564,7 +12654,7 @@
     "concept": "bps:apk",
     "anchor": "usia|umur",
     "status": 200,
-    "ms": 0.9,
+    "ms": 1.08,
     "keyword": "Angka Partisipasi Kasar",
     "years": [],
     "domainsSearched": [],
@@ -12589,7 +12679,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 7.57,
+    "ms": 11.22,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -12628,7 +12718,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.11,
+    "ms": 8.99,
     "keyword": "ipm",
     "years": [
       "2022"
@@ -12662,7 +12752,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 12.14,
+    "ms": 10.31,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -12701,7 +12791,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.11,
+    "ms": 7.18,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2022"
@@ -12735,7 +12825,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 6.14,
+    "ms": 6.17,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -12774,7 +12864,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.54,
+    "ms": 5.9,
     "keyword": "tpt",
     "years": [
       "2022"
@@ -12808,7 +12898,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 6.46,
+    "ms": 7.07,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -12847,7 +12937,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 7.18,
+    "ms": 7.6,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2022"
@@ -12881,7 +12971,7 @@
     ],
     "year": "2025",
     "status": 200,
-    "ms": 9.79,
+    "ms": 8.47,
     "keyword": "dalam angka",
     "years": [
       "2025"
@@ -12920,7 +13010,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.51,
+    "ms": 6.25,
     "keyword": "tpak",
     "years": [
       "2022"
@@ -12954,7 +13044,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 5.64,
+    "ms": 6.13,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -12993,7 +13083,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.14,
+    "ms": 5.07,
     "keyword": "gini",
     "years": [
       "2022"
@@ -13027,7 +13117,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.74,
+    "ms": 6.92,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -13066,7 +13156,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5,
+    "ms": 5.27,
     "keyword": "rls",
     "years": [
       "2022"
@@ -13100,7 +13190,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 6.05,
+    "ms": 6,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -13139,7 +13229,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.61,
+    "ms": 4.71,
     "keyword": "hls",
     "years": [
       "2022"
@@ -13173,7 +13263,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.02,
+    "ms": 6.76,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -13212,7 +13302,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.51,
+    "ms": 6.49,
     "keyword": "kepadatan penduduk",
     "years": [
       "2022"
@@ -13246,7 +13336,7 @@
     ],
     "year": "2024",
     "status": 200,
-    "ms": 7.08,
+    "ms": 7.03,
     "keyword": "dalam angka",
     "years": [
       "2024"
@@ -13285,7 +13375,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 8.09,
+    "ms": 5.64,
     "keyword": "garis kemiskinan",
     "years": [
       "2022"
@@ -13319,7 +13409,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.61,
+    "ms": 5.64,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -13358,7 +13448,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.39,
+    "ms": 3.9,
     "keyword": "ipm",
     "years": [
       "2022"
@@ -13392,7 +13482,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 6.91,
+    "ms": 6.57,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -13431,7 +13521,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.96,
+    "ms": 4.53,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2022"
@@ -13465,7 +13555,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 5.86,
+    "ms": 6.14,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -13504,7 +13594,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.89,
+    "ms": 6.97,
     "keyword": "tpt",
     "years": [
       "2022"
@@ -13538,7 +13628,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.35,
+    "ms": 8.67,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -13577,7 +13667,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.41,
+    "ms": 8.69,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2022"
@@ -13611,7 +13701,7 @@
     ],
     "year": "2023",
     "status": 200,
-    "ms": 7.25,
+    "ms": 6.78,
     "keyword": "dalam angka",
     "years": [
       "2023"
@@ -13650,7 +13740,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.48,
+    "ms": 4.13,
     "keyword": "tpak",
     "years": [
       "2022"
@@ -13684,7 +13774,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 7.75,
+    "ms": 7.04,
     "keyword": "dalam angka",
     "years": [
       "2022"
@@ -13723,7 +13813,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.39,
+    "ms": 4.22,
     "keyword": "gini",
     "years": [
       "2022"
@@ -13757,7 +13847,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.43,
+    "ms": 7.18,
     "keyword": "dalam angka",
     "years": [
       "2022"
@@ -13796,7 +13886,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.43,
+    "ms": 3.95,
     "keyword": "rls",
     "years": [
       "2022"
@@ -13830,7 +13920,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 5.63,
+    "ms": 5.9,
     "keyword": "dalam angka",
     "years": [
       "2022"
@@ -13869,7 +13959,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.89,
+    "ms": 4.73,
     "keyword": "hls",
     "years": [
       "2022"
@@ -13903,7 +13993,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 6.21,
+    "ms": 7.92,
     "keyword": "dalam angka",
     "years": [
       "2022"
@@ -13942,7 +14032,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.55,
+    "ms": 4.9,
     "keyword": "kepadatan penduduk",
     "years": [
       "2022"
@@ -13976,7 +14066,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 8.78,
+    "ms": 7.32,
     "keyword": "dalam angka",
     "years": [
       "2022"
@@ -14015,7 +14105,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.28,
+    "ms": 4.3,
     "keyword": "garis kemiskinan",
     "years": [
       "2022"
@@ -14049,7 +14139,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 7.01,
+    "ms": 5.96,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -14088,7 +14178,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 4.18,
+    "ms": 6,
     "keyword": "ipm",
     "years": [
       "2022"
@@ -14122,7 +14212,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 6.22,
+    "ms": 8.65,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -14161,7 +14251,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.86,
+    "ms": 4.99,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2022"
@@ -14195,7 +14285,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 7.32,
+    "ms": 6.54,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -14234,7 +14324,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.88,
+    "ms": 5.58,
     "keyword": "tpt",
     "years": [
       "2022"
@@ -14268,7 +14358,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 5.93,
+    "ms": 6.08,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -14307,7 +14397,7 @@
     ],
     "year": "2022",
     "status": 200,
-    "ms": 3.79,
+    "ms": 3.85,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2022"
@@ -14341,7 +14431,7 @@
     ],
     "year": "2021",
     "status": 200,
-    "ms": 6.74,
+    "ms": 6.2,
     "keyword": "dalam angka",
     "years": [
       "2021"
@@ -14407,7 +14497,7 @@
     "history": [],
     "kind": "sapaan",
     "status": 200,
-    "ms": 1.72,
+    "ms": 6.51,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14423,7 +14513,7 @@
     "history": [],
     "kind": "sapaan",
     "status": 200,
-    "ms": 1.99,
+    "ms": 3.93,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14439,7 +14529,7 @@
     "history": [],
     "kind": "sapaan",
     "status": 200,
-    "ms": 1.64,
+    "ms": 2.43,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14455,7 +14545,7 @@
     "history": [],
     "kind": "sapaan",
     "status": 200,
-    "ms": 1.74,
+    "ms": 1.94,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14471,7 +14561,7 @@
     "history": [],
     "kind": "sapaan",
     "status": 200,
-    "ms": 2.21,
+    "ms": 3.31,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14487,7 +14577,7 @@
     "history": [],
     "kind": "luar",
     "status": 200,
-    "ms": 1.99,
+    "ms": 3.75,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14503,7 +14593,7 @@
     "history": [],
     "kind": "luar",
     "status": 200,
-    "ms": 1.67,
+    "ms": 2.2,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14519,7 +14609,7 @@
     "history": [],
     "kind": "luar",
     "status": 200,
-    "ms": 2.24,
+    "ms": 3.4,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14535,7 +14625,7 @@
     "history": [],
     "kind": "luar",
     "status": 200,
-    "ms": 1.4,
+    "ms": 2.11,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14551,7 +14641,7 @@
     "history": [],
     "kind": "luar",
     "status": 200,
-    "ms": 4.53,
+    "ms": 4.15,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14567,7 +14657,7 @@
     "history": [],
     "kind": "invalid",
     "status": 400,
-    "ms": 1.58,
+    "ms": 1.87,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14631,7 +14721,7 @@
     "history": [],
     "kind": "invalid",
     "status": 400,
-    "ms": 0.23,
+    "ms": 0.27,
     "keyword": "",
     "years": [],
     "domainsSearched": [],
@@ -14647,7 +14737,7 @@
     "history": [],
     "kind": "gangguan",
     "status": 200,
-    "ms": 3.88,
+    "ms": 3.84,
     "keyword": "indeks pembangunan manusia",
     "years": [
       "2024"
@@ -14671,7 +14761,7 @@
     "history": [],
     "kind": "gangguan",
     "status": 200,
-    "ms": 3.13,
+    "ms": 4.01,
     "keyword": "Jumlah Penduduk",
     "years": [
       "2024"
@@ -14695,7 +14785,7 @@
     "history": [],
     "kind": "gangguan",
     "status": 200,
-    "ms": 3.42,
+    "ms": 3.49,
     "keyword": "pengangguran terbuka",
     "years": [
       "2024"
@@ -14719,7 +14809,7 @@
     "history": [],
     "kind": "gangguan",
     "status": 200,
-    "ms": 3.04,
+    "ms": 3.55,
     "keyword": "Persentase Penduduk Miskin (P0)",
     "years": [
       "2024"
@@ -14743,7 +14833,7 @@
     "history": [],
     "kind": "gangguan",
     "status": 200,
-    "ms": 4.28,
+    "ms": 3.51,
     "keyword": "partisipasi angkatan kerja",
     "years": [
       "2024"
@@ -14767,7 +14857,7 @@
     "history": [],
     "kind": "gangguan",
     "status": 200,
-    "ms": 2.12,
+    "ms": 2.14,
     "keyword": "gini ratio",
     "years": [
       "2024"
@@ -14791,7 +14881,7 @@
     "history": [],
     "kind": "gangguan",
     "status": 200,
-    "ms": 7.25,
+    "ms": 4.42,
     "keyword": "rata-rata lama sekolah",
     "years": [
       "2024"
@@ -14815,7 +14905,7 @@
     "history": [],
     "kind": "gangguan",
     "status": 200,
-    "ms": 3.56,
+    "ms": 4.46,
     "keyword": "harapan lama sekolah",
     "years": [
       "2024"
@@ -14839,7 +14929,7 @@
     "history": [],
     "kind": "gangguan",
     "status": 200,
-    "ms": 3.63,
+    "ms": 2.77,
     "keyword": "kepadatan penduduk",
     "years": [
       "2024"

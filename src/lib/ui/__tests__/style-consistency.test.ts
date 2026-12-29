@@ -25,7 +25,14 @@ function walk(dir: string, out: string[] = []): string[] {
 
 const uiFiles = [...walk(path.join(SRC, "app")), ...walk(path.join(SRC, "components"))];
 const rel = (f: string) => path.relative(SRC, f);
-const read = (f: string) => fs.readFileSync(f, "utf8");
+const fileCache = new Map<string, string>();
+const read = (f: string) => {
+  const hit = fileCache.get(f);
+  if (hit !== undefined) return hit;
+  const content = fs.readFileSync(f, "utf8");
+  fileCache.set(f, content);
+  return content;
+};
 
 describe("Konsistensi gaya antarmuka (src/lib/ui/styles.ts)", () => {
   it("tidak ada <header> buatan sendiri di luar AppHeader dan beranda", () => {

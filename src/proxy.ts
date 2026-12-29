@@ -98,12 +98,15 @@ function isAllowedApiOrigin(request: NextRequest): boolean {
   const hostHeader = request.headers.get("host")?.split(",")[0]?.trim().toLowerCase();
   if (hostHeader) allowedHosts.add(hostHeader);
 
-  const forwardedHost = request.headers
-    .get("x-forwarded-host")
-    ?.split(",")[0]
-    ?.trim()
-    .toLowerCase();
-  if (forwardedHost) allowedHosts.add(forwardedHost);
+  const trustProxy = (process.env.TRUST_PROXY ?? "none").trim().toLowerCase();
+  if (trustProxy !== "none") {
+    const forwardedHost = request.headers
+      .get("x-forwarded-host")
+      ?.split(",")[0]
+      ?.trim()
+      .toLowerCase();
+    if (forwardedHost) allowedHosts.add(forwardedHost);
+  }
 
   const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (configuredSiteUrl) {

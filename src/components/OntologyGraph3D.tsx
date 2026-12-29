@@ -523,11 +523,22 @@ export function OntologyGraph3D({
         camPosGoalRef.current = null;
       };
 
+      let pointerRafId = 0;
+      let pendingClientX = 0;
+      let pendingClientY = 0;
+
       const onPointerMove = (e: PointerEvent) => {
         if (userInteractingRef.current) return;
-        const hitId = pickNode(e.clientX, e.clientY);
-        renderer.domElement.style.cursor = hitId ? "pointer" : "grab";
-        setHoveredId((prev) => (prev === hitId ? prev : hitId));
+        pendingClientX = e.clientX;
+        pendingClientY = e.clientY;
+        if (pointerRafId !== 0) return;
+        pointerRafId = window.requestAnimationFrame(() => {
+          pointerRafId = 0;
+          if (disposed || userInteractingRef.current) return;
+          const hitId = pickNode(pendingClientX, pendingClientY);
+          renderer.domElement.style.cursor = hitId ? "pointer" : "grab";
+          setHoveredId((prev) => (prev === hitId ? prev : hitId));
+        });
       };
 
       const onPointerUp = (e: PointerEvent) => {
@@ -553,10 +564,17 @@ export function OntologyGraph3D({
       renderer.domElement.addEventListener("pointerup", onPointerUp);
       renderer.domElement.addEventListener("pointerleave", onPointerLeave);
 
+      let viewportW = Math.max(1, container.clientWidth);
+      let viewportH = Math.max(1, container.clientHeight);
+      let lastProjectionSig = "";
+
       const resizeObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
           const w = Math.max(1, Math.round(entry.contentRect.width));
           const h = Math.max(1, Math.round(entry.contentRect.height));
+          viewportW = w;
+          viewportH = h;
+          lastProjectionSig = "";
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h);
@@ -615,13 +633,21 @@ export function OntologyGraph3D({
           setIsSceneReady(true);
         }
 
-        // Update posisi label HTML 2D yang terproyeksi dari 3D
+        // Update posisi label HTML 2D hanya ketika kamera, ukuran layar, tema, atau filter berubah
         const layer = labelLayerRef.current;
         if (layer) {
-          const w = container.clientWidth;
-          const h = container.clientHeight;
+          const w = viewportW;
+          const h = viewportH;
           const focusId = st.hoveredId ?? st.selectedId;
-          const camDist = camera.position.distanceTo(controls.target);
+          const darkNow = isDarkTheme();
+          const cp = camera.position;
+          const ct = controls.target;
+          const projSig = `${w}x${h}|${cp.x.toFixed(2)},${cp.y.toFixed(2)},${cp.z.toFixed(2)}|${ct.x.toFixed(2)},${ct.y.toFixed(2)},${ct.z.toFixed(2)}|${st.selectedId}|${st.hoveredId ?? ""}|${st.relFilter}|${st.searchQuery}|${st.visibleNodeIds.size}|${darkNow ? "d" : "l"}`;
+          if (projSig === lastProjectionSig) {
+            return;
+          }
+          lastProjectionSig = projSig;
+          const camDist = cp.distanceTo(ct);
 
           const neighborSet = new Set<string>();
           if (focusId) {
@@ -677,7 +703,6 @@ export function OntologyGraph3D({
             }
           }
 
-          const darkNow = isDarkTheme();
           for (const lbl of activeLabels) {
             let el = labelElsRef.current.get(lbl.id);
             if (!el) {
@@ -726,6 +751,7 @@ export function OntologyGraph3D({
 
       cleanupScene = () => {
         window.cancelAnimationFrame(rafId);
+        if (pointerRafId !== 0) window.cancelAnimationFrame(pointerRafId);
         document.removeEventListener("visibilitychange", onVisibilityChange);
         resizeObserver.disconnect();
         renderer.domElement.removeEventListener("pointerdown", onPointerDown);

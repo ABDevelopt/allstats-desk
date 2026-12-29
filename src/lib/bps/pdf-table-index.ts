@@ -16,6 +16,8 @@ const MAX_INDEX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per publication index JS
 const MAX_PREINDEX_TABLES = 20;
 const MAX_PENDING_QUEUE = 25;
 const MAX_FAILED_KEYS = 200;
+const MAX_MISSING_DISK_KEYS = 200;
+const MISSING_DISK_TTL_MS = 15_000;
 
 export type PdfPreindexStatus = "idle" | "indexing" | "indexed" | "failed";
 
@@ -51,6 +53,7 @@ export interface PdfTablePreindexJob extends PdfTableIndexKeyInput {
 }
 
 const memoryIndex = new Map<string, PdfTableIndexRecord>();
+const missingDiskKeys = new Map<string, number>();
 const inFlightKeys = new Set<string>();
 const failedKeys = new Map<string, { at: number; message: string }>();
 const pendingQueue: PdfTablePreindexJob[] = [];
@@ -122,6 +125,16 @@ function isFresh(record: PdfTableIndexRecord, now = Date.now()): boolean {
   return now - ts < DEFAULT_INDEX_TTL_MS;
 }
 
+function recordMissingDiskKey(key: string): void {
+  missingDiskKeys.delete(key);
+  while (missingDiskKeys.size >= MAX_MISSING_DISK_KEYS) {
+    const oldest = missingDiskKeys.keys().next().value;
+    if (!oldest) break;
+    missingDiskKeys.delete(oldest);
+  }
+  missingDiskKeys.set(key, Date.now());
+}
+
 /**
  * Performs an O(1) synchronous lookup in the local PDF table pre-index
  * (in-memory LRU backed by `data/pdf-table-index/<hash>.json`). Never performs network I/O.
@@ -137,11 +150,22 @@ export function getIndexedPdfTables(
     return mem;
   }
 
+  const missingAt = missingDiskKeys.get(key);
+  if (missingAt !== undefined && Date.now() - missingAt < MISSING_DISK_TTL_MS) {
+    return null;
+  }
+
   try {
     const filePath = indexFilePathForKey(key);
-    if (!fs.existsSync(filePath)) return null;
+    if (!fs.existsSync(filePath)) {
+      recordMissingDiskKey(key);
+      return null;
+    }
     const stat = fs.statSync(filePath);
-    if (!stat.isFile() || stat.size > MAX_INDEX_FILE_BYTES) return null;
+    if (!stat.isFile() || stat.size > MAX_INDEX_FILE_BYTES) {
+      recordMissingDiskKey(key);
+      return null;
+    }
     const raw = fs.readFileSync(filePath, "utf8");
     const parsed = JSON.parse(raw) as PdfTableIndexRecord;
     if (
@@ -151,9 +175,14 @@ export function getIndexedPdfTables(
       !Array.isArray(parsed.tables) ||
       !Array.isArray(parsed.catalog)
     ) {
+      recordMissingDiskKey(key);
       return null;
     }
-    if (!isFresh(parsed)) return null;
+    if (!isFresh(parsed)) {
+      recordMissingDiskKey(key);
+      return null;
+    }
+    missingDiskKeys.delete(key);
     storeInMemory(parsed);
     return parsed;
   } catch {
@@ -194,6 +223,7 @@ export async function saveIndexedPdfTables(
     await fsp.rename(tmpPath, targetPath);
     tmpPath = "";
     storeInMemory(normalized);
+    missingDiskKeys.delete(record.key);
     failedKeys.delete(record.key);
     return true;
   } catch {
@@ -256,10 +286,18 @@ export async function mergeTablesIntoPdfIndex(options: {
   });
 }
 
-export function getPdfPreindexStatus(input: PdfTableIndexKeyInput): PdfPreindexStatus {
+export function getPdfPreindexStatus(
+  input: PdfTableIndexKeyInput,
+  options?: { skipDiskCheck?: boolean },
+): PdfPreindexStatus {
   const key = buildPdfIndexKey(input);
   if (!key) return "idle";
-  if (getIndexedPdfTables(input)) return "indexed";
+  if (options?.skipDiskCheck) {
+    const mem = memoryIndex.get(key);
+    if (mem && isFresh(mem)) return "indexed";
+  } else if (getIndexedPdfTables(input)) {
+    return "indexed";
+  }
   if (inFlightKeys.has(key) || pendingQueue.some((j) => buildPdfIndexKey(j) === key)) {
     return "indexing";
   }
@@ -449,6 +487,7 @@ export function enqueuePdfTablePreindex(job: PdfTablePreindexJob): PdfPreindexSt
 
 export function resetPdfTableIndexForTest(): void {
   memoryIndex.clear();
+  missingDiskKeys.clear();
   inFlightKeys.clear();
   failedKeys.clear();
   pendingQueue.length = 0;

@@ -285,10 +285,7 @@ export async function searchThreadIds(query: string): Promise<string[]> {
 
   try {
     const matched = new Set<string>();
-    const [threads, messages] = await Promise.all([
-      db.threads.toArray(),
-      db.messages.toArray(),
-    ]);
+    const threads = await db.threads.toArray();
     for (const t of threads) {
       if (
         t.title.toLowerCase().includes(q) ||
@@ -297,15 +294,15 @@ export async function searchThreadIds(query: string): Promise<string[]> {
         matched.add(t.id);
       }
     }
-    for (const m of messages) {
-      if (matched.has(m.threadId)) continue;
+    await db.messages.each((m) => {
+      if (matched.has(m.threadId)) return;
       if (
         m.content.toLowerCase().includes(q) ||
         (m.payloadSummary?.toLowerCase().includes(q) ?? false)
       ) {
         matched.add(m.threadId);
       }
-    }
+    });
     return [...matched];
   } catch {
     return [];
@@ -440,9 +437,19 @@ async function writeThreadSnapshotTransaction(
     if (messageRecords.length > 0) {
       await db.messages.bulkPut(messageRecords);
     }
-    await db.payloads.where("threadId").equals(input.threadId).delete();
-    if (payloadRecords.length > 0) {
-      await db.payloads.bulkPut(payloadRecords);
+    const existingPayloadKeys = (await db.payloads
+      .where("threadId")
+      .equals(input.threadId)
+      .primaryKeys()) as string[];
+    const existingSet = new Set(existingPayloadKeys);
+    const nextSet = new Set(payloadRecords.map((p) => p.messageId));
+    const removedKeys = existingPayloadKeys.filter((k) => !nextSet.has(k));
+    if (removedKeys.length > 0) {
+      await db.payloads.bulkDelete(removedKeys);
+    }
+    const newPayloads = payloadRecords.filter((p) => !existingSet.has(p.messageId));
+    if (newPayloads.length > 0) {
+      await db.payloads.bulkPut(newPayloads);
     }
   });
 

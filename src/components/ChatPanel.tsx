@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   Copy,
   ExternalLink,
   MapPin,
@@ -22,6 +24,11 @@ import {
   Table2,
 } from "lucide-react";
 import { filterSlashSkills, type SlashSkillDef } from "@/lib/agent/slash-skills";
+import {
+  hasLatexDelimiters,
+  splitBlockMathSegments,
+  splitInlineLatexSegments,
+} from "@/lib/bps/ontology/latex";
 import { formatRegionLabel } from "@/lib/bps/region-label";
 import type { AgentPreferredTab, AgentProgressEvent, AgentResponsePayload, ChatMessage } from "@/lib/bps/types";
 import { getTypingStepMs, tokenizeMarkdownForTyping } from "@/lib/chat/typing";
@@ -34,6 +41,11 @@ import { AgentThinkingLoader } from "./AgentThinkingLoader";
 import { ClarificationCard } from "./ClarificationCard";
 import { InlinePdfTables } from "./InlinePdfTables";
 import { InlinePublicationCard } from "./InlinePublicationCard";
+
+const LatexFormula = dynamic(() => import("./LatexFormula").then((m) => m.LatexFormula));
+const InlineLatexFormula = dynamic(() =>
+  import("./LatexFormula").then((m) => m.InlineLatexFormula),
+);
 
 function getSlashQueryPrefix(value: string): string | null {
   const trimmedStart = value.trimStart();
@@ -323,6 +335,17 @@ export const STARTER_PROMPTS = [
   "Berita resmi statistik inflasi terbaru",
 ] as const;
 
+function formatResponseDuration(ms: number): string {
+  const safeMs = Math.max(0, ms);
+  if (safeMs >= 60_000) {
+    const totalSec = Math.round(safeMs / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${mins} mnt ${secs} dtk`;
+  }
+  return `${(safeMs / 1000).toFixed(1).replace(".", ",")} dtk`;
+}
+
 function summarizePayload(payload: NonNullable<ChatMessage["payload"]>): string {
   if (payload.clarification) return "Pilih spesifikasi data";
   const parts: string[] = [];
@@ -391,7 +414,7 @@ function buildVerifiedBpsHref(raw: unknown): string | null {
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
   const tokenRegex =
-    /(<br\s*\/?>|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/gi;
+    /(<br\s*\/?>|`[^`]+`|\\\((?:\\.|[^\\\n])+?\\\)|(?<!\\|\$)\$(?!\s|\$)([^\n$]*?[^\s$\\])\$(?!\d|\$)|(?<!\\|\$)\$([^\s$\\])\$(?!\d|\$)|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/gi;
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -404,6 +427,22 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
     const token = match[0];
     if (/^<br\s*\/?>$/i.test(token)) {
       parts.push(<br key={`${match.index}-br`} />);
+    } else if (token.startsWith("`")) {
+      parts.push(
+        <code
+          key={`${match.index}-c`}
+          className="rounded-[6px] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[13.5px] text-[#003c80] dark:text-sky-300"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    } else if (token.startsWith("\\(") || token.startsWith("$")) {
+      const segs = splitInlineLatexSegments(token);
+      if (segs.length === 1 && segs[0].type === "math") {
+        parts.push(<InlineLatexFormula key={`${match.index}-m`} formula={segs[0].value} />);
+      } else {
+        parts.push(token);
+      }
     } else if (token.startsWith("[")) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
       const verifiedHref = linkMatch ? buildVerifiedBpsHref(linkMatch[2]) : null;
@@ -426,23 +465,14 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
     } else if (token.startsWith("**")) {
       parts.push(
         <strong key={`${match.index}-b`} className="font-semibold text-[var(--text-primary)]">
-          {token.slice(2, -2)}
+          {renderInlineMarkdown(token.slice(2, -2))}
         </strong>
       );
     } else if (token.startsWith("*") && token.endsWith("*")) {
       parts.push(
         <em key={`${match.index}-i`} className="italic text-[var(--text-primary)]">
-          {token.slice(1, -1)}
+          {renderInlineMarkdown(token.slice(1, -1))}
         </em>
-      );
-    } else if (token.startsWith("`")) {
-      parts.push(
-        <code
-          key={`${match.index}-c`}
-          className="rounded-[6px] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[13.5px] text-[#003c80] dark:text-sky-300"
-        >
-          {token.slice(1, -1)}
-        </code>
       );
     }
 
@@ -456,7 +486,48 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return parts.map((node, idx) => <Fragment key={idx}>{node}</Fragment>);
 }
 
-function FormattedMessageBody({
+function renderUserTextWithLatex(content: string): React.ReactNode {
+  const blocks = splitBlockMathSegments(content);
+  return (
+    <div className="space-y-2 text-xs leading-relaxed sm:text-[16px]">
+      {blocks.map((seg, bIdx) => {
+        if (seg.type === "math") {
+          return (
+            <LatexFormula
+              key={`um-${bIdx}`}
+              formula={seg.value}
+              displayMode
+              showCopy={false}
+              variant="bubble"
+              className="my-1.5"
+            />
+          );
+        }
+        return (
+          <p key={`ut-${bIdx}`} className="whitespace-pre-wrap">
+            {seg.value.split(/\r?\n/).map((line, lIdx, arr) => {
+              const inlineSegs = splitInlineLatexSegments(line);
+              return (
+                <Fragment key={lIdx}>
+                  {inlineSegs.map((inSeg, iIdx) =>
+                    inSeg.type === "math" ? (
+                      <InlineLatexFormula key={iIdx} formula={inSeg.value} />
+                    ) : (
+                      <Fragment key={iIdx}>{inSeg.value}</Fragment>
+                    )
+                  )}
+                  {lIdx < arr.length - 1 ? "\n" : null}
+                </Fragment>
+              );
+            })}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+const FormattedMessageBody = memo(function FormattedMessageBody({
   content,
   showCaret = false,
 }: {
@@ -464,142 +535,159 @@ function FormattedMessageBody({
   showCaret?: boolean;
 }) {
   const normalizedContent = content.replace(/^\s*<br\s*\/?>\s*$/gim, "");
-  const lines = normalizedContent.split(/\r?\n/);
+  const segments = splitBlockMathSegments(normalizedContent);
   const blocks: React.ReactNode[] = [];
-  let listItems: { ordered: boolean; text: string }[] = [];
-  let tableRows: string[][] = [];
 
-  const flushList = (keyPrefix: string) => {
-    if (listItems.length === 0) return;
-    const isOrdered = listItems[0].ordered;
-    const Tag = isOrdered ? "ol" : "ul";
-    blocks.push(
-      <Tag
-        key={`${keyPrefix}-list`}
-        className={`my-2.5 space-y-1.5 pl-5 text-xs sm:text-[15.5px] ${
-          isOrdered ? "list-decimal" : "list-disc"
-        }`}
-      >
-        {listItems.map((item, idx) => (
-          <li key={idx} className="leading-relaxed">
-            {renderInlineMarkdown(item.text)}
-          </li>
-        ))}
-      </Tag>
-    );
-    listItems = [];
-  };
-
-  const flushTable = (keyPrefix: string) => {
-    if (tableRows.length === 0) return;
-    const isSeparatorRow = (cells: string[]) =>
-      cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c.trim()));
-
-    const cleaned = tableRows.filter((row) => !isSeparatorRow(row));
-    if (cleaned.length > 0) {
-      const hasHeader = tableRows.length >= 2 && isSeparatorRow(tableRows[1]);
-      const headerRow = hasHeader ? cleaned[0] : null;
-      const bodyRows = hasHeader ? cleaned.slice(1) : cleaned;
+  segments.forEach((seg, segIdx) => {
+    if (seg.type === "math") {
       blocks.push(
-        <div
-          key={`${keyPrefix}-tbl`}
-          className="my-3.5 overflow-x-auto rounded-[10px] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)]"
-        >
-          <table className="w-full border-collapse text-left text-xs">
-            {headerRow && (
-              <thead className="bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]">
-                <tr>
-                  {headerRow.map((cell, cIdx) => (
-                    <th key={cIdx} className="px-3.5 py-2.5">
-                      {renderInlineMarkdown(cell)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-            )}
-            <tbody>
-              {bodyRows.map((row, rIdx) => (
-                <tr key={rIdx} className="odd:bg-[var(--bg-surface)] even:bg-[var(--bg-elevated)]/60">
-                  {row.map((cell, cIdx) => (
-                    <td key={cIdx} className="px-3.5 py-2 text-[var(--text-primary)]">
-                      {renderInlineMarkdown(cell)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-    }
-    tableRows = [];
-  };
-
-  lines.forEach((rawLine, idx) => {
-    const line = rawLine.trim();
-
-    if (line.startsWith("|") && line.endsWith("|") && line.length >= 3) {
-      flushList(`tbl-${idx}`);
-      const cells = line
-        .slice(1, -1)
-        .split("|")
-        .map((c) => c.trim());
-      tableRows.push(cells);
-      return;
-    }
-
-    flushTable(`before-${idx}`);
-
-    if (!line) {
-      flushList(`line-${idx}`);
-      return;
-    }
-
-    if (/^(-{3,}|\*{3,})$/.test(line)) {
-      flushList(`hr-${idx}`);
-      blocks.push(<hr key={`hr-${idx}`} className="my-3.5 border-[var(--border-subtle)]" />);
-      return;
-    }
-
-    const bulletMatch = /^[-*•]\s+(.*)$/.exec(line);
-    const orderedMatch = /^\d+\.\s+(.*)$/.exec(line);
-
-    if (bulletMatch) {
-      if (listItems.length > 0 && listItems[0].ordered) flushList(`switch-${idx}`);
-      listItems.push({ ordered: false, text: bulletMatch[1] });
-      return;
-    }
-
-    if (orderedMatch) {
-      if (listItems.length > 0 && !listItems[0].ordered) flushList(`switch-${idx}`);
-      listItems.push({ ordered: true, text: orderedMatch[1] });
-      return;
-    }
-
-    flushList(`before-${idx}`);
-
-    const headingMatch = /^(#{1,4})\s+(.*)$/.exec(line);
-    if (headingMatch) {
-      blocks.push(
-        <h3
-          key={`h-${idx}`}
-          className="mt-3.5 mb-1.5 text-xs font-bold tracking-tight text-[var(--text-primary)] sm:text-sm"
-        >
-          {renderInlineMarkdown(headingMatch[2])}
-        </h3>
+        <LatexFormula
+          key={`math-${segIdx}`}
+          formula={seg.value}
+          displayMode
+          className="my-3 shadow-[var(--surface-shadow)]"
+        />
       );
       return;
     }
 
-    blocks.push(
-      <p key={`p-${idx}`} className="my-2 text-xs leading-relaxed sm:text-[15.5px]">
-        {renderInlineMarkdown(line)}
-      </p>
-    );
+    const lines = seg.value.split(/\r?\n/);
+    const prefix = `s${segIdx}`;
+    let listItems: { ordered: boolean; text: string }[] = [];
+    let tableRows: string[][] = [];
+
+    const flushList = (keyPrefix: string) => {
+      if (listItems.length === 0) return;
+      const isOrdered = listItems[0].ordered;
+      const Tag = isOrdered ? "ol" : "ul";
+      blocks.push(
+        <Tag
+          key={`${prefix}-${keyPrefix}-list`}
+          className={`my-2.5 space-y-1.5 pl-5 text-xs sm:text-[15.5px] ${
+            isOrdered ? "list-decimal" : "list-disc"
+          }`}
+        >
+          {listItems.map((item, idx) => (
+            <li key={idx} className="leading-relaxed">
+              {renderInlineMarkdown(item.text)}
+            </li>
+          ))}
+        </Tag>
+      );
+      listItems = [];
+    };
+
+    const flushTable = (keyPrefix: string) => {
+      if (tableRows.length === 0) return;
+      const isSeparatorRow = (cells: string[]) =>
+        cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c.trim()));
+
+      const cleaned = tableRows.filter((row) => !isSeparatorRow(row));
+      if (cleaned.length > 0) {
+        const hasHeader = tableRows.length >= 2 && isSeparatorRow(tableRows[1]);
+        const headerRow = hasHeader ? cleaned[0] : null;
+        const bodyRows = hasHeader ? cleaned.slice(1) : cleaned;
+        blocks.push(
+          <div
+            key={`${prefix}-${keyPrefix}-tbl`}
+            className="my-3.5 overflow-x-auto rounded-[10px] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)]"
+          >
+            <table className="w-full border-collapse text-left text-xs">
+              {headerRow && (
+                <thead className="bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]">
+                  <tr>
+                    {headerRow.map((cell, cIdx) => (
+                      <th key={cIdx} className="px-3.5 py-2.5">
+                        {renderInlineMarkdown(cell)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody>
+                {bodyRows.map((row, rIdx) => (
+                  <tr key={rIdx} className="odd:bg-[var(--bg-surface)] even:bg-[var(--bg-elevated)]/60">
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx} className="px-3.5 py-2 text-[var(--text-primary)]">
+                        {renderInlineMarkdown(cell)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+      tableRows = [];
+    };
+
+    lines.forEach((rawLine, idx) => {
+      const line = rawLine.trim();
+
+      if (line.startsWith("|") && line.endsWith("|") && line.length >= 3) {
+        flushList(`tbl-${idx}`);
+        const cells = line
+          .slice(1, -1)
+          .split("|")
+          .map((c) => c.trim());
+        tableRows.push(cells);
+        return;
+      }
+
+      flushTable(`before-${idx}`);
+
+      if (!line) {
+        flushList(`line-${idx}`);
+        return;
+      }
+
+      if (/^(-{3,}|\*{3,})$/.test(line)) {
+        flushList(`hr-${idx}`);
+        blocks.push(<hr key={`${prefix}-hr-${idx}`} className="my-3.5 border-[var(--border-subtle)]" />);
+        return;
+      }
+
+      const bulletMatch = /^[-*•]\s+(.*)$/.exec(line);
+      const orderedMatch = /^\d+\.\s+(.*)$/.exec(line);
+
+      if (bulletMatch) {
+        if (listItems.length > 0 && listItems[0].ordered) flushList(`switch-${idx}`);
+        listItems.push({ ordered: false, text: bulletMatch[1] });
+        return;
+      }
+
+      if (orderedMatch) {
+        if (listItems.length > 0 && !listItems[0].ordered) flushList(`switch-${idx}`);
+        listItems.push({ ordered: true, text: orderedMatch[1] });
+        return;
+      }
+
+      flushList(`before-${idx}`);
+
+      const headingMatch = /^(#{1,4})\s+(.*)$/.exec(line);
+      if (headingMatch) {
+        blocks.push(
+          <h3
+            key={`${prefix}-h-${idx}`}
+            className="mt-3.5 mb-1.5 text-xs font-bold tracking-tight text-[var(--text-primary)] sm:text-sm"
+          >
+            {renderInlineMarkdown(headingMatch[2])}
+          </h3>
+        );
+        return;
+      }
+
+      blocks.push(
+        <p key={`${prefix}-p-${idx}`} className="my-2 text-xs leading-relaxed sm:text-[15.5px]">
+          {renderInlineMarkdown(line)}
+        </p>
+      );
+    });
+
+    flushTable("end");
+    flushList("end");
   });
-
-  flushTable("end");
-  flushList("end");
 
   return (
     <div className="space-y-2">
@@ -612,7 +700,7 @@ function FormattedMessageBody({
       )}
     </div>
   );
-}
+});
 
 function TypedMessageBody({
   content,
@@ -661,17 +749,23 @@ function TypedMessageBody({
     }
 
     const stepMs = getTypingStepMs(chunks.length);
+    const minFrameIntervalMs = 30;
     const startTime = performance.now();
     let rafId = 0;
     let lastCount = 1;
+    let lastCommitTime = startTime;
     setVisibleCount(1);
 
     const tick = (now: number) => {
       const elapsed = Math.max(0, now - startTime);
       const nextCount = Math.min(chunks.length, Math.max(1, Math.floor(elapsed / stepMs) + 1));
 
-      if (nextCount !== lastCount) {
+      if (
+        nextCount !== lastCount &&
+        (nextCount >= chunks.length || now - lastCommitTime >= minFrameIntervalMs)
+      ) {
         lastCount = nextCount;
+        lastCommitTime = now;
         setVisibleCount(nextCount);
         onProgressRef.current?.();
       }
@@ -880,9 +974,13 @@ export function ChatPanel({
                 }`}
               >
                 <div className="max-w-[90%] rounded-[16px] rounded-tr-[6px] bg-[#002b6a] px-3.5 py-2.5 text-white dark:bg-[#003c80] sm:max-w-[85%] sm:px-5 sm:py-3.5">
-                  <p className="whitespace-pre-wrap text-xs leading-relaxed sm:text-[16px]">
-                    {msg.content}
-                  </p>
+                  {hasLatexDelimiters(msg.content) ? (
+                    renderUserTextWithLatex(msg.content)
+                  ) : (
+                    <p className="whitespace-pre-wrap text-xs leading-relaxed sm:text-[16px]">
+                      {msg.content}
+                    </p>
+                  )}
                 </div>
                 {showEdit && (
                   <button
@@ -939,6 +1037,17 @@ export function ChatPanel({
                             msg.payload.resolvedDomain.domain_id,
                             msg.payload.resolvedDomain.domain_name,
                           )}
+                        </span>
+                      )}
+
+                      {typeof msg.payload.responseDurationMs === "number" && (
+                        <span
+                          aria-label={`Waktu respons ${formatResponseDuration(msg.payload.responseDurationMs)}`}
+                          title="Waktu proses jawaban"
+                          className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-elevated)] px-2 py-1 font-mono text-[12px] tabular-nums text-[var(--text-secondary)]"
+                        >
+                          <Clock className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
+                          <span>{formatResponseDuration(msg.payload.responseDurationMs)}</span>
                         </span>
                       )}
                     </div>

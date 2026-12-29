@@ -47,4 +47,20 @@ describe("tokenizeMarkdownForTyping", () => {
     expect(shortStep).toBeGreaterThanOrEqual(20);
     expect(longStep * 200).toBeLessThanOrEqual(2300);
   });
+
+  it("keeps inline and multi-line LaTeX formulas atomic so partial TeX never flashes mid-typing", () => {
+    const md = [
+      "Nilai rata-rata $\\bar{x} = \\frac{1}{n} \\sum x_i$ dihitung dengan:",
+      "$$",
+      "s^2 = \\frac{\\sum (x_i - \\bar{x})^2}{n - 1}",
+      "$$",
+      "Selesai.",
+    ].join("\n");
+    const chunks = tokenizeMarkdownForTyping(md);
+    expect(chunks.join("")).toBe(md);
+    expect(chunks.some((c) => c.includes("$\\bar{x} = \\frac{1}{n} \\sum x_i$"))).toBe(true);
+    expect(chunks.some((c) => c.includes("$$\ns^2 = \\frac{\\sum (x_i - \\bar{x})^2}{n - 1}\n$$"))).toBe(
+      true,
+    );
+  });
 });

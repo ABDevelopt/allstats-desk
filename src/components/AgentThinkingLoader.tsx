@@ -59,7 +59,7 @@ export function AgentThinkingLoader({
     setElapsedMs(0);
     const id = setInterval(() => {
       setElapsedMs(Date.now() - startedAt);
-    }, 100);
+    }, 250);
     return () => clearInterval(id);
   }, [query]);
 
@@ -94,12 +94,16 @@ export function AgentThinkingLoader({
       className={`${THOUGHT_RAIL} p-4 sm:p-5`}
     >
       <div className="flex items-start gap-3">
-        {/* 3D extruded AllStats prism thinking mark in hairline chip */}
+        {/* 3D extruded AllStats prism thinking mark in hairline chip (single WebGL instance; compact secondary loader uses SVG) */}
         <div
           className="mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-neutral-200/80 bg-[var(--bg-surface)] dark:border-neutral-700/75"
           aria-hidden="true"
         >
-          <AllstatsPrism3D size={44} speed={1 + activeIndex * 0.12} />
+          {compact ? (
+            <AllstatsMark className="h-6 w-auto" />
+          ) : (
+            <AllstatsPrism3D size={44} speed={1 + activeIndex * 0.12} />
+          )}
         </div>
 
         <div className="min-w-0 flex-1 overflow-hidden">

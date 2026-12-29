@@ -91,18 +91,27 @@ function inferCategoryFromUrl(url: string): string | undefined {
   return undefined;
 }
 
+const DOMAIN_BY_HOSTNAME = (() => {
+  const map = new Map<string, { domain: string; domainName: string }>();
+  for (const d of FALLBACK_DOMAINS) {
+    try {
+      map.set(new URL(d.domain_url).hostname.toLowerCase(), {
+        domain: d.domain_id,
+        domainName: d.domain_name,
+      });
+    } catch {
+      // Skip invalid URL in fallback registry
+    }
+  }
+  return map;
+})();
+
 function inferDomainFromUrl(url: string): { domain: string; domainName?: string } {
   try {
     const hostname = new URL(url).hostname.toLowerCase();
-    const matched = FALLBACK_DOMAINS.find((d) => {
-      try {
-        return new URL(d.domain_url).hostname.toLowerCase() === hostname;
-      } catch {
-        return false;
-      }
-    });
+    const matched = DOMAIN_BY_HOSTNAME.get(hostname);
     if (matched) {
-      return { domain: matched.domain_id, domainName: matched.domain_name };
+      return matched;
     }
   } catch {
     // Ignore invalid URL

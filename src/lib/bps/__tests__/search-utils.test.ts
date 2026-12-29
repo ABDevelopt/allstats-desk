@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   cleanSearchResultTitle,
+  clearDedupResponseCache,
   extractQueryYearFilter,
   fetchWithDedupAndRetry,
   getInFlightRequestCount,
@@ -318,6 +319,23 @@ describe("Layer 1: search-utils (Hygiene, Year Extraction, Hybrid Ranker, Resili
       const succeeding = vi.fn(async () => ({ status: 200, data: "fresh" }));
       const res = await fetchWithDedupAndRetry("key-fail", succeeding, { retryDelayMs: 5 });
       expect(res.data).toBe("fresh");
+    });
+
+    it("supports opt-in bounded TTL caching for successful non-null responses without caching errors", async () => {
+      clearDedupResponseCache();
+      let calls = 0;
+      const okFetcher = vi.fn(async () => ({ status: 200, data: `hit-${++calls}` }));
+      const r1 = await fetchWithDedupAndRetry("ttl-ok", okFetcher, { ttlMs: 1_000 });
+      const r2 = await fetchWithDedupAndRetry("ttl-ok", okFetcher, { ttlMs: 1_000 });
+      expect(r1.data).toBe("hit-1");
+      expect(r2.data).toBe("hit-1");
+      expect(okFetcher).toHaveBeenCalledTimes(1);
+
+      const nullFetcher = vi.fn(async () => ({ status: 404, data: null }));
+      await fetchWithDedupAndRetry("ttl-404", nullFetcher, { ttlMs: 1_000 });
+      await fetchWithDedupAndRetry("ttl-404", nullFetcher, { ttlMs: 1_000 });
+      expect(nullFetcher).toHaveBeenCalledTimes(2);
+      clearDedupResponseCache();
     });
   });
 });

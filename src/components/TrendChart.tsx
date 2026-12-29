@@ -39,7 +39,6 @@ import {
   FOCUS,
   PANEL,
 } from "@/lib/ui/styles";
-import { parseNumericValue } from "./DataTableView";
 import {
   extractProvinceMapData,
   extractProvinceMapDataFromTable,
@@ -49,15 +48,19 @@ import {
 } from "./IndonesiaChoroplethMap";
 import {
   BPS_SERIES_VARS,
+  deriveChartsFromTables,
   formatAxisTickValue,
   formatChartCsv,
   getChartSeriesColorVar,
+  isTimeSeriesChart,
   transformChartData,
   type ChartLimitOption,
   type ChartSortOrder,
   type ChartViewType,
   type ChartYScaleMode,
 } from "./TrendChart.helpers";
+
+export { deriveChartsFromTables, isTimeSeriesChart };
 
 interface TrendChartProps {
   charts: BpsChartSeries[];
@@ -66,135 +69,6 @@ interface TrendChartProps {
 
 function stripHtmlTags(text: string): string {
   return text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-}
-
-const TIME_SERIES_HEADER_RE =
-  /\b(tahun|bulan|periode|triwulan|semester|kuartal|tanggal|waktu|year|month|period|quarter)\b/i;
-
-const TIME_SERIES_VALUE_RE =
-  /^(?:\d{4}(?:[-/]\d{1,2})?|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|jan|feb|mar|apr|jun|jul|agu|aug|sep|okt|oct|nov|des|dec|triwulan\s*[ivx1-4]+|tw\s*[ivx1-4]+|semester\s*[12]|q[1-4](?:\s*\d{4})?|s[12](?:\s*\d{4})?)\b/i;
-
-export function isTimeSeriesChart(chart: BpsChartSeries): boolean {
-  if (TIME_SERIES_HEADER_RE.test(chart.xAxisKey)) return true;
-  if (!chart.data || chart.data.length === 0) return false;
-  const labels = chart.data
-    .map((d) => String(d[chart.xAxisKey] ?? "").trim())
-    .filter(Boolean);
-  if (labels.length === 0) return false;
-  const matched = labels.filter((lbl) => TIME_SERIES_VALUE_RE.test(lbl)).length;
-  return matched / labels.length >= 0.6;
-}
-
-function cleanSeriesLabel(header: string, tableTitle: string, fallbackIdx: number): string {
-  const cleanedHeader = stripHtmlTags(header);
-  const cleanedTitle = stripHtmlTags(tableTitle);
-  if (!cleanedHeader) return `Seri ${fallbackIdx + 1}`;
-  if (cleanedTitle && cleanedHeader.toLowerCase().startsWith(cleanedTitle.toLowerCase())) {
-    const rest = cleanedHeader.slice(cleanedTitle.length).replace(/^[\s\-–:|]+/, "").trim();
-    if (/^\(\d+\)$/.test(rest)) return `Seri ${fallbackIdx + 1}`;
-    if (rest) return rest;
-    return `Seri ${fallbackIdx + 1}`;
-  }
-  return cleanedHeader;
-}
-
-/**
- * Derives Recharts-compatible series from numeric table columns when the API
- * payload does not already include explicit `charts` entries.
- */
-export function deriveChartsFromTables(tables: BpsTableResult[]): BpsChartSeries[] {
-  const derived: BpsChartSeries[] = [];
-
-  for (const table of tables) {
-    if (table.headers.length < 2 || table.rows.length < 2) continue;
-
-    // Identify label column (first non-numeric column) and numeric columns
-    const colStats = table.headers.map((header, idx) => {
-      let nonEmpty = 0;
-      let numeric = 0;
-      for (const row of table.rows) {
-        const val = row[idx];
-        if (val === null || val === undefined || String(val).trim() === "") continue;
-        nonEmpty += 1;
-        if (parseNumericValue(val) !== null) numeric += 1;
-      }
-      return {
-        idx,
-        header,
-        isNumeric: nonEmpty > 0 && numeric / nonEmpty >= 0.6,
-      };
-    });
-
-    const labelCol = colStats.find((c) => !c.isNumeric) ?? colStats[0];
-    const numericCols = colStats.filter((c) => c.idx !== labelCol.idx && c.isNumeric).slice(0, 4);
-
-    if (numericCols.length === 0) continue;
-
-    const headerLabelCandidates = new Set(["bulan", "tahun", "periode", "wilayah", "provinsi", "kabupaten/kota"]);
-    let extractedSubHeaders: string[] | null = null;
-
-    const dataPoints: Record<string, string | number | null>[] = [];
-    for (let rowIdx = 0; rowIdx < Math.min(table.rows.length, 50); rowIdx += 1) {
-      const row = table.rows[rowIdx];
-      const rawLabel = stripHtmlTags(String(row[labelCol.idx] ?? "")).trim();
-      const lowerLabel = rawLabel.toLowerCase();
-      if (!rawLabel || lowerLabel.startsWith("sumber") || lowerLabel.startsWith("catatan") || /^sejak\s/i.test(rawLabel)) {
-        continue;
-      }
-
-      const nums = numericCols.map((col) => parseNumericValue(row[col.idx]));
-      const hasAnyNum = nums.some((n) => n !== null);
-      if (!hasAnyNum) continue;
-
-      // Detect sub-header rows inside BPS static tables (e.g., "Bulan | 2024 | 2025 | 2026")
-      if (
-        rowIdx === 0 &&
-        headerLabelCandidates.has(lowerLabel) &&
-        nums.every((n) => n === null || (Number.isInteger(n) && n >= 1980 && n <= 2040))
-      ) {
-        extractedSubHeaders = numericCols.map((col, idx) => {
-          const val = row[col.idx];
-          return val !== null && val !== undefined && String(val).trim() !== ""
-            ? String(val).trim()
-            : `Seri ${idx + 1}`;
-        });
-        continue;
-      }
-
-      const point: Record<string, string | number | null> = {
-        label: rawLabel.slice(0, 26),
-      };
-      nums.forEach((val, sIdx) => {
-        point[`series_${sIdx}`] = val;
-      });
-      dataPoints.push(point);
-    }
-
-    if (dataPoints.length < 2) continue;
-
-    const isTimeSeries =
-      TIME_SERIES_HEADER_RE.test(labelCol.header) ||
-      dataPoints.filter((d) => TIME_SERIES_VALUE_RE.test(String(d.label ?? ""))).length /
-        dataPoints.length >=
-        0.6;
-
-    derived.push({
-      id: `derived-${table.id}`,
-      title: stripHtmlTags(table.title),
-      subtitle: "Visualisasi dari kolom numerik tabel BPS",
-      unit: table.unit,
-      xAxisKey: "label",
-      chartType: isTimeSeries ? "line" : "bar",
-      seriesKeys: numericCols.map((col, sIdx) => ({
-        key: `series_${sIdx}`,
-        label: extractedSubHeaders?.[sIdx] ?? cleanSeriesLabel(col.header, table.title, sIdx),
-        color: BPS_SERIES_VARS[sIdx % BPS_SERIES_VARS.length],
-      })),
-      data: dataPoints,
-    });
-  }
-
-  return derived;
 }
 
 interface CustomTooltipPayloadItem {

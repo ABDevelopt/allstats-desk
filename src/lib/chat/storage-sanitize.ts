@@ -535,6 +535,13 @@ export function sanitizeStoredPayload(raw: unknown): AgentResponsePayload | unde
         .map((c) => c.trim().slice(0, 160))
     : undefined;
   const clarification = sanitizeStoredClarification(raw.clarification);
+  const responseDurationMs =
+    typeof raw.responseDurationMs === "number" &&
+    Number.isFinite(raw.responseDurationMs) &&
+    raw.responseDurationMs >= 0 &&
+    raw.responseDurationMs <= 600_000
+      ? Math.round(raw.responseDurationMs)
+      : undefined;
 
   return {
     answer,
@@ -553,6 +560,7 @@ export function sanitizeStoredPayload(raw: unknown): AgentResponsePayload | unde
     ...(featuredPublication ? { featuredPublication } : {}),
     ...(pdfTableCatalog && pdfTableCatalog.length > 0 ? { pdfTableCatalog } : {}),
     ...(relatedConcepts && relatedConcepts.length > 0 ? { relatedConcepts } : {}),
+    ...(responseDurationMs !== undefined ? { responseDurationMs } : {}),
   };
 }
 

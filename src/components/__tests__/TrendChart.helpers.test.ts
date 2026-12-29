@@ -53,6 +53,30 @@ describe("TrendChart controls & export helpers", () => {
       { activeSeriesKeys: ["s_0"], sortOrder: "default", limit: 5, isTimeSeries: true },
     );
     expect(latest5.map((r) => r.label)).toEqual(["2022", "2023", "2024", "2025", "2026"]);
+
+    // Out-of-order subperiod time-series (e.g. descending years from Web API) must sort chronologically first
+    const scrambled = [
+      { period: "Semester 1 (Maret) 2026", s_0: 0.21 },
+      { period: "Semester 2 (September) 2024", s_0: 0.22 },
+      { period: "Semester 1 (Maret) 2024", s_0: 0.25 },
+      { period: "Semester 1 (Maret) 2025", s_0: 0.25 },
+      { period: "Semester 2 (September) 2025", s_0: 0.25 },
+    ];
+    const chronological = transformChartData(
+      {
+        xAxisKey: "period",
+        data: scrambled,
+        seriesKeys: [{ key: "s_0", label: "Kota" }],
+      },
+      { activeSeriesKeys: ["s_0"], sortOrder: "default", limit: "all", isTimeSeries: true },
+    );
+    expect(chronological.map((r) => r.period)).toEqual([
+      "Semester 1 (Maret) 2024",
+      "Semester 2 (September) 2024",
+      "Semester 1 (Maret) 2025",
+      "Semester 2 (September) 2025",
+      "Semester 1 (Maret) 2026",
+    ]);
   });
 
   it("formats axis tick values concisely in Indonesian units", () => {

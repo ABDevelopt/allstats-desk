@@ -25,9 +25,9 @@ export const LABOR_CONCEPTS: BpsConceptNode[] = [
     related: ["bps:bak", "bps:underutilization", "bps:upah_buruh"],
     confusedWith: ["bps:bak"],
     plainDefinition:
-      "Penduduk usia kerja (15 tahun ke atas) yang bekerja, punya pekerjaan namun sementara tidak bekerja, atau sedang menganggur (mencari pekerjaan/mempersiapkan usaha).",
+      "Penduduk usia kerja (15 tahun ke atas) yang bekerja, punya pekerjaan namun sementara tidak bekerja, atau sedang menganggur (mencari pekerjaan/mempersiapkan usaha). Menurut definisi BPS/Sakernas, seseorang dikategorikan bekerja bila melakukan pekerjaan ekonomi paling sedikit 1 jam tidak terputus dalam seminggu terakhir.",
     disambiguation:
-      "Penduduk 15+ tahun terbagi dua: Angkatan Kerja (bekerja + menganggur) dan Bukan Angkatan Kerja (sekolah, mengurus rumah tangga, pensiunan/lainnya).",
+      "Penduduk 15+ tahun terbagi dua: Angkatan Kerja (bekerja + menganggur) dan Bukan Angkatan Kerja (sekolah, mengurus rumah tangga, pensiunan/lainnya). Batas minimal bekerja adalah 1 jam tidak terputus per minggu; bekerja kurang dari 35 jam per minggu termasuk pekerja tidak penuh.",
     unit: "Jiwa / Ribu Jiwa",
     sourceSurvey: "Sakernas (Survei Angkatan Kerja Nasional)",
     commonDimensions: ["Jenis Kelamin", "Pendidikan Tertinggi", "Lapangan Usaha (KBLI)", "Perkotaan/Perdesaan"],
@@ -57,9 +57,9 @@ export const LABOR_CONCEPTS: BpsConceptNode[] = [
     related: ["bps:tpak", "bps:setengah_pengangguran", "bps:underutilization"],
     confusedWith: ["bps:tpak", "bps:setengah_pengangguran"],
     plainDefinition:
-      "Persentase jumlah pengangguran terhadap total Angkatan Kerja, menunjukkan proporsi angkatan kerja yang belum terserap oleh pasar kerja.",
+      "Persentase jumlah pengangguran terhadap total Angkatan Kerja, menunjukkan proporsi angkatan kerja yang belum terserap oleh pasar kerja. Menurut BPS/Sakernas, pengangguran mencakup penduduk usia kerja (15+ tahun) yang tidak bekerja dan: (1) sedang mencari pekerjaan, (2) mempersiapkan usaha baru, (3) tidak mencari kerja karena merasa tidak mungkin mendapat pekerjaan (putus asa), atau (4) sudah punya pekerjaan tetapi belum mulai bekerja.",
     disambiguation:
-      "TPT membandingkan pengangguran terhadap Angkatan Kerja (semakin rendah semakin baik), sedangkan TPAK membandingkan Angkatan Kerja terhadap seluruh Penduduk Usia Kerja 15+ tahun.",
+      "TPT membandingkan pengangguran terhadap Angkatan Kerja (semakin rendah semakin baik), sedangkan TPAK membandingkan Angkatan Kerja terhadap seluruh Penduduk Usia Kerja 15+ tahun. Seseorang dikatakan bukan pengangguran (bekerja) menurut BPS/Sakernas apabila bekerja paling sedikit 1 jam tidak terputus dalam seminggu terakhir dengan maksud memperoleh pendapatan/keuntungan (atau pekerja keluarga tak dibayar).",
     unit: "Persen",
     sourceSurvey: "Sakernas",
     commonDimensions: ["Pendidikan Tertinggi", "Kelompok Umur", "Jenis Kelamin", "Perkotaan/Perdesaan"],

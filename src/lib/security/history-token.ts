@@ -92,10 +92,14 @@ const signedPayloadSchema = z.object({
 let ephemeralSigningKey: Uint8Array | null = null;
 let warnedMissingSecret = false;
 
+function deriveSigningKey(secret: string): Uint8Array {
+  return new Uint8Array(createHash("sha256").update(secret).digest());
+}
+
 function getSigningKey(): Uint8Array {
   const secret = process.env.SESSION_HMAC_SECRET?.trim();
   if (secret && secret.length > 0) {
-    return new Uint8Array(createHash("sha256").update(secret).digest());
+    return deriveSigningKey(secret);
   }
   if (!warnedMissingSecret && process.env.NODE_ENV === "production") {
     warnedMissingSecret = true;
@@ -107,6 +111,18 @@ function getSigningKey(): Uint8Array {
     ephemeralSigningKey = new Uint8Array(randomBytes(32));
   }
   return ephemeralSigningKey;
+}
+
+function getVerificationKeys(): Uint8Array[] {
+  const keys: Uint8Array[] = [getSigningKey()];
+  const prevRaw = process.env.SESSION_HMAC_SECRET_PREVIOUS?.trim();
+  if (prevRaw) {
+    for (const part of prevRaw.split(",")) {
+      const trimmed = part.trim();
+      if (trimmed) keys.push(deriveSigningKey(trimmed));
+    }
+  }
+  return keys;
 }
 
 /**
@@ -328,20 +344,24 @@ export async function verifyHistorySession(
   const trimmed = token.trim();
   if (!trimmed || trimmed.length > MAX_TOKEN_CHAR_LENGTH) return null;
 
-  try {
-    const { payload } = await jwtVerify(trimmed, getSigningKey(), {
-      algorithms: ["HS256"],
-      issuer: HISTORY_TOKEN_ISSUER,
-    });
-    const parsed = signedPayloadSchema.safeParse(payload);
-    if (!parsed.success) return null;
-    return {
-      turns: parsed.data.turns,
-      ...(parsed.data.memory ? { memory: parsed.data.memory } : {}),
-    };
-  } catch {
-    return null;
+  const verifyKeys = getVerificationKeys();
+  for (const key of verifyKeys) {
+    try {
+      const { payload } = await jwtVerify(trimmed, key, {
+        algorithms: ["HS256"],
+        issuer: HISTORY_TOKEN_ISSUER,
+      });
+      const parsed = signedPayloadSchema.safeParse(payload);
+      if (!parsed.success) return null;
+      return {
+        turns: parsed.data.turns,
+        ...(parsed.data.memory ? { memory: parsed.data.memory } : {}),
+      };
+    } catch {
+      // Try next configured key (supports zero-downtime secret rotation)
+    }
   }
+  return null;
 }
 
 /**

@@ -21,7 +21,6 @@ import { createRequestLogger } from "@/lib/security/logger";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import {
   assertPdfMagicBytes,
-  createByteLimitStream,
   DEFAULT_SAFE_FETCH_MAX_BYTES,
   DEFAULT_SAFE_FETCH_MAX_REDIRECTS,
   PDF_MAGIC_BYTES,
@@ -245,7 +244,7 @@ async function buildVerifiedPdfStream(
     },
   });
 
-  return reconstructed.pipeThrough(createByteLimitStream(maxBytes));
+  return reconstructed;
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -410,7 +409,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
       // Enqueueing a brand-new background extraction consumes the stricter pdfText bucket (6/min)
       // while status polling during "indexing" stays on pdfPreview (20/min).
-      if (getPdfPreindexStatus(keyInput) === "idle") {
+      if (getPdfPreindexStatus(keyInput, { skipDiskCheck: true }) === "idle") {
         const enqueueLimitRes = await checkRateLimit(request, "pdfText");
         if (enqueueLimitRes) return enqueueLimitRes;
       }

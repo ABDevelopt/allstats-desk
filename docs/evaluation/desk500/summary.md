@@ -3,7 +3,7 @@
 Pengujian lokal melalui handler chat dengan katalog terkendali. Tidak mengukur layanan produksi.
 
 500 giliran dinilai, 190 giliran persiapan dan 45 kontrol (10 hasil kosong, 25 tanpa riwayat, 10 perubahan kalimat).
-Latensi lokal untuk 495 respons HTTP 200 sampai stream selesai, median 5.44 ms dan p95 11.05 ms.
+Latensi lokal untuk 495 respons HTTP 200 sampai stream selesai, median 4.43 ms dan p95 8.34 ms.
 
 | Kelompok | Ukuran | Sesuai / diuji |
 |---|---|---:|
@@ -12,11 +12,11 @@ Latensi lokal untuk 495 respons HTTP 200 sampai stream selesai, median 5.44 ms d
 | indikator | konsepPertama | 100/100 (100.0%) |
 | indikator | angkaTabel | 5/5 (100.0%) |
 | indikator | sumber | 5/5 (100.0%) |
-| publikasi | wilayah | 60/75 (80.0%) |
-| publikasi | tahun | 60/75 (80.0%) |
+| publikasi | wilayah | 75/75 (100.0%) |
+| publikasi | tahun | 75/75 (100.0%) |
 | publikasi | pemilihanJudul | 75/75 (100.0%) |
-| publikasi | publikasiUtama | 60/75 (80.0%) |
-| publikasi | publikasiTersedia | 60/75 (80.0%) |
+| publikasi | publikasiUtama | 75/75 (100.0%) |
+| publikasi | publikasiTersedia | 75/75 (100.0%) |
 | lanjutan | wilayah | 75/75 (100.0%) |
 | lanjutan | tahun | 75/75 (100.0%) |
 | lanjutan | angkaTabel | 3/3 (100.0%) |
@@ -56,14 +56,14 @@ Latensi lokal untuk 495 respons HTTP 200 sampai stream selesai, median 5.44 ms d
 
 | Ukuran | Sesuai / diuji |
 |---|---:|
-| wilayah | 360/375 (96.0%) |
-| tahun | 410/425 (96.5%) |
+| wilayah | 375/375 (100.0%) |
+| tahun | 425/425 (100.0%) |
 | konsepPertama | 300/300 (100.0%) |
 | angkaTabel | 11/11 (100.0%) |
 | sumber | 11/11 (100.0%) |
 | pemilihanJudul | 100/100 (100.0%) |
-| publikasiUtama | 85/100 (85.0%) |
-| publikasiTersedia | 85/100 (85.0%) |
+| publikasiUtama | 100/100 (100.0%) |
+| publikasiTersedia | 100/100 (100.0%) |
 | konteks | 125/125 (100.0%) |
 | konteksLengkap | 125/125 (100.0%) |
 | duaWilayah | 50/50 (100.0%) |

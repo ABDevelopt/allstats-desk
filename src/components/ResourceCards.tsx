@@ -578,20 +578,12 @@ export function PdfReaderModal({
 
   const handleExportExtractedTable = async (
     tbl: BpsTableResult,
-    format: "csv" | "xls" | "json",
+    format: "csv" | "xlsx" | "json",
   ) => {
     setIsExportMenuOpen(false);
     setExportingFormat(format);
     try {
       const cleanHeaders = buildUniqueExportHeaders(tbl.headers);
-      const rowRecords = tbl.rows.map((row) => {
-        const record: Record<string, string | number | null> = {};
-        cleanHeaders.forEach((h, idx) => {
-          const cell = row[idx];
-          record[h] = cell === undefined ? null : cell;
-        });
-        return record;
-      });
       const exportTitle = cleanBpsText(tbl.title) || tbl.title || title;
       const res = await fetch("/api/export", {
         method: "POST",
@@ -600,7 +592,7 @@ export function PdfReaderModal({
           format,
           title: exportTitle,
           headers: cleanHeaders,
-          rows: rowRecords,
+          rows: tbl.rows,
           metadata: {
             source: "Ekstraksi Publikasi PDF BPS",
             ...(tbl.unit ? { unit: tbl.unit } : {}),
@@ -1121,7 +1113,7 @@ export function PdfReaderModal({
                           {(
                             [
                               { fmt: "csv", label: "CSV (.csv)" },
-                              { fmt: "xls", label: "Excel (.xls)" },
+                              { fmt: "xlsx", label: "Excel (.xlsx)" },
                               { fmt: "json", label: "JSON (.json)" },
                             ] as const
                           ).map(({ fmt, label }) => (

@@ -15,7 +15,9 @@ import {
 import type { BpsSearchResult } from "./types";
 
 const TRANSIENT_HTTP_STATUSES = new Set([429, 500, 502, 503, 504]);
+const MAX_RESPONSE_CACHE_ENTRIES = 256;
 const inFlightRequests = new Map<string, Promise<unknown>>();
+const responseCache = new Map<string, { expiresAt: number; result: RetryableFetchResult<unknown> }>();
 
 export interface RetryableFetchResult<T> {
   status?: number;
@@ -27,6 +29,8 @@ export interface DedupRetryOptions {
   retries?: number;
   /** Backoff delay in ms before retrying (default: 250). */
   retryDelayMs?: number;
+  /** Optional short-lived LRU response TTL in ms for successful non-null reads (default: 0 / disabled). */
+  ttlMs?: number;
 }
 
 function isTransientError(err: unknown): boolean {
@@ -65,6 +69,20 @@ export async function fetchWithDedupAndRetry<T>(
   fetcher: () => Promise<RetryableFetchResult<T>>,
   options: DedupRetryOptions = {},
 ): Promise<RetryableFetchResult<T>> {
+  const ttlMs = Math.max(0, options.ttlMs ?? 0);
+  if (ttlMs > 0) {
+    const cached = responseCache.get(key);
+    if (cached) {
+      if (cached.expiresAt > Date.now()) {
+        // Refresh LRU recency order
+        responseCache.delete(key);
+        responseCache.set(key, cached);
+        return cached.result as RetryableFetchResult<T>;
+      }
+      responseCache.delete(key);
+    }
+  }
+
   const existing = inFlightRequests.get(key) as Promise<RetryableFetchResult<T>> | undefined;
   if (existing) {
     return existing;
@@ -87,6 +105,21 @@ export async function fetchWithDedupAndRetry<T>(
           await delay(retryDelayMs);
           continue;
         }
+        if (
+          ttlMs > 0 &&
+          (result.status === undefined || (result.status >= 200 && result.status < 300)) &&
+          result.data !== null &&
+          result.data !== undefined
+        ) {
+          if (responseCache.size >= MAX_RESPONSE_CACHE_ENTRIES) {
+            const oldestKey = responseCache.keys().next().value;
+            if (oldestKey !== undefined) responseCache.delete(oldestKey);
+          }
+          responseCache.set(key, {
+            expiresAt: Date.now() + ttlMs,
+            result: result as RetryableFetchResult<unknown>,
+          });
+        }
         return result;
       } catch (err) {
         if (attempt < maxRetries && isTransientError(err)) {
@@ -103,6 +136,11 @@ export async function fetchWithDedupAndRetry<T>(
 
   inFlightRequests.set(key, task);
   return task;
+}
+
+/** Clears opt-in TTL response cache entries (useful in isolated tests). */
+export function clearDedupResponseCache(): void {
+  responseCache.clear();
 }
 
 /** Exposed for unit tests to assert zero leaked in-flight entries. */
