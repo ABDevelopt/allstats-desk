@@ -95,18 +95,52 @@ jobs:
           printf '%s\n' "$DEWAWEB_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
-          SSH_OPTS="-i ~/.ssh/id_dewaweb -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
+          SSH_CTL="/tmp/dewaweb-ssh-ctl"
+          REMOTE_SCRIPT="$(mktemp)"
+          SSH_OPTS="-i ~/.ssh/id_dewaweb -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes -o ControlMaster=auto -o ControlPath=$SSH_CTL -o ControlPersist=60s -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
           REMOTE="${DEWAWEB_SSH_USER}@${DEWAWEB_SSH_HOST}"
 
-          # Ensure target directory exists using safe positional argument quoting
-          ssh $SSH_OPTS -p "$DEWAWEB_SSH_PORT" "$REMOTE" 'bash -s' -- "$DEWAWEB_APP_DIR" <<< 'mkdir -p -- "$1"'
-          scp $SSH_OPTS -P "$DEWAWEB_SSH_PORT" deploy-bundle.tar.gz "${REMOTE}:${DEWAWEB_APP_DIR}/.deploy-bundle.tar.gz"
+          cleanup() {
+            ssh -S "$SSH_CTL" -O exit "$REMOTE" 2>/dev/null || true
+            rm -f "$REMOTE_SCRIPT"
+          }
+          trap cleanup EXIT
+
+          retry_cmd() {
+            local max_attempts="$1"
+            local delay_sec="$2"
+            shift 2
+            local attempt=1
+            while true; do
+              if "$@"; then
+                return 0
+              fi
+              local rc=$?
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                echo "::error::Command failed after ${max_attempts} attempts (exit ${rc})."
+                return "$rc"
+              fi
+              echo "::warning::Attempt ${attempt}/${max_attempts} failed (exit ${rc}); retrying in ${delay_sec}s..."
+              ssh -S "$SSH_CTL" -O exit "$REMOTE" 2>/dev/null || true
+              sleep "$delay_sec"
+              attempt=$((attempt + 1))
+              delay_sec=$((delay_sec * 2))
+            done
+          }
+
+          # Upload bundle to $HOME first (avoids an extra SSH shell fork just for mkdir)
+          retry_cmd 3 15 scp $SSH_OPTS -P "$DEWAWEB_SSH_PORT" deploy-bundle.tar.gz "${REMOTE}:.allstats-deploy-bundle.tar.gz"
 
           # Extract safely, preserve .env & node_modules symlink, install prod deps only if lockfile changed, restart Passenger
-          ssh $SSH_OPTS -p "$DEWAWEB_SSH_PORT" "$REMOTE" 'bash -s' -- "$DEWAWEB_APP_DIR" << 'EOF'
+          cat > "$REMOTE_SCRIPT" << 'EOF'
           set -euo pipefail
           APP_DIR="$1"
+          mkdir -p -- "$APP_DIR"
           cd "$APP_DIR"
+
+          if [ -f "$HOME/.allstats-deploy-bundle.tar.gz" ]; then
+            mv -f "$HOME/.allstats-deploy-bundle.tar.gz" .deploy-bundle.tar.gz
+          fi
 
           OLD_LOCK_HASH=""
           if [ -f package-lock.json ]; then
@@ -164,7 +198,7 @@ jobs:
               set -u
             fi
             echo "Installing production dependencies inside CloudLinux nodevenv (with --ignore-scripts for security & shared-hosting stability)..."
-            NODE_OPTIONS="--dns-result-order=ipv4first" npm install --omit=dev --ignore-scripts --no-audit --no-fund
+            UV_THREADPOOL_SIZE=2 OMP_NUM_THREADS=1 NODE_OPTIONS="--dns-result-order=ipv4first" npm install --omit=dev --ignore-scripts --no-audit --no-fund
           else
             echo "package-lock.json unchanged and core deps present; skipping npm install."
           fi
@@ -202,3 +236,8 @@ jobs:
           touch tmp/restart.txt
           echo "Deploy complete and Passenger restart triggered at $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
           EOF
+
+          run_remote_activate() {
+            ssh $SSH_OPTS -p "$DEWAWEB_SSH_PORT" "$REMOTE" 'bash --noprofile --norc -s' -- "$DEWAWEB_APP_DIR" < "$REMOTE_SCRIPT"
+          }
+          retry_cmd 3 15 run_remote_activate
