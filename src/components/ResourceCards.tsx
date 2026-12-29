@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  Clock,
   Copy,
   Download,
   ExternalLink,
@@ -244,11 +245,14 @@ export function PdfReaderModal({
   >("idle");
   const [tablesFromIndex, setTablesFromIndex] = useState(false);
   const [pollCount, setPollCount] = useState(0);
+  const [pollStoppedReason, setPollStoppedReason] = useState<"limit" | "rate_limit" | null>(null);
   const [copiedTableId, setCopiedTableId] = useState<string | null>(null);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<string | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const previewBlobRef = useRef<string | null>(null);
+  const tablesAbortRef = useRef<AbortController | null>(null);
+  const tablesRequestIdRef = useRef(0);
 
   const safePdfUrl = sanitizeBpsHref(pdfUrl);
   const safeOfficialUrl = sanitizeBpsHref(officialUrl);
@@ -294,6 +298,8 @@ export function PdfReaderModal({
 
   useEffect(() => {
     return () => {
+      tablesAbortRef.current?.abort();
+      tablesAbortRef.current = null;
       if (previewBlobRef.current) {
         URL.revokeObjectURL(previewBlobRef.current);
         previewBlobRef.current = null;
@@ -388,17 +394,31 @@ export function PdfReaderModal({
     options?: { force?: boolean; silent?: boolean },
   ) => {
     if (!safePdfUrl) return;
-    if (!options?.silent) setIsLoadingTables(true);
+    tablesAbortRef.current?.abort();
+    const controller = new AbortController();
+    tablesAbortRef.current = controller;
+    const requestId = ++tablesRequestIdRef.current;
+
+    if (!options?.silent) {
+      setIsLoadingTables(true);
+      setPollCount(0);
+      setPollStoppedReason(null);
+    }
     setTablesError(null);
     setHasLoadedTablesOnce(true);
     try {
       const res = await fetch(
         buildPdfApiUrl("tables", { searchQuery, force: options?.force }),
+        { signal: controller.signal },
       );
       const data = await res.json();
+      if (controller.signal.aborted || requestId !== tablesRequestIdRef.current) {
+        return;
+      }
       if (!res.ok) {
         if (options?.silent && res.status === 429) {
           setPollCount(6);
+          setPollStoppedReason("rate_limit");
           return;
         }
         throw new Error(data.error || "Gagal mengekstrak tabel dari publikasi PDF.");
@@ -421,18 +441,31 @@ export function PdfReaderModal({
       setTableTotalPages(typeof data.totalPages === "number" ? data.totalPages : null);
       if (nextStatus !== "indexing") {
         setPollCount(0);
+        setPollStoppedReason(null);
       }
     } catch (err) {
+      if (controller.signal.aborted || requestId !== tablesRequestIdRef.current) {
+        return;
+      }
       setTablesError(
         err instanceof Error ? err.message : "Gagal mengekstrak tabel dari publikasi PDF.",
       );
     } finally {
-      if (!options?.silent) setIsLoadingTables(false);
+      if (tablesAbortRef.current === controller) {
+        tablesAbortRef.current = null;
+      }
+      if (!options?.silent && requestId === tablesRequestIdRef.current) {
+        setIsLoadingTables(false);
+      }
     }
   };
 
   useEffect(() => {
-    if (mode !== "tables" || tableIndexStatus !== "indexing" || isLoadingTables || pollCount >= 6) {
+    if (mode !== "tables" || tableIndexStatus !== "indexing" || isLoadingTables) {
+      return;
+    }
+    if (pollCount >= 6) {
+      setPollStoppedReason((prev) => prev ?? "limit");
       return;
     }
     const timer = setTimeout(() => {
@@ -463,24 +496,22 @@ export function PdfReaderModal({
         toast.info(`Tidak ditemukan tabel terstruktur di halaman ${entry.pdfPage}.`);
         return;
       }
-      setExtractedTables((prev) => {
-        const merged = [...prev];
-        let focusIdx = prev.length;
-        for (const tbl of incoming) {
-          const existingIdx = merged.findIndex(
-            (existing) => existing.title.toLowerCase() === tbl.title.toLowerCase(),
-          );
-          if (existingIdx >= 0) {
-            merged[existingIdx] = tbl;
-            focusIdx = existingIdx;
-          } else {
-            focusIdx = merged.length;
-            merged.push(tbl);
-          }
+      const merged = [...extractedTables];
+      let focusIdx = extractedTables.length;
+      for (const tbl of incoming) {
+        const existingIdx = merged.findIndex(
+          (existing) => existing.title.toLowerCase() === tbl.title.toLowerCase(),
+        );
+        if (existingIdx >= 0) {
+          merged[existingIdx] = tbl;
+          focusIdx = existingIdx;
+        } else {
+          focusIdx = merged.length;
+          merged.push(tbl);
         }
-        setSelectedTableIdx(focusIdx);
-        return merged;
-      });
+      }
+      setExtractedTables(merged);
+      setSelectedTableIdx(focusIdx);
       setTableCatalog((prev) =>
         prev.map((item) =>
           item.pdfPage === entry.pdfPage ? { ...item, extracted: true } : item,
@@ -637,7 +668,7 @@ export function PdfReaderModal({
                 role="tab"
                 aria-selected={mode === "preview"}
                 onClick={() => handleSwitchMode("preview")}
-                className={`min-h-[36px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${FOCUS} ${
+                className={`min-h-[44px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${FOCUS} ${
                   mode === "preview"
                     ? "bg-[#003c80] text-white"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -650,7 +681,7 @@ export function PdfReaderModal({
                 role="tab"
                 aria-selected={mode === "text"}
                 onClick={() => handleSwitchMode("text")}
-                className={`min-h-[36px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${FOCUS} ${
+                className={`min-h-[44px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${FOCUS} ${
                   mode === "text"
                     ? "bg-[#003c80] text-white"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -663,7 +694,7 @@ export function PdfReaderModal({
                 role="tab"
                 aria-selected={mode === "tables"}
                 onClick={() => handleSwitchMode("tables")}
-                className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-xs font-semibold transition ${FOCUS} ${
+                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-xs font-semibold transition ${FOCUS} ${
                   mode === "tables"
                     ? "bg-[#003c80] text-white"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -893,13 +924,23 @@ export function PdfReaderModal({
 
               {!isLoadingTables && !tablesError && tableIndexStatus === "indexing" && (
                 <div className="flex flex-col items-center gap-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-center text-xs text-[var(--text-secondary)]">
-                  <Loader2 className="h-5 w-5 animate-spin text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                  {pollStoppedReason ? (
+                    <Clock className="h-5 w-5 text-[#c25700] dark:text-amber-300" aria-hidden="true" />
+                  ) : (
+                    <Loader2 className="h-5 w-5 animate-spin text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                  )}
                   <div className="space-y-1">
                     <p className="font-semibold text-[var(--text-primary)]">
-                      Pra-indeks tabel sedang disiapkan di latar belakang
+                      {pollStoppedReason === "rate_limit"
+                        ? "Pemeriksaan otomatis dijeda sementara (batas permintaan tercapai)"
+                        : pollStoppedReason === "limit"
+                          ? "Pemeriksaan otomatis dihentikan setelah 6 kali percobaan"
+                          : "Pra-indeks tabel sedang disiapkan di latar belakang"}
                     </p>
                     <p className="max-w-md">
-                      Proses utama chat tetap berjalan cepat tanpa menunggu unduhan PDF. Anda dapat menutup tab ini, atau menekan tombol di bawah untuk mengekstrak sekarang.
+                      {pollStoppedReason
+                        ? "Indeks mungkin masih berjalan di latar belakang. Tekan \"Cek Status\" untuk memeriksa ulang, atau \"Ekstrak Sekarang\" untuk memproses langsung."
+                        : "Proses utama chat tetap berjalan cepat tanpa menunggu unduhan PDF. Anda dapat menutup tab ini, atau menekan tombol di bawah untuk mengekstrak sekarang."}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-2">
