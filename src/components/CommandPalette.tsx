@@ -285,7 +285,7 @@ export function CommandPalette() {
       run: () => navigateWithCommand(skill.command),
     }));
 
-    const threadEntries: PaletteEntry[] = threads.slice(0, 12).map((thread) => ({
+    const threadEntries: PaletteEntry[] = threads.map((thread) => ({
       id: `thread-${thread.id}`,
       group: "Riwayat",
       label: thread.title,
@@ -429,7 +429,7 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center bg-slate-950/35 px-3 pt-[max(4rem,10vh)] backdrop-blur-[2px] sm:px-6"
+      className="fixed inset-0 z-[100] flex items-start justify-center bg-neutral-950/35 px-3 pt-[max(4rem,10vh)] backdrop-blur-[2px] sm:px-6"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           closePalette();
@@ -443,7 +443,7 @@ export function CommandPalette() {
         className={`w-full max-w-[600px] overflow-hidden ${FLOATING}`}
       >
         {/* Top search input */}
-        <div className="flex items-center gap-2.5 border-b border-slate-200/80 px-4 py-2.5 dark:border-slate-800">
+        <div className="flex items-center gap-2.5 border-b border-neutral-200/80 px-4 py-2.5 dark:border-neutral-700/75">
           <Command className="h-4 w-4 shrink-0 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
           <input
             ref={inputRef}
@@ -531,7 +531,7 @@ export function CommandPalette() {
                         : "text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
                     }`}
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-slate-200/80 bg-[var(--bg-app)] dark:border-slate-800">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-neutral-200/80 bg-[var(--bg-app)] dark:border-neutral-700/75">
                       {renderIcon(entry)}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -553,7 +553,7 @@ export function CommandPalette() {
         </div>
 
         {/* Footer keyboard hints */}
-        <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 bg-[var(--bg-app)]/70 px-4 py-2 text-[11px] text-[var(--text-secondary)] dark:border-slate-800">
+        <div className="flex items-center justify-between gap-2 border-t border-neutral-200/80 bg-[var(--bg-app)]/70 px-4 py-2 text-[11px] text-[var(--text-secondary)] dark:border-neutral-700/75">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
               <kbd className={KBD_HINT}>↑↓</kbd>

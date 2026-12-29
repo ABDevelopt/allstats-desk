@@ -5,6 +5,7 @@ import {
   getAllDomains,
   resolveAllLocalDomainsFromQuery,
   resolveDomainFromQuery,
+  resolveLocalDomainFromQuery,
 } from "../domain-resolver";
 
 describe("domain-resolver", () => {
@@ -159,5 +160,14 @@ describe("domain-resolver", () => {
       "/banding kemiskinan Kalimantan Timur dan Indonesia serta Jawa Barat",
     );
     expect(regions.map((r) => r.domain.domain_id)).toEqual(["6400", "0000", "3200"]);
+  });
+
+  it("resolves minor typos in multi-word province names locally without false positives", () => {
+    const typo = resolveLocalDomainFromQuery("inflasi kamantan timur");
+    expect(typo.domain.domain_id).toBe("6400");
+    expect(typo.domain.domain_name).toBe("Kalimantan Timur");
+
+    const unrelated = resolveLocalDomainFromQuery("kemiskinan terbaru nasional");
+    expect(unrelated.domain.domain_id).toBe("0000");
   });
 });

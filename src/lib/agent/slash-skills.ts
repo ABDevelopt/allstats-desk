@@ -31,7 +31,7 @@ export const SLASH_SKILLS: SlashSkillDef[] = [
     command: "/table",
     aliases: ["/tabel"],
     label: "Tabel Statistik",
-    description: "Cari tabel statistik statis atau data tahunan resmi BPS.",
+    description: "Cari tabel statistik statis atau data tahunan BPS.",
     preferredTab: "tables",
     examplePrompt: "/table jumlah penduduk miskin Kalimantan Timur 2024",
     systemDirective:
@@ -51,7 +51,7 @@ export const SLASH_SKILLS: SlashSkillDef[] = [
     command: "/publikasi",
     aliases: ["/pub"],
     label: "Publikasi BPS",
-    description: "Telusuri buku, laporan statistik, dan dokumen publikasi resmi BPS.",
+    description: "Telusuri buku, laporan statistik, dan dokumen publikasi BPS.",
     preferredTab: "resources",
     examplePrompt: "/publikasi Penajam Paser Utara Dalam Angka 2025",
     systemDirective:
@@ -61,11 +61,11 @@ export const SLASH_SKILLS: SlashSkillDef[] = [
     command: "/pdf",
     aliases: ["/ekstrak"],
     label: "Ekstrak Tabel PDF",
-    description: "Ekstrak tabel angka langsung dari dokumen PDF publikasi atau rilis BPS.",
+    description: "Ambil tabel terindeks dari dokumen PDF publikasi atau rilis BPS.",
     preferredTab: "tables",
     examplePrompt: "/pdf penduduk miskin Kalimantan Timur Dalam Angka 2025",
     systemDirective:
-      "Locate the target BPS publication or press release PDF via get_publications or get_press_releases, then extract tabular data using read_publication_pdf (and get_yearbook_tables when applicable). Return clean structured tables and cite the exact document and page context.",
+      "Locate the target BPS publication or press release PDF via get_publications or get_press_releases, then read pre-indexed tables using read_publication_pdf (and get_yearbook_tables when applicable). Never imply instant full extraction of unindexed PDFs; when read_publication_pdf returns indexing: true, inform the user that background indexing is queued or they can open the PDF preview/table extractor on the publication card. Return clean structured tables and cite the exact document and page context.",
   },
   {
     command: "/infographic",

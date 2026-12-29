@@ -2,8 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   extractPdfRelevantPages,
+  extractPublicationCatalogAndPrimaryTables,
+  extractTableFromPublicationPdf,
   isAllowedBpsPdfUrl,
 } from "@/lib/bps/pdf-extractor";
+import {
+  buildPdfIndexKey,
+  enqueuePdfTablePreindex,
+  filterIndexedTablesByQuery,
+  getIndexedPdfTables,
+  getPdfPreindexStatus,
+  mergeTablesIntoPdfIndex,
+  saveIndexedPdfTables,
+} from "@/lib/bps/pdf-table-index";
 import { parseBpsPublicationUrl } from "@/lib/bps/publication-match";
 import { resolvePublicationMetadata } from "@/lib/bps/webapi";
 import { createRequestLogger } from "@/lib/security/logger";
@@ -27,13 +38,27 @@ const PDF_IFRAME_CSP =
 
 const pdfQuerySchema = z.object({
   url: z.string().trim().min(1).max(2048),
-  mode: z.enum(["preview", "text"]).default("preview"),
+  mode: z.enum(["preview", "text", "tables"]).default("preview"),
   q: z.string().trim().max(500).default(""),
+  pages: z.string().trim().max(64).optional().default(""),
+  force: z.enum(["0", "1"]).optional().default("0"),
   pubId: z.string().trim().max(128).optional().default(""),
   domain: z.string().trim().max(16).optional().default(""),
   title: z.string().trim().max(300).optional().default(""),
   officialUrl: z.string().trim().max(2048).optional().default(""),
 });
+
+function parseRequestedPdfPages(raw: string): number[] {
+  if (!raw.trim()) return [];
+  return Array.from(
+    new Set(
+      raw
+        .split(/[,\s;]+/)
+        .map((token) => Number.parseInt(token.trim(), 10))
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000),
+    ),
+  ).slice(0, 4);
+}
 
 async function resolveFreshBpsPdfUrl(options: {
   pubId?: string;
@@ -225,9 +250,14 @@ async function buildVerifiedPdfStream(
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const rawMode = request.nextUrl.searchParams.get("mode")?.trim() ?? "preview";
+  const rawForce = request.nextUrl.searchParams.get("force")?.trim() ?? "0";
+  const rawPagesParam = request.nextUrl.searchParams.get("pages")?.trim() ?? "";
+  const isHeavyPdfExtract =
+    rawMode === "text" ||
+    (rawMode === "tables" && (rawForce === "1" || rawPagesParam.length > 0));
   const rateLimitRes = await checkRateLimit(
     request,
-    rawMode === "text" ? "pdfText" : "pdfPreview",
+    isHeavyPdfExtract ? "pdfText" : "pdfPreview",
   );
   if (rateLimitRes) return rateLimitRes;
 
@@ -235,6 +265,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     url: request.nextUrl.searchParams.get("url") ?? "",
     mode: request.nextUrl.searchParams.get("mode")?.trim() || "preview",
     q: request.nextUrl.searchParams.get("q") ?? "",
+    pages: request.nextUrl.searchParams.get("pages") ?? "",
+    force: request.nextUrl.searchParams.get("force")?.trim() === "1" ? "1" : "0",
     pubId: request.nextUrl.searchParams.get("pubId") ?? "",
     domain: request.nextUrl.searchParams.get("domain") ?? "",
     title: request.nextUrl.searchParams.get("title") ?? "",
@@ -248,7 +280,17 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const { url: rawUrl, mode, q: query, pubId, domain, title, officialUrl } = parsed.data;
+  const {
+    url: rawUrl,
+    mode,
+    q: query,
+    pages: rawPages,
+    force,
+    pubId,
+    domain,
+    title,
+    officialUrl,
+  } = parsed.data;
   if (!isSafeBpsHttpsUrl(rawUrl) || !isAllowedBpsPdfUrl(rawUrl)) {
     return NextResponse.json(
       { error: "URL PDF harus berasal dari domain *.bps.go.id." },
@@ -260,6 +302,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       { error: "URL halaman publikasi harus berasal dari domain *.bps.go.id." },
       { status: 400 },
     );
+  }
+  // Prevent cross-subdomain cache poisoning (e.g., pairing PDF from region B with officialUrl of region A)
+  if (mode === "tables" && officialUrl) {
+    const pdfHost = new URL(rawUrl).hostname.toLowerCase();
+    const officialHost = new URL(officialUrl).hostname.toLowerCase();
+    const isSharedCentralPdfHost =
+      pdfHost === "webapi.bps.go.id" || pdfHost === "www.bps.go.id";
+    if (pdfHost !== officialHost && !isSharedCentralPdfHost) {
+      return NextResponse.json(
+        { error: "Domain URL PDF harus selaras dengan domain halaman publikasi BPS." },
+        { status: 400 },
+      );
+    }
   }
 
   const log = createRequestLogger({
@@ -324,6 +379,180 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
   }
 
+  if (mode === "tables") {
+    const requestedPages = parseRequestedPdfPages(rawPages);
+    const effectiveDomain = domain && /^\d{4}$/.test(domain) ? domain : "0000";
+    const pubTitle = title || "Publikasi BPS";
+    const keyInput = { officialUrl: officialUrl || undefined, pubId: pubId || undefined, pdfUrl: rawUrl };
+    const indexKey = buildPdfIndexKey(keyInput);
+
+    // Index-first: serve pre-indexed tables instantly; if missing, enqueue background pre-indexing.
+    if (requestedPages.length === 0 && force !== "1") {
+      const indexed = getIndexedPdfTables(keyInput);
+      if (indexed) {
+        const filtered = query.trim()
+          ? filterIndexedTablesByQuery(indexed.tables, query, indexed.pubTitle || pubTitle)
+          : indexed.tables;
+        return NextResponse.json({
+          indexed: true,
+          status: "indexed",
+          fromIndex: true,
+          indexedAt: indexed.indexedAt,
+          totalPages: indexed.totalPages,
+          summary: query.trim()
+            ? `Menampilkan ${filtered.length} tabel terindeks yang cocok untuk "${query.trim()}" dari ${indexed.tables.length} tabel (${indexed.totalPages} hal.).`
+            : indexed.summary,
+          tables: filtered,
+          catalog: indexed.catalog,
+          matchedPageNumbers: indexed.matchedPageNumbers,
+        });
+      }
+
+      // Enqueueing a brand-new background extraction consumes the stricter pdfText bucket (6/min)
+      // while status polling during "indexing" stays on pdfPreview (20/min).
+      if (getPdfPreindexStatus(keyInput) === "idle") {
+        const enqueueLimitRes = await checkRateLimit(request, "pdfText");
+        if (enqueueLimitRes) return enqueueLimitRes;
+      }
+
+      const bgStatus = enqueuePdfTablePreindex({
+        ...keyInput,
+        pdfUrl: rawUrl,
+        pubTitle,
+        query: query || pubTitle,
+        domain: effectiveDomain,
+      });
+      return NextResponse.json({
+        indexed: false,
+        status: bgStatus === "failed" ? "failed" : "indexing",
+        fromIndex: false,
+        totalPages: null,
+        summary:
+          bgStatus === "failed"
+            ? "Pra-indeks otomatis belum berhasil. Anda dapat menekan Ekstrak Sekarang untuk mencoba langsung."
+            : "Indeks tabel publikasi sedang diproses di latar belakang agar pembukaan berikutnya instan.",
+        tables: [],
+        catalog: [],
+        matchedPageNumbers: [],
+      });
+    }
+
+    const runExtract = async (targetPdfUrl: string) => {
+      if (requestedPages.length > 0) {
+        const res = await extractTableFromPublicationPdf({
+          pdfUrl: targetPdfUrl,
+          pubTitle,
+          query: query || pubTitle,
+          domain: effectiveDomain,
+          ...(officialUrl ? { officialUrl } : {}),
+          pageNumbers: requestedPages,
+          maxPages: 4,
+        });
+        if (res.tables.length > 0) {
+          await mergeTablesIntoPdfIndex({
+            keyInput,
+            pubTitle,
+            domain: effectiveDomain,
+            officialUrl: officialUrl || undefined,
+            totalPages: res.totalPages,
+            incomingTables: res.tables,
+            matchedPageNumbers: res.matchedPageNumbers,
+          });
+        }
+        return {
+          indexed: true,
+          status: "indexed",
+          fromIndex: false,
+          totalPages: res.totalPages,
+          summary: res.summary,
+          tables: res.tables,
+          matchedPageNumbers: res.matchedPageNumbers,
+        };
+      }
+      const res = await extractPublicationCatalogAndPrimaryTables({
+        pdfUrl: targetPdfUrl,
+        cacheKey: officialUrl || pubId || undefined,
+        pubTitle,
+        query: query || pubTitle,
+        domain: effectiveDomain,
+        ...(officialUrl ? { officialUrl } : {}),
+        maxTables: 20,
+        extractAll: true,
+        skipGeminiFallback: false,
+      });
+      if (indexKey) {
+        await saveIndexedPdfTables({
+          key: indexKey,
+          pubTitle,
+          domain: effectiveDomain,
+          ...(officialUrl ? { officialUrl } : {}),
+          totalPages: res.totalPages,
+          summary: res.summary,
+          catalog: res.catalog,
+          tables: res.tables,
+          matchedPageNumbers: res.matchedPageNumbers,
+          indexedAt: new Date().toISOString(),
+        });
+      }
+      return {
+        indexed: true,
+        status: "indexed",
+        fromIndex: false,
+        totalPages: res.totalPages,
+        summary: res.summary,
+        tables: res.tables,
+        catalog: res.catalog,
+        matchedPageNumbers: res.matchedPageNumbers,
+      };
+    };
+
+    try {
+      let payload;
+      try {
+        payload = await runExtract(rawUrl);
+      } catch (firstErr) {
+        if (
+          !canRefreshToken ||
+          (firstErr instanceof SafeFetchError &&
+            (firstErr.code === "PAYLOAD_TOO_LARGE" || firstErr.code === "SSRF_BLOCKED"))
+        ) {
+          throw firstErr;
+        }
+        const freshUrl = await resolveFreshBpsPdfUrl({ pubId, domain, title, officialUrl });
+        if (!freshUrl || freshUrl === rawUrl) {
+          throw firstErr;
+        }
+        payload = await runExtract(freshUrl);
+      }
+      return NextResponse.json(payload);
+    } catch (error) {
+      log.error(
+        {
+          mode: "tables",
+          errorCode: error instanceof SafeFetchError ? error.code : "EXTRACT_TABLES_ERROR",
+          err: error instanceof Error ? error.message : String(error),
+        },
+        "PDF table extraction failed",
+      );
+      if (error instanceof SafeFetchError && error.code === "PAYLOAD_TOO_LARGE") {
+        return NextResponse.json(
+          { error: "Ukuran PDF melebihi batas ekstraksi 25 MB." },
+          { status: 413 },
+        );
+      }
+      if (error instanceof SafeFetchError && error.code === "TIMEOUT") {
+        return NextResponse.json(
+          { error: "Waktu tunggu ekstraksi tabel PDF dari portal BPS habis." },
+          { status: 504 },
+        );
+      }
+      return NextResponse.json(
+        { error: "Gagal mengekstrak tabel dari publikasi PDF BPS." },
+        { status: 502 },
+      );
+    }
+  }
+
   try {
     let verifiedStream: ReadableStream<Uint8Array>;
     try {
@@ -377,7 +606,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
       if (error.code === "INVALID_URL") {
         return NextResponse.json(
-          { error: "URL PDF harus berasal dari domain resmi *.bps.go.id." },
+          { error: "URL PDF harus berasal dari domain *.bps.go.id." },
           { status: 400 },
         );
       }

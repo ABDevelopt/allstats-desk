@@ -1,5 +1,25 @@
 import type { BpsChartSeries } from "@/lib/bps/types";
 
+export const BPS_SERIES_VARS = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+] as const;
+
+/**
+ * Resolves the canonical theme-adaptive CSS color variable for a chart series
+ * so plotted marks, interactive legend, and exported SVG/PNG legend always match.
+ */
+export function getChartSeriesColorVar(
+  seriesKeys: ReadonlyArray<Pick<BpsChartSeries["seriesKeys"][number], "key">>,
+  seriesKey: string,
+  fallbackIdx: number,
+): string {
+  const idx = seriesKeys.findIndex((s) => s.key === seriesKey);
+  return BPS_SERIES_VARS[(idx >= 0 ? idx : fallbackIdx) % BPS_SERIES_VARS.length];
+}
+
 export type ChartViewType = "line" | "area" | "bar" | "horizontal" | "map";
 export type ChartSortOrder = "default" | "desc" | "asc";
 export type ChartLimitOption = "all" | 5 | 10;

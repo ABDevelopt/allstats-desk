@@ -61,7 +61,7 @@ export function ClarificationCard({
   return (
     <section
       aria-label={`Konfirmasi spesifikasi ${card.topic}`}
-      className="@container flex max-h-[min(50dvh,460px)] flex-col gap-2.5 overflow-hidden rounded-[18px] border border-slate-200/90 bg-[var(--bg-surface)]/95 p-3.5 shadow-[0_12px_32px_rgba(15,23,42,0.08),0_2px_8px_rgba(15,23,42,0.04)] backdrop-blur-md dark:border-slate-700/80 dark:shadow-[0_14px_38px_rgba(0,0,0,0.48)] sm:p-4"
+      className="@container flex max-h-[min(50dvh,460px)] flex-col gap-2.5 overflow-hidden rounded-[18px] border border-neutral-200/90 bg-[var(--bg-surface)]/95 p-3.5 shadow-[0_12px_32px_rgba(0,0,0,0.08),0_2px_8px_rgba(0,0,0,0.04)] backdrop-blur-md dark:border-neutral-700/80 dark:shadow-[0_14px_38px_rgba(0,0,0,0.48)] sm:p-4"
     >
       {/* Header langkah, progres, dan tombol tutup */}
       <div className="shrink-0 space-y-2">
@@ -106,7 +106,7 @@ export function ClarificationCard({
             {card.selectedSummary.map((item) => (
               <span
                 key={`${item.label}-${item.value}`}
-                className="inline-flex items-center gap-1 rounded-[7px] bg-[var(--bg-app)] px-2.5 py-0.5 text-[11px] text-[var(--text-secondary)] ring-1 ring-slate-200/80 dark:ring-slate-800"
+                className="inline-flex items-center gap-1 rounded-[7px] bg-[var(--bg-app)] px-2.5 py-0.5 text-[11px] text-[var(--text-secondary)] ring-1 ring-neutral-200/80 dark:ring-neutral-800"
               >
                 <span>{item.label}:</span>
                 <span className="font-semibold text-[var(--text-primary)]">{item.value}</span>
@@ -139,9 +139,9 @@ export function ClarificationCard({
             key={opt.value}
             type="button"
             onClick={() => onSelect(opt.value)}
-            className={`group flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[11px] border border-slate-200/80 bg-[var(--bg-app)]/70 px-3 py-1.5 text-left transition hover:border-[#003c80]/45 hover:bg-[var(--bg-app)] active:scale-[0.99] dark:border-slate-800 dark:hover:border-sky-400/45 ${FOCUS}`}
+            className={`group flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[11px] border border-neutral-200/80 bg-[var(--bg-app)]/70 px-3 py-1.5 text-left transition hover:border-neutral-300 hover:bg-[var(--bg-app)] active:scale-[0.99] dark:border-neutral-700/75 dark:hover:border-neutral-600 ${FOCUS}`}
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-surface)] text-xs font-semibold tabular-nums text-[var(--text-secondary)] ring-1 ring-slate-200/80 transition group-hover:bg-[#003c80] group-hover:text-white group-hover:ring-transparent dark:ring-slate-700 dark:group-hover:bg-[#00669e]">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-surface)] text-xs font-semibold tabular-nums text-[var(--text-secondary)] ring-1 ring-neutral-200/80 transition group-hover:bg-[#003c80] group-hover:text-white group-hover:ring-transparent dark:ring-neutral-700 dark:group-hover:bg-[#00669e]">
               {idx + 1}
             </span>
             <span className="min-w-0 flex-1">
@@ -174,11 +174,11 @@ export function ClarificationCard({
           <button
             type="button"
             onClick={() => setOtherOpen(true)}
-            className={`group flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[11px] border border-dashed border-slate-300/90 bg-[var(--bg-app)]/40 px-3 py-1.5 text-left transition hover:border-[#003c80]/45 hover:bg-[var(--bg-app)] dark:border-slate-700 dark:hover:border-sky-400/45 ${
+            className={`group flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[11px] border border-dashed border-neutral-300/90 bg-[var(--bg-app)]/40 px-3 py-1.5 text-left transition hover:border-neutral-400 hover:bg-[var(--bg-app)] dark:border-neutral-700 dark:hover:border-neutral-500 ${
               card.gridColumns && card.gridColumns > 1 ? "col-span-full" : ""
             } ${FOCUS}`}
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-surface)] text-xs font-semibold tabular-nums text-[var(--text-secondary)] ring-1 ring-slate-200/80 transition group-hover:bg-[#003c80] group-hover:text-white group-hover:ring-transparent dark:ring-slate-700 dark:group-hover:bg-[#00669e]">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-surface)] text-xs font-semibold tabular-nums text-[var(--text-secondary)] ring-1 ring-neutral-200/80 transition group-hover:bg-[#003c80] group-hover:text-white group-hover:ring-transparent dark:ring-neutral-700 dark:group-hover:bg-[#00669e]">
               {otherIndex}
             </span>
             <span className="min-w-0 flex-1">

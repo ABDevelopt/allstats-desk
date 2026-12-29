@@ -240,4 +240,11 @@ describe("Comparison helpers for /banding", () => {
     ]);
     expect(harmonized).toEqual([]);
   });
+
+  it("drops a stray slash when extractComparisonSpec receives '/banding' directly", () => {
+    const q = "/banding bandiingkan dengan inflasi kalsel";
+    const spec = extractComparisonSpec(q, resolveBpsOntology(q));
+    expect(spec.cleanTopic).toBe("inflasi");
+    expect(spec.regions.map((r) => r.domain.domain_id)).toEqual(["6300"]);
+  });
 });

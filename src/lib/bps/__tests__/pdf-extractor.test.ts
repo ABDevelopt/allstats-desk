@@ -491,4 +491,35 @@ Keterangan:
     expect(parsed3?.rows).toHaveLength(4);
     expect(parsed3?.rows[3]).toEqual(["4 Kota Denpasar 2)", "115,44", "3,56", "0,09"]);
   });
+
+  it("strips TOC URL noise, avoids bogus page-1 defaults, and finds Tabel X.Y past line 8", () => {
+    const pages = [
+      "INDEKS PEMBANGUNAN MANUSIA KOTA SURABAYA 2025", // pdfPage 1 (cover)
+      "Daftar Tabel\nTabel 3.2 Indeks Pembangunan Manusia Menurut Komponen\nSurabaya,\nhttps://surabayakota.bps.go.id\nTabel 4.1 Umur Harapan Hidup 2025 17\nTabel 9.9 Tanpa Nomor Halaman",
+      ...Array.from({ length: 26 }, (_, idx) => `Bab ${idx + 1}\n${idx + 1}`),
+      [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9 Banner",
+        "Tabel 3.2 Indeks Pembangunan Manusia Menurut Komponen, 2021-2025",
+        "Komponen 2024 2025",
+        "(1) (2) (3)",
+        "UHH 76,02 76,34",
+        "IPM 84,69 85,65",
+      ].join("\n"), // pdfPage 29
+    ];
+
+    const catalog = parsePdfTableCatalog(pages);
+    expect(catalog.find((c) => c.number === "3.2")?.pdfPage).toBe(29);
+    expect(catalog.find((c) => c.number === "4.1")?.printedPage).toBe(17);
+    expect(catalog.find((c) => c.number === "9.9")).toBeUndefined();
+    expect(catalog.every((c) => c.pdfPage > 1)).toBe(true);
+    expect(catalog.every((c) => !c.title.includes("bps.go.id"))).toBe(true);
+  });
 });

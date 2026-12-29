@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowDown,
@@ -29,6 +29,7 @@ import { formatRegionLabel } from "@/lib/bps/region-label";
 import { cleanBpsText, parseBpsNumericValue } from "@/lib/bps/text";
 import type { BpsChartSeries, BpsDimensionItem, BpsTableResult } from "@/lib/bps/types";
 import { sanitizeBpsHref } from "@/lib/security/client-url";
+import { FIELD_LABEL, FOCUS } from "@/lib/ui/styles";
 
 export interface DynamicTableSliceUpdate {
   tableId: string;
@@ -477,6 +478,7 @@ function sortDimensionYearsDesc(items: BpsDimensionItem[]): BpsDimensionItem[] {
 }
 
 export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProps) {
+  const tableSelectId = useId();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [sortState, setSortState] = useState<SortState>({ columnIndex: -1, direction: null });
   const [rowFilter, setRowFilter] = useState("");
@@ -1254,41 +1256,36 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
   return (
     <div className="space-y-5">
       {tables.length > 1 && (
-        <div className="flex flex-wrap gap-2.5" role="tablist" aria-label="Pilih tabel statistik">
-          {tables.map((tbl, idx) => {
-            const isSelected = idx === selectedIndex;
-            return (
-              <button
-                key={`${tbl.id}-${idx}`}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => {
-                  setSelectedIndex(idx);
-                  setSortState({ columnIndex: -1, direction: null });
-                  resetDynamicControls();
-                  setExportError(null);
-                  setDownloadMenuOpen(false);
-                }}
-                className={`inline-flex min-h-[44px] max-w-full cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-left text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f630e] ${
-                  isSelected
-                    ? "bg-[#1f630e] text-white shadow-sm"
-                    : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-surface)] hover:shadow-[var(--surface-shadow)]"
-                }`}
-              >
-                <span className="max-w-[240px] truncate">{stripHtmlTags(tbl.title)}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[13.5px] tabular-nums ${
-                    isSelected
-                      ? "bg-white/20 text-white"
-                      : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                  }`}
-                >
-                  {tbl.rows.length}
-                </span>
-              </button>
-            );
-          })}
+        <div className="max-w-full">
+          <label htmlFor={tableSelectId} className={FIELD_LABEL}>
+            Pilih tabel ({tables.length})
+          </label>
+          <div className="relative">
+            <select
+              id={tableSelectId}
+              value={Math.min(selectedIndex, tables.length - 1)}
+              onChange={(e) => {
+                const nextIdx = Number.parseInt(e.target.value, 10);
+                if (!Number.isInteger(nextIdx) || nextIdx < 0 || nextIdx >= tables.length) return;
+                setSelectedIndex(nextIdx);
+                setSortState({ columnIndex: -1, direction: null });
+                resetDynamicControls();
+                setExportError(null);
+                setDownloadMenuOpen(false);
+              }}
+              className={`min-h-[44px] w-full cursor-pointer appearance-none rounded-[12px] border border-neutral-200/90 bg-[var(--bg-surface)] py-2.5 pl-4 pr-10 text-xs font-semibold text-[var(--text-primary)] transition hover:border-neutral-300 dark:border-neutral-700/80 dark:hover:border-neutral-600 sm:text-sm ${FOCUS}`}
+            >
+              {tables.map((tbl, idx) => (
+                <option key={`${tbl.id}-${idx}`} value={idx}>
+                  {stripHtmlTags(tbl.title)} ({tbl.rows.length} baris)
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
+              aria-hidden="true"
+            />
+          </div>
         </div>
       )}
 
@@ -1350,7 +1347,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
                 aria-expanded={downloadMenuOpen}
                 onClick={() => setDownloadMenuOpen((prev) => !prev)}
                 disabled={exportingFormat !== null || sortedRows.length === 0}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] bg-[#eb891b] px-4 py-2 text-xs font-bold text-[#111111] shadow-sm transition hover:bg-[#d97b12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#135208] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-700 dark:disabled:bg-slate-700 dark:disabled:text-slate-200"
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] bg-[#eb891b] px-4 py-2 text-xs font-bold text-[#111111] shadow-sm transition hover:bg-[#d97b12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#135208] disabled:cursor-not-allowed disabled:bg-neutral-200 disabled:text-neutral-700 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-200"
               >
                 {exportingFormat !== null ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1455,7 +1452,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
                   onChange={(e) => setRowFilter(e.target.value)}
                   placeholder="Filter wilayah/kategori..."
                   aria-label="Filter wilayah atau kategori"
-                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] py-2 pl-9 pr-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[#003c80] focus:outline-none focus:ring-2 focus:ring-[#003c80]/20 dark:focus:border-sky-400"
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] py-2 pl-9 pr-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-400/20 dark:focus:border-neutral-500"
                 />
                 {rowFilter && (
                   <button
@@ -1483,7 +1480,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
                     setSortState({ columnIndex: -1, direction: null });
                   }}
                   aria-label="Pilih sub-variabel"
-                  className="min-h-[44px] max-w-full cursor-pointer rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-[#003c80] focus:outline-none focus:ring-2 focus:ring-[#003c80]/20 sm:max-w-[230px] dark:focus:border-sky-400"
+                  className="min-h-[44px] max-w-full cursor-pointer rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-400/20 sm:max-w-[230px] dark:focus:border-neutral-500"
                 >
                   <option value="all">Semua Sub-variabel</option>
                   {dynamicMeta.turvar.map((tv) => (
@@ -1502,7 +1499,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
                     setSortState({ columnIndex: -1, direction: null });
                   }}
                   aria-label="Pilih sub-periode"
-                  className="min-h-[44px] max-w-full cursor-pointer rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-[#003c80] focus:outline-none focus:ring-2 focus:ring-[#003c80]/20 sm:max-w-[210px] dark:focus:border-sky-400"
+                  className="min-h-[44px] max-w-full cursor-pointer rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-400/20 sm:max-w-[210px] dark:focus:border-neutral-500"
                 >
                   <option value="all">Semua Sub-periode</option>
                   {dynamicMeta.turtahun.map((tth) => (
@@ -1690,7 +1687,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
                                 <select
                                   value={draftTurvar}
                                   onChange={(e) => setDraftTurvar(e.target.value)}
-                                  className="min-h-[44px] cursor-pointer rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-[#003c80] focus:outline-none focus:ring-2 focus:ring-[#003c80]/20"
+                                  className="min-h-[44px] cursor-pointer rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-400/20 dark:focus:border-neutral-500"
                                 >
                                   <option value="all">Semua Sub-variabel</option>
                                   {turvarOptions.map((tv) => (
@@ -1708,7 +1705,7 @@ export function DataTableView({ tables, onActiveSliceChange }: DataTableViewProp
                                 <select
                                   value={draftTurtahun}
                                   onChange={(e) => setDraftTurtahun(e.target.value)}
-                                  className="min-h-[44px] cursor-pointer rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-[#003c80] focus:outline-none focus:ring-2 focus:ring-[#003c80]/20"
+                                  className="min-h-[44px] cursor-pointer rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-400/20 dark:focus:border-neutral-500"
                                 >
                                   <option value="all">Semua Sub-periode</option>
                                   {turtahunOptions.map((tth) => (

@@ -162,7 +162,7 @@ export function SlashCommandMenu({
       id={id}
       role="listbox"
       aria-label="Daftar perintah cepat"
-      className={`absolute left-0 right-0 z-30 max-h-[296px] overflow-y-auto rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-left shadow-[0_14px_34px_rgba(15,23,42,0.16)] ${
+      className={`absolute left-0 right-0 z-30 max-h-[296px] overflow-y-auto rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-left shadow-[0_14px_34px_rgba(0,0,0,0.16)] ${
         placement === "top" ? "bottom-full mb-2" : "top-full mt-2"
       }`}
     >
@@ -804,7 +804,7 @@ export function ChatPanel({
     hasFloatingSidebarToggle
       ? "pl-3 sm:pl-4 lg:pl-[60px]"
       : "pl-3 sm:pl-4"
-  } ${hasFloatingResultToggle ? "pr-3 sm:pr-4 lg:pr-[108px]" : "pr-3 sm:pr-4"}`;
+  } ${hasFloatingResultToggle ? "pr-3 sm:pr-4 lg:pr-[64px]" : "pr-3 sm:pr-4"}`;
 
   return (
     <section
@@ -821,7 +821,7 @@ export function ChatPanel({
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={EMIL_ENTER}
-          className="mx-auto flex min-h-full w-full max-w-[880px] flex-col space-y-5 sm:space-y-7"
+          className="mx-auto flex min-h-full w-full max-w-[880px] flex-col space-y-4 sm:space-y-5"
         >
         {messages.length === 0 && !isLoading && (
           <div className="my-auto flex flex-col justify-center py-4">
@@ -868,27 +868,30 @@ export function ChatPanel({
               : null;
 
           if (isUser) {
+            const showEdit = Boolean(onEditMessage && !isLoading);
             return (
               <motion.div
                 key={msg.id}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={EMIL_ENTER}
-                className="group flex flex-col items-end gap-1"
+                className={`group flex flex-col items-end gap-0.5 ${
+                  showEdit ? "-mb-1.5 sm:-mb-2" : ""
+                }`}
               >
                 <div className="max-w-[90%] rounded-[16px] rounded-tr-[6px] bg-[#002b6a] px-3.5 py-2.5 text-white dark:bg-[#003c80] sm:max-w-[85%] sm:px-5 sm:py-3.5">
                   <p className="whitespace-pre-wrap text-xs leading-relaxed sm:text-[16px]">
                     {msg.content}
                   </p>
                 </div>
-                {onEditMessage && !isLoading && (
+                {showEdit && (
                   <button
                     type="button"
-                    onClick={() => onEditMessage(msg.id, msg.content)}
+                    onClick={() => onEditMessage!(msg.id, msg.content)}
                     aria-label="Edit pertanyaan ini"
-                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-medium text-[var(--text-secondary)] opacity-80 transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:opacity-0 sm:group-hover:opacity-100"
+                    className="relative inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium text-[var(--text-secondary)] opacity-80 transition after:absolute after:-inset-x-1 after:-inset-y-1.5 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] sm:opacity-0 sm:group-hover:opacity-100"
                   >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Pencil className="h-3 w-3" aria-hidden="true" />
                     <span>Edit</span>
                   </button>
                 )}
@@ -1064,7 +1067,7 @@ export function ChatPanel({
                       className={`mt-4 ${ARTIFACT_CARD}`}
                     >
                       <span className="flex min-w-0 flex-1 items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-slate-200/80 bg-[var(--bg-surface)] text-[#003c80] dark:border-slate-800 dark:text-sky-300">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-neutral-200/80 bg-[var(--bg-surface)] text-[#003c80] dark:border-neutral-700/75 dark:text-sky-300">
                           <ArtifactIcon className="h-4 w-4" aria-hidden="true" />
                         </span>
                         <span className="min-w-0 flex-1">
@@ -1220,8 +1223,8 @@ export function ChatPanel({
                             title={concept.summary || `Lihat definisi ${concept.label} di Knowledge Graph BPS`}
                             className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 py-2 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] ${
                               activeOntologyConceptId === concept.id
-                                ? "border-[#003c80] bg-[#003c80]/8 text-[#003c80] dark:border-sky-400 dark:bg-sky-400/12 dark:text-sky-200"
-                                : "border-slate-200/80 bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[#003c80]/30 hover:text-[#003c80] dark:border-slate-800 dark:hover:border-sky-400/35 dark:hover:text-sky-300"
+                                ? "border-neutral-400 bg-[var(--bg-elevated)] text-[#003c80] dark:border-neutral-500 dark:text-sky-200"
+                                : "border-neutral-200/80 bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-neutral-300 hover:text-[var(--text-primary)] dark:border-neutral-700/75 dark:hover:border-neutral-600 dark:hover:text-[var(--text-primary)]"
                             }`}
                           >
                             <Network className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
@@ -1233,7 +1236,7 @@ export function ChatPanel({
                             href={`/ontology?concept=${encodeURIComponent(concept.id)}`}
                             transitionTypes={["to-ontology"]}
                             title={concept.summary || `Lihat definisi ${concept.label} di Knowledge Graph BPS`}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[#003c80]/30 hover:text-[#003c80] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:hover:border-sky-400/35 dark:hover:text-sky-300"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-neutral-200/80 bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-neutral-300 hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-neutral-700/75 dark:hover:border-neutral-600 dark:hover:text-[var(--text-primary)]"
                           >
                             <Network className="h-3.5 w-3.5 shrink-0 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
                             <span>Konsep: {concept.label}</span>
@@ -1292,7 +1295,7 @@ export function ChatPanel({
               placement="top"
             />
           )}
-          <div className="flex w-full flex-col rounded-[22px] border border-slate-200/90 bg-[var(--bg-surface)]/95 px-4 pt-3.5 pb-2 shadow-[0_12px_36px_rgba(15,23,42,0.08),0_2px_8px_rgba(15,23,42,0.04)] backdrop-blur-md transition focus-within:border-[#003c80]/50 focus-within:bg-[var(--bg-surface)] focus-within:ring-2 focus-within:ring-[#003c80]/15 dark:border-slate-700/80 dark:shadow-[0_14px_40px_rgba(0,0,0,0.45)] dark:focus-within:border-sky-400/50 dark:focus-within:ring-sky-400/20 sm:px-5 sm:pt-4 sm:pb-2.5">
+          <div className="flex w-full flex-col rounded-[22px] border border-neutral-200/90 bg-[var(--bg-surface)]/95 px-4 pt-3.5 pb-2 shadow-[0_12px_36px_rgba(0,0,0,0.08),0_2px_8px_rgba(0,0,0,0.04)] backdrop-blur-md transition focus-within:border-neutral-400 focus-within:bg-[var(--bg-surface)] focus-within:ring-2 focus-within:ring-neutral-400/15 dark:border-neutral-700/80 dark:shadow-[0_14px_40px_rgba(0,0,0,0.45)] dark:focus-within:border-neutral-500 dark:focus-within:ring-neutral-500/20 sm:px-5 sm:pt-4 sm:pb-2.5">
             <textarea
               ref={textareaRef}
               rows={2}
@@ -1346,7 +1349,7 @@ export function ChatPanel({
                   aria-label="Buka daftar perintah cepat slash"
                   className="group inline-flex min-h-[44px] shrink-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span className="inline-flex items-center gap-1 rounded-[7px] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition group-hover:bg-slate-200/80 group-hover:text-[var(--text-primary)] dark:group-hover:bg-slate-700/70">
+                  <span className="inline-flex items-center gap-1 rounded-[7px] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition group-hover:bg-neutral-200/80 group-hover:text-[var(--text-primary)] dark:group-hover:bg-neutral-700/70">
                     <span className="font-mono font-bold text-[#003c80] dark:text-sky-300">/</span>
                     <span>Perintah</span>
                   </span>
@@ -1371,7 +1374,7 @@ export function ChatPanel({
                   onClick={onStopGeneration}
                   aria-label="Hentikan pencarian"
                   title="Hentikan pencarian"
-                  className="inline-flex h-11 min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] bg-slate-800 px-4 text-xs font-semibold text-white transition hover:bg-slate-900 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
+                  className="inline-flex h-11 min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] bg-neutral-800 px-4 text-xs font-semibold text-white transition hover:bg-neutral-900 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:bg-neutral-200 dark:text-neutral-900 dark:hover:bg-white"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   <span>Hentikan</span>
@@ -1381,7 +1384,7 @@ export function ChatPanel({
                   type="submit"
                   disabled={isLoading || !input.trim()}
                   aria-label="Kirim pertanyaan"
-                  className="inline-flex h-11 min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-700 dark:disabled:text-slate-300"
+                  className="inline-flex h-11 min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] disabled:cursor-not-allowed disabled:bg-neutral-200 disabled:text-neutral-600 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-neutral-700 dark:disabled:text-neutral-300"
                 >
                   <AllstatsSendIcon className="h-[18px] w-[18px]" />
                   <span>Kirim</span>

@@ -31,7 +31,7 @@ const QUICK_PROMPTS = [
     prompt: "Indeks harga konsumen bulanan di Kabupaten Purbalingga",
   },
   {
-    label: "Infografis Resmi",
+    label: "Infografis BPS",
     prompt: "/infographic kemiskinan Indonesia terbaru",
   },
 ];

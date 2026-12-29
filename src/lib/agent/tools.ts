@@ -12,7 +12,11 @@ import {
   parseClassificationQuery,
   resolveBpsClassification,
 } from "@/lib/bps/ontology/sqlite-store";
-import { extractTableFromPublicationPdf } from "@/lib/bps/pdf-extractor";
+import {
+  enqueuePdfTablePreindex,
+  filterIndexedTablesByQuery,
+  getIndexedPdfTables,
+} from "@/lib/bps/pdf-table-index";
 import {
   globalSearchBps,
   scrapePressReleases,
@@ -1180,48 +1184,62 @@ export async function executeAgentTool(
       if (!isSafeBpsHttpsUrl(pdfUrl)) {
         return {
           found: false,
-          error: "URL PDF harus berasal dari domain resmi HTTPS *.bps.go.id.",
+          error: "URL PDF harus berasal dari domain HTTPS *.bps.go.id.",
         };
       }
 
-      try {
-        const extracted = await extractTableFromPublicationPdf({
+      const keyInput = {
+        officialUrl: accumulator.resources.find((r) => r.pdfUrl === pdfUrl)?.officialUrl,
+        pubId: accumulator.resources.find((r) => r.pdfUrl === pdfUrl)?.id,
+        pdfUrl,
+      };
+      const indexed = getIndexedPdfTables(keyInput);
+      if (!indexed) {
+        enqueuePdfTablePreindex({
+          ...keyInput,
           pdfUrl,
           pubTitle,
           query,
           domain,
           domainName: accumulator.resolvedDomain?.domain_name,
-          officialUrl: pdfUrl,
-          maxPages,
         });
+        return {
+          found: false,
+          indexing: true,
+          message:
+            "Tabel publikasi PDF belum ada di indeks pra-ekstraksi dan sedang diproses di latar belakang. Pengguna dapat membuka tombol Baca PDF atau tab Ekstrak Tabel pada kartu publikasi.",
+        };
+      }
 
-        for (const table of extracted.tables) {
-          pushUniqueTable(accumulator, table);
-        }
+      const matched = filterIndexedTablesByQuery(indexed.tables, query, pubTitle);
+      const selected = matched.slice(0, maxPages);
 
+      for (const table of selected) {
+        pushUniqueTable(accumulator, table);
+      }
+
+      if (selected.length > 0) {
         pushUniqueSource(accumulator, {
-          title: `${pubTitle} (Hal. PDF ${extracted.matchedPageNumbers.join(", ") || "1"})`,
+          title: `${pubTitle} (Indeks PDF, ${indexed.totalPages} hal.)`,
           sourceType: "webapi",
           resourceType: "publication",
           domain,
           domainName: accumulator.resolvedDomain?.domain_name,
-          period: `Hal. ${extracted.matchedPageNumbers.join(", ")} dari ${extracted.totalPages}`,
-          url: pdfUrl,
+          period: `Indeks tabel PDF (${indexed.totalPages} hal.)`,
+          url: indexed.officialUrl || pdfUrl,
           toolUsed: name,
         });
-
-        return {
-          found: extracted.tables.length > 0 || extracted.excerpts.length > 0,
-          summary: extracted.summary,
-          matchedPageNumbers: extracted.matchedPageNumbers,
-          totalPages: extracted.totalPages,
-          tables: extracted.tables.map(summarizeTableForModel),
-          excerpts: extracted.excerpts,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        return { found: false, error: message };
       }
+
+      return {
+        found: selected.length > 0,
+        fromIndex: true,
+        summary: indexed.summary,
+        matchedPageNumbers: indexed.matchedPageNumbers,
+        totalPages: indexed.totalPages,
+        tables: selected.map(summarizeTableForModel),
+        excerpts: [],
+      };
     }
 
     case "get_static_tables": {

@@ -39,6 +39,7 @@ const HISTORY_TOKEN_ISSUER = "allstats-desk";
 const HISTORY_TOKEN_TTL = "30d";
 const MAX_SIGNED_MESSAGES = 6; // Last 3 conversation turns (user + assistant)
 const MAX_TURN_CONTENT_LENGTH = 2000;
+const MAX_SIGNED_ASSISTANT_LENGTH = 1000;
 const MAX_TOKEN_CHAR_LENGTH = 32_768;
 const MAX_RECENT_TOPICS = 3;
 
@@ -108,6 +109,25 @@ function getSigningKey(): Uint8Array {
   return ephemeralSigningKey;
 }
 
+/**
+ * Strips trailing citation boilerplate blocks (e.g. `### Sumber BPS` or standalone
+ * `Sumber:` lines/lists) without truncating unrelated prose that follows a blank line.
+ */
+export function stripTrailingSourceSection(content: string): string {
+  return content
+    .replace(/\n{1,2}#{1,4}\s*Sumber(?:\s+Resmi)?\s+BPS\b[\s\S]*?(?=\n#{1,4}\s|$)/gi, "")
+    .replace(
+      /\n{1,2}(?:\*\*)?Sumber(?:\s+(?:Resmi\s+)?BPS)?(?::\*\*|\*\*:|:)[^\n]*(?:\n[ \t]*[-*•][^\n]*)*(?=\n{2,}|$)/gi,
+      "",
+    )
+    .trim();
+}
+
+function compactAssistantTurnForToken(raw: string): string {
+  const base = stripTrailingSourceSection(raw) || raw.trim();
+  return base.slice(0, MAX_SIGNED_ASSISTANT_LENGTH);
+}
+
 function sanitizeTurnsForSigning(
   turns: ReadonlyArray<{ role: string; content: string }>,
 ): SignedHistoryTurn[] {
@@ -116,7 +136,9 @@ function sanitizeTurnsForSigning(
     if (turn.role !== "user" && turn.role !== "assistant") continue;
     const content =
       typeof turn.content === "string"
-        ? turn.content.trim().slice(0, MAX_TURN_CONTENT_LENGTH)
+        ? turn.role === "assistant"
+          ? compactAssistantTurnForToken(turn.content)
+          : turn.content.trim().slice(0, MAX_TURN_CONTENT_LENGTH)
         : "";
     if (!content) continue;
     cleaned.push({ role: turn.role, content });
@@ -190,10 +212,51 @@ function sanitizeRecentTopics(
   return out.length > 0 ? out : undefined;
 }
 
+function sanitizePendingData(
+  raw: ConversationWorkingMemory["pendingData"],
+): ConversationWorkingMemory["pendingData"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const concept =
+    typeof raw.concept === "string" ? raw.concept.trim().slice(0, 80) : "";
+  if (!concept) return undefined;
+  const region =
+    typeof raw.region === "string" && raw.region.trim()
+      ? raw.region.trim().slice(0, 120)
+      : undefined;
+  const frequency =
+    typeof raw.frequency === "string" && raw.frequency.trim()
+      ? raw.frequency.trim().slice(0, 24)
+      : undefined;
+  const basis =
+    typeof raw.basis === "string" && raw.basis.trim()
+      ? raw.basis.trim().slice(0, 40)
+      : undefined;
+  const year =
+    typeof raw.year === "string" && /^(?:19|20)\d{2}$/.test(raw.year.trim())
+      ? raw.year.trim()
+      : undefined;
+  const period =
+    typeof raw.period === "string" && raw.period.trim()
+      ? raw.period.trim().slice(0, 24)
+      : undefined;
+  const latest = typeof raw.latest === "boolean" ? raw.latest : undefined;
+
+  return {
+    concept,
+    ...(region ? { region } : {}),
+    ...(frequency ? { frequency } : {}),
+    ...(basis ? { basis } : {}),
+    ...(year ? { year } : {}),
+    ...(period ? { period } : {}),
+    ...(latest !== undefined ? { latest } : {}),
+  };
+}
+
 function sanitizeWorkingMemory(
   memory?: ConversationWorkingMemory | null,
 ): ConversationWorkingMemory | undefined {
   if (!memory || typeof memory !== "object") return undefined;
+  const pendingData = sanitizePendingData(memory.pendingData);
   const activeDomainId =
     typeof memory.activeDomainId === "string" &&
     /^(?:all|\d{4})$/.test(memory.activeDomainId.trim())
@@ -218,7 +281,7 @@ function sanitizeWorkingMemory(
   const comparisonDomainIds = sanitizeStringList(memory.comparisonDomainIds, 4, 4, /^\d{4}$/);
 
   const next: ConversationWorkingMemory = {
-    ...(memory.pendingData ? { pendingData: memory.pendingData } : {}),
+    ...(pendingData ? { pendingData } : {}),
     ...(comparisonDomainIds && comparisonDomainIds.length >= 2 ? { comparisonDomainIds } : {}),
     ...(activeDomainId ? { activeDomainId } : {}),
     ...(activeDomainName ? { activeDomainName } : {}),

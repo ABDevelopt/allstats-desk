@@ -27,21 +27,66 @@ const months =
 const sourceQuestion =
   /\b(sumber(?:nya)?|hasil survei|dari survei|survei apa|survei mana|survei apa saja|publikasi apa|publikasi mana|diterbitkan|dipublikasikan|tabel apa|tabel mana|indikator apa|cari(?:nya)? di mana|nyarinya|di mana (?:cari|mencari|bisa|saya)|dapat dari mana|ada di mana|tersedia di mana)\b/i;
 
+const mergePreservedMemory = (
+  memory: ConversationWorkingMemory | null | undefined,
+  activeTopic: string,
+  pendingData?: Pending,
+): ConversationWorkingMemory | undefined => {
+  const { pendingData: _oldPending, ...base } = memory ?? {};
+  void _oldPending;
+  const trimmedTopic = activeTopic.trim();
+  let recentTopics = base.recentTopics;
+  const prevTopic = base.activeTopic?.trim();
+  if (
+    pendingData &&
+    trimmedTopic &&
+    prevTopic &&
+    prevTopic.toLowerCase() !== trimmedTopic.toLowerCase() &&
+    !memory?.pendingData
+  ) {
+    const prevSnapshot = {
+      topic: prevTopic.slice(0, 120),
+      ...(base.activeDomainId ? { domainId: base.activeDomainId } : {}),
+      ...(base.activeDomainName ? { domainName: base.activeDomainName } : {}),
+      ...(base.activeYears?.length ? { years: base.activeYears.slice(0, 4) } : {}),
+      ...(base.recentTableIds?.length ? { recentTableIds: base.recentTableIds.slice(0, 3) } : {}),
+      updatedAt: Date.now(),
+    };
+    const deduped = [prevSnapshot, ...(base.recentTopics ?? [])].filter(
+      (item, idx, arr) =>
+        item.topic.toLowerCase() !== trimmedTopic.toLowerCase() &&
+        arr.findIndex((o) => o.topic.toLowerCase() === item.topic.toLowerCase()) === idx,
+    );
+    recentTopics = deduped.slice(0, 3);
+  }
+  const next: ConversationWorkingMemory = {
+    ...base,
+    ...(trimmedTopic ? { activeTopic: trimmedTopic } : {}),
+    ...(recentTopics?.length ? { recentTopics } : {}),
+    ...(pendingData ? { pendingData } : {}),
+  };
+  return Object.keys(next).length > 0 ? next : undefined;
+};
+
 const reply = (
   answer: string,
   activeTopic: string,
   relatedConcepts?: AgentOntologyLink[],
-): AgentResponsePayload => ({
-  answer,
-  mode: "fallback",
-  tables: [],
-  charts: [],
-  resources: [],
-  sources: [],
-  toolsCalled: [],
-  workingMemory: { activeTopic },
-  ...(relatedConcepts?.length ? { relatedConcepts } : {}),
-});
+  memory?: ConversationWorkingMemory | null,
+): AgentResponsePayload => {
+  const workingMemory = mergePreservedMemory(memory, activeTopic);
+  return {
+    answer,
+    mode: "fallback",
+    tables: [],
+    charts: [],
+    resources: [],
+    sources: [],
+    toolsCalled: [],
+    ...(workingMemory ? { workingMemory } : {}),
+    ...(relatedConcepts?.length ? { relatedConcepts } : {}),
+  };
+};
 
 function toOntologyLink(conceptId: string | undefined): AgentOntologyLink[] | undefined {
   const c = byId(conceptId);
@@ -190,6 +235,7 @@ export function guideDataRequest(
         ].join("\n\n"),
         survey || concept?.entityKind === "activity" ? guide.survey : focus,
         toOntologyLink(concept?.id ?? guide.activityId ?? indicators[0]?.id),
+        memory,
       );
 
       if (guide.url) {
@@ -211,12 +257,15 @@ export function guideDataRequest(
         `**${concept.prefLabel}**\n\nSumber penyusunan data ini adalah ${concept.sourceSurvey}.\n\nCoba cari tabel dengan kata kunci **${concept.catalogKeywords[0] || concept.prefLabel}**. Judul publikasi spesifik belum terpetakan.`,
         concept.prefLabel,
         toOntologyLink(concept.id),
+        memory,
       );
     }
 
     return reply(
       "Data atau survei apa yang Anda maksud? Misalnya: inflasi, kemiskinan, PDRB, TPT, Sakernas, atau Susenas.",
       "",
+      undefined,
+      memory,
     );
   }
 
@@ -373,9 +422,10 @@ export function guideDataRequest(
       ...(extra?.otherPlaceholder ? { otherPlaceholder: extra.otherPlaceholder } : {}),
       ...(extra?.gridColumns ? { gridColumns: extra.gridColumns } : {}),
     };
+    const workingMemory = mergePreservedMemory(memory, concept.prefLabel, state);
     return {
-      ...reply(`**${summary}**\n\n${question}`, concept.prefLabel, toOntologyLink(concept.id)),
-      workingMemory: { activeTopic: concept.prefLabel, pendingData: state },
+      ...reply(`**${summary}**\n\n${question}`, concept.prefLabel, toOntologyLink(concept.id), memory),
+      ...(workingMemory ? { workingMemory } : {}),
       choices: options.map((o) => o.value),
       clarification,
     };

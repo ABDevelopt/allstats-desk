@@ -8,6 +8,8 @@ import { createEphemeralTestCredential } from "@/lib/test-utils/ephemeral-keys";
 
 const mockRunBpsDataAgent = vi.fn();
 const mockExtractPdfRelevantPages = vi.fn();
+const mockExtractPublicationCatalogAndPrimaryTables = vi.fn();
+const mockExtractTableFromPublicationPdf = vi.fn();
 
 vi.mock("@/lib/agent/orchestrator", () => ({
   runBpsDataAgent: (...args: unknown[]) => mockRunBpsDataAgent(...args),
@@ -21,6 +23,10 @@ vi.mock("@/lib/bps/pdf-extractor", async (importOriginal) => {
     ...actual,
     extractPdfRelevantPages: (...args: unknown[]) =>
       mockExtractPdfRelevantPages(...args),
+    extractPublicationCatalogAndPrimaryTables: (...args: unknown[]) =>
+      mockExtractPublicationCatalogAndPrimaryTables(...args),
+    extractTableFromPublicationPdf: (...args: unknown[]) =>
+      mockExtractTableFromPublicationPdf(...args),
   };
 });
 
@@ -733,6 +739,92 @@ describe("Security Regression Suite", () => {
       const errBody = await errRes.text();
       expect(errBody).not.toContain(syntheticSecret);
       expect(errBody).not.toContain("/var/private/path");
+
+      // mode=tables defaults to index-first (never blocks when publication is not yet indexed)
+      const prevIdxDir = process.env.PDF_TABLE_INDEX_DIR;
+      const osMod = await import("node:os");
+      const tmpIdxDir = fs.mkdtempSync(path.join(osMod.tmpdir(), "allstats-sec-pdf-"));
+      process.env.PDF_TABLE_INDEX_DIR = tmpIdxDir;
+      try {
+        const pendingRes = await getPdf(
+          new NextRequest(
+            "http://localhost:3050/api/bps/pdf?url=https://www.bps.go.id/files/unindexed-test.pdf&mode=tables&title=Unindexed+2026&domain=3303",
+          ),
+        );
+        expect(pendingRes.status).toBe(200);
+        const pendingJson = (await pendingRes.json()) as {
+          indexed: boolean;
+          status: string;
+          tables: unknown[];
+        };
+        expect(pendingJson.indexed).toBe(false);
+        expect(pendingJson.status).toBe("indexing");
+        expect(pendingJson.tables).toEqual([]);
+
+        // mode=tables&force=1 returns catalog & tables, persists to index, supports page extraction, and sanitizes errors
+        mockExtractPublicationCatalogAndPrimaryTables.mockResolvedValueOnce({
+          totalPages: 51,
+          summary: "Berhasil mengekstrak 1 tabel.",
+          matchedPageNumbers: [29],
+          excerpts: [],
+          tables: [
+            {
+              id: "pdf-ipm-1",
+              title: "Tabel 2.1 IPM (Hal. PDF 29)",
+              domain: "3578",
+              source: "publication-pdf",
+              headers: ["Komponen", "2025"],
+              rows: [["IPM", 85.65]],
+            },
+          ],
+          catalog: [{ number: "2.1", title: "IPM Menurut Komponen", pdfPage: 29, extracted: true }],
+        });
+        const tablesRes = await getPdf(
+          new NextRequest(
+            "http://localhost:3050/api/bps/pdf?url=https://www.bps.go.id/files/test.pdf&mode=tables&force=1&title=IPM+2025&domain=3578",
+          ),
+        );
+        expect(tablesRes.status).toBe(200);
+        const tablesJson = (await tablesRes.json()) as {
+          tables: Array<{ title: string }>;
+          catalog: Array<{ pdfPage: number }>;
+        };
+        expect(tablesJson.tables).toHaveLength(1);
+        expect(tablesJson.catalog[0]?.pdfPage).toBe(29);
+
+        // Subsequent default mode=tables request returns instantly from the pre-index
+        const cachedRes = await getPdf(
+          new NextRequest(
+            "http://localhost:3050/api/bps/pdf?url=https://www.bps.go.id/files/test.pdf&mode=tables&title=IPM+2025&domain=3578",
+          ),
+        );
+        expect(cachedRes.status).toBe(200);
+        const cachedJson = (await cachedRes.json()) as {
+          indexed: boolean;
+          fromIndex: boolean;
+          tables: Array<{ title: string }>;
+        };
+        expect(cachedJson.indexed).toBe(true);
+        expect(cachedJson.fromIndex).toBe(true);
+        expect(cachedJson.tables).toHaveLength(1);
+      } finally {
+        if (prevIdxDir === undefined) delete process.env.PDF_TABLE_INDEX_DIR;
+        else process.env.PDF_TABLE_INDEX_DIR = prevIdxDir;
+        fs.rmSync(tmpIdxDir, { recursive: true, force: true });
+      }
+
+      mockExtractTableFromPublicationPdf.mockRejectedValueOnce(
+        new Error(`${syntheticSecret} /etc/shadow`),
+      );
+      const pageErrRes = await getPdf(
+        new NextRequest(
+          "http://localhost:3050/api/bps/pdf?url=https://www.bps.go.id/files/test.pdf&mode=tables&pages=29",
+        ),
+      );
+      expect(pageErrRes.status).toBe(502);
+      const pageErrBody = await pageErrRes.text();
+      expect(pageErrBody).not.toContain(syntheticSecret);
+      expect(pageErrBody).not.toContain("/etc/shadow");
     });
   });
 

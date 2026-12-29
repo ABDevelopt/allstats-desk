@@ -1,14 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, Calendar, ExternalLink, FileDown } from "lucide-react";
+import { BookOpen, Calendar, ExternalLink, FileDown, Table2 } from "lucide-react";
 import { buildBpsCoverProxyUrl, formatIndonesianDate } from "@/lib/bps/publication-match";
 import { formatRegionLabel } from "@/lib/bps/region-label";
 import { cleanBpsText } from "@/lib/bps/text";
 import type { BpsResourceItem } from "@/lib/bps/types";
 import { sanitizeBpsHref } from "@/lib/security/client-url";
 import { BTN_NEUTRAL, BTN_PRIMARY, FOCUS, PANEL } from "@/lib/ui/styles";
-import { InfographicLightboxModal, PdfReaderModal } from "./ResourceCards";
+import {
+  InfographicLightboxModal,
+  PdfReaderModal,
+  type PdfReaderMode,
+} from "./ResourceCards";
 
 interface InlinePublicationCardProps {
   publication: BpsResourceItem;
@@ -16,7 +20,7 @@ interface InlinePublicationCardProps {
 
 export function InlinePublicationCard({ publication }: InlinePublicationCardProps) {
   const [hasCoverError, setHasCoverError] = useState(false);
-  const [isPdfOpen, setIsPdfOpen] = useState(false);
+  const [pdfModalMode, setPdfModalMode] = useState<PdfReaderMode | null>(null);
   const [isCoverPreviewOpen, setIsCoverPreviewOpen] = useState(false);
 
   const displayTitle = cleanBpsText(publication.title) || publication.title;
@@ -54,7 +58,7 @@ export function InlinePublicationCard({ publication }: InlinePublicationCardProp
               type="button"
               onClick={() => setIsCoverPreviewOpen(true)}
               aria-label={`Perbesar sampul ${displayTitle}`}
-              className={`group mx-auto block w-[132px] shrink-0 overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-xs transition hover:border-[#003c80]/35 dark:hover:border-sky-400/40 sm:mx-0 sm:w-[104px] md:w-[116px] ${FOCUS}`}
+              className={`group mx-auto block w-[132px] shrink-0 overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-xs transition hover:border-neutral-300 dark:hover:border-neutral-600 sm:mx-0 sm:w-[104px] md:w-[116px] ${FOCUS}`}
             >
               <img
                 src={safeCoverUrl!}
@@ -123,11 +127,21 @@ export function InlinePublicationCard({ publication }: InlinePublicationCardProp
                 {safePdfUrl && (
                   <button
                     type="button"
-                    onClick={() => setIsPdfOpen(true)}
+                    onClick={() => setPdfModalMode("preview")}
                     className={BTN_PRIMARY}
                   >
                     <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                     Baca PDF
+                  </button>
+                )}
+                {safePdfUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPdfModalMode("tables")}
+                    className={BTN_NEUTRAL}
+                  >
+                    <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ekstrak Tabel
                   </button>
                 )}
                 {safePdfUrl && (
@@ -158,14 +172,15 @@ export function InlinePublicationCard({ publication }: InlinePublicationCardProp
         </div>
       </article>
 
-      {isPdfOpen && safePdfUrl && (
+      {pdfModalMode && safePdfUrl && (
         <PdfReaderModal
           title={displayTitle}
           pdfUrl={safePdfUrl}
           pubId={publication.id}
           domain={publication.domain}
           officialUrl={safeOfficialUrl ?? undefined}
-          onClose={() => setIsPdfOpen(false)}
+          initialMode={pdfModalMode}
+          onClose={() => setPdfModalMode(null)}
         />
       )}
 

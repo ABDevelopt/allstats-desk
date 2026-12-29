@@ -46,24 +46,41 @@ export const FOCUS_ON_NAVY =
 
 /** Kartu/panel utama: tenang, batas lembut, tanpa bayangan berlebih. */
 export const PANEL =
-  "rounded-[16px] border border-slate-200/80 bg-[var(--bg-surface)] dark:border-slate-800";
+  "rounded-[16px] border border-neutral-200/80 bg-[var(--bg-surface)] dark:border-neutral-700/75";
+
+/** Kartu/panel utama tanpa bingkai (dipisahkan oleh kontras permukaan). */
+export const PANEL_BORDERLESS =
+  "rounded-[16px] bg-[var(--bg-surface)]";
 
 /** Daftar berpembatas di dalam satu panel (contoh: halaman Panduan). */
 export const PANEL_LIST =
-  "divide-y divide-slate-200/70 rounded-[16px] border border-slate-200/80 bg-[var(--bg-surface)] dark:divide-slate-800 dark:border-slate-800";
+  "divide-y divide-neutral-200/70 rounded-[16px] border border-neutral-200/80 bg-[var(--bg-surface)] dark:divide-neutral-700/75 dark:border-neutral-700/75";
 
 /** Elemen melayang (menu, popover). */
 export const FLOATING =
-  "rounded-[14px] border border-slate-200/90 bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[0_8px_28px_rgba(0,43,106,0.08)] dark:border-slate-800 dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)]";
+  "rounded-[14px] border border-neutral-200/90 bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[0_8px_28px_rgba(0,0,0,0.08)] dark:border-neutral-700/75 dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)]";
+
+/** Elemen melayang tanpa bingkai (menu, popover). */
+export const FLOATING_BORDERLESS =
+  "rounded-[14px] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[0_8px_28px_rgba(0,0,0,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)]";
 
 /** Kotak catatan/pembeda tenang selaras permukaan quiet matte landing page. */
 export const CALLOUT =
-  "rounded-[12px] border border-slate-200/80 border-l-[3px] border-l-[#003c80] bg-[var(--bg-app)] px-4 py-3.5 text-xs leading-relaxed text-[var(--text-secondary)] dark:border-slate-800 dark:border-l-sky-400 sm:text-sm";
+  "rounded-[12px] border border-neutral-200/80 border-l-[3px] border-l-neutral-400 bg-[var(--bg-app)] px-4 py-3.5 text-xs leading-relaxed text-[var(--text-secondary)] dark:border-neutral-700/75 dark:border-l-neutral-500 sm:text-sm";
+
+/** Kotak catatan tanpa bingkai, mengandalkan perbedaan latar permukaan. */
+export const CALLOUT_BORDERLESS =
+  "rounded-[12px] bg-[var(--bg-app)] px-4 py-3.5 text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm";
 
 /* ---------- Kontrol ---------- */
 
 export const INPUT =
-  "min-h-[46px] w-full rounded-[12px] border border-slate-200/90 bg-[var(--bg-app)] px-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 transition focus:border-[#003c80]/50 dark:border-slate-700/80 dark:focus:border-sky-400/50 " +
+  "min-h-[46px] w-full rounded-[12px] border border-neutral-200/90 bg-[var(--bg-app)] px-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 transition focus:border-neutral-400 dark:border-neutral-700/80 dark:focus:border-neutral-500 " +
+  FOCUS;
+
+/** Input tanpa bingkai dengan umpan balik permukaan lembut saat aktif. */
+export const INPUT_BORDERLESS =
+  "min-h-[46px] w-full rounded-[12px] bg-[var(--bg-app)] px-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/80 transition focus:bg-[var(--bg-elevated)]/70 " +
   FOCUS;
 
 export const FIELD_LABEL = "mb-1.5 block text-xs font-medium text-[var(--text-secondary)]";
@@ -73,7 +90,12 @@ export const BTN_PRIMARY =
   FOCUS;
 
 export const BTN_NEUTRAL =
-  "inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[#003c80]/30 hover:bg-[var(--bg-elevated)]/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none dark:border-slate-800 dark:hover:border-sky-400/35 " +
+  "inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-neutral-200/80 bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-neutral-300 hover:bg-[var(--bg-elevated)]/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none dark:border-neutral-700/75 dark:hover:border-neutral-600 " +
+  FOCUS;
+
+/** Tombol netral tanpa bingkai untuk halaman bergaya permukaan datar. */
+export const BTN_NEUTRAL_BORDERLESS =
+  "inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:bg-neutral-200/80 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none dark:hover:bg-neutral-700/70 " +
   FOCUS;
 
 /** Chip/tab pilihan lembut tanpa bingkai tebal (selaras mode chip landing page). */
@@ -82,7 +104,7 @@ export const CHIP =
   FOCUS;
 export const CHIP_ON = "bg-[#003c80] text-white dark:bg-[#00669e]";
 export const CHIP_OFF =
-  "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-slate-200/80 dark:hover:bg-slate-700/70";
+  "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-neutral-200/80 dark:hover:bg-neutral-700/70";
 
 /** Baris daftar yang bisa dipilih. */
 export const LIST_ROW =
@@ -127,13 +149,13 @@ export const TEXT = {
 
 /** Kartu artefak ramping berbingkai hairline di dalam alur percakapan. */
 export const ARTIFACT_CARD =
-  "flex w-full cursor-pointer items-center justify-between gap-3 rounded-[12px] border border-slate-200/90 bg-[var(--bg-app)]/70 px-3.5 py-3 text-left transition hover:border-[#003c80]/35 hover:bg-[var(--bg-surface)] active:scale-[0.99] motion-reduce:transition-none dark:border-slate-800 dark:hover:border-sky-400/40 " +
+  "flex w-full cursor-pointer items-center justify-between gap-3 rounded-[12px] border border-neutral-200/90 bg-[var(--bg-app)]/70 px-3.5 py-3 text-left transition hover:border-neutral-300 hover:bg-[var(--bg-surface)] active:scale-[0.99] motion-reduce:transition-none dark:border-neutral-700/75 dark:hover:border-neutral-600 " +
   FOCUS;
 
 /** Kontainer rel proses penelusuran agen yang seragam saat aktif maupun terlipat. */
 export const THOUGHT_RAIL =
-  "rounded-[12px] border border-slate-200/80 bg-[var(--bg-app)]/65 dark:border-slate-800";
+  "rounded-[12px] border border-neutral-200/80 bg-[var(--bg-app)]/65 dark:border-neutral-700/75";
 
 /** Lencana tombol pintasan keyboard (Cmd/Ctrl+K, Esc, dll.). */
 export const KBD_HINT =
-  "inline-flex shrink-0 items-center justify-center rounded-[6px] border border-slate-200/90 bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[var(--text-secondary)] dark:border-slate-700/80";
+  "inline-flex shrink-0 items-center justify-center rounded-[6px] border border-neutral-200/90 bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[var(--text-secondary)] dark:border-neutral-700/80";

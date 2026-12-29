@@ -30,7 +30,7 @@ const jetbrainsMono = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://searchengine.bpsppu.com"),
-  title: "Allstats Desk | Pencari Data Statistik Resmi Indonesia",
+  title: "Allstats Desk | Pencari Data Statistik Indonesia",
   description:
     "Asisten pencarian, analisis tabel, grafik tren, publikasi, dan Berita Resmi Statistik (BRS) Badan Pusat Statistik.",
   icons: {
@@ -42,9 +42,9 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
-    title: "Allstats Desk | Pencari Data Statistik Resmi Indonesia",
+    title: "Allstats Desk | Pencari Data Statistik Indonesia",
     description:
-      "Cari tabel interaktif, grafik tren, infografis, publikasi PDF, dan Berita Resmi Statistik resmi Badan Pusat Statistik.",
+      "Cari tabel interaktif, grafik tren, infografis, publikasi PDF, dan Berita Resmi Statistik Badan Pusat Statistik.",
     type: "website",
     locale: "id_ID",
     images: [
@@ -52,15 +52,15 @@ export const metadata: Metadata = {
         url: "/assets/og-allstats-desk.png",
         width: 1200,
         height: 630,
-        alt: "Allstats Desk, Pencarian Data Statistik Resmi Indonesia",
+        alt: "Allstats Desk, Pencarian Data Statistik Indonesia",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Allstats Desk | Pencari Data Statistik Resmi Indonesia",
+    title: "Allstats Desk | Pencari Data Statistik Indonesia",
     description:
-      "Cari tabel interaktif, grafik tren, infografis, publikasi PDF, dan Berita Resmi Statistik resmi Badan Pusat Statistik.",
+      "Cari tabel interaktif, grafik tren, infografis, publikasi PDF, dan Berita Resmi Statistik Badan Pusat Statistik.",
     images: ["/assets/og-allstats-desk.png"],
   },
 };

@@ -325,7 +325,7 @@ export async function safeFetchBpsUrl(
   if (!isSafeBpsHttpsUrl(rawUrl)) {
     throw new SafeFetchError(
       "INVALID_URL",
-      "URL tidak valid atau bukan domain resmi HTTPS *.bps.go.id.",
+      "URL tidak valid atau bukan domain HTTPS *.bps.go.id.",
       400,
     );
   }
@@ -415,7 +415,7 @@ export async function safeFetchBpsUrl(
           cleanup();
           throw new SafeFetchError(
             "REDIRECT_BLOCKED",
-            "Pengalihan URL ke luar domain resmi HTTPS *.bps.go.id ditolak.",
+            "Pengalihan URL ke luar domain HTTPS *.bps.go.id ditolak.",
             502,
           );
         }
@@ -483,7 +483,7 @@ export async function safeFetchBpsUrl(
     }
     throw new SafeFetchError(
       "UPSTREAM_ERROR",
-      "Gagal mengambil data dari portal resmi BPS.",
+      "Gagal mengambil data dari portal BPS.",
       502,
     );
   }

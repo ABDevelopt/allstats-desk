@@ -66,7 +66,7 @@ export default function OntologyLoading() {
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
               <div className={`${PANEL} overflow-hidden lg:col-span-8`}>
                 <div className="allstats-skeleton h-[420px] w-full sm:h-[560px]" />
-                <div className="border-t border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+                <div className="border-t border-neutral-200/70 px-5 py-3.5 dark:border-neutral-700/75">
                   <div className="allstats-skeleton h-4 w-56 rounded-[6px]" />
                 </div>
               </div>

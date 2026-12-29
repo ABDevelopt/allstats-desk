@@ -52,7 +52,7 @@ export function LatexFormula({
 
   return (
     <div
-      className={`rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)] px-3.5 py-2.5 dark:border-slate-800 ${className}`}
+      className={`rounded-[10px] bg-[var(--bg-surface)] px-3.5 py-2.5 ${className}`}
     >
       {(label || showCopy) && (
         <div className="mb-1 flex items-center justify-between gap-2">

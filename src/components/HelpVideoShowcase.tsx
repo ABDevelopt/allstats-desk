@@ -194,7 +194,7 @@ export function HelpVideoShowcase({
         </div>
 
         {/* Video Player Frame */}
-        <div className="overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-slate-950">
+        <div className="overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-neutral-950">
           {hasVideoError ? (
             <div
               role="status"
@@ -249,7 +249,7 @@ export function HelpVideoShowcase({
                 }))
               }
               aria-label={activeScenario.title}
-              className="aspect-video w-full rounded-[12px] bg-slate-950 object-contain"
+              className="aspect-video w-full rounded-[12px] bg-neutral-950 object-contain"
             />
           )}
         </div>

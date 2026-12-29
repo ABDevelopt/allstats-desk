@@ -78,7 +78,7 @@ export function extractComparisonSpec(
   const cleanTopic = topicText
     .replace(/\b(?:(?:yang\s+)?mana\s+(?:yang\s+)?lebih\s+(?:tinggi|rendah|besar|kecil|banyak|sedikit)|atau)\b/gi, " ")
     .replace(COMPARISON_NOISE_RE, " ")
-    .replace(/[?!,]+/g, " ")
+    .replace(/(?:^|\s)\/(?=\s|$)|[?!,]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 

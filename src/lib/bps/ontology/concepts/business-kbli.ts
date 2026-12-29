@@ -26,7 +26,7 @@ export const BUSINESS_KBLI_CONCEPTS: BpsConceptNode[] = [
     catalogSubjects: ["Industri", "Produk Domestik Regional Bruto (Lapangan Usaha)"],
     related: ["bps:pdrb", "bps:ibs", "bps:imk_umk", "bps:ntb"],
     plainDefinition:
-      "Klasifikasi standar resmi BPS (edisi terbaru KBLI 2025 mengacu ISIC Rev. 5 PBB) yang mengelompokkan seluruh aktivitas ekonomi/usaha di Indonesia ke dalam kode hierarkis 1 huruf kategori (22 kategori, A sampai V) hingga 5 digit rincian usaha (1.559 kelompok usaha).",
+      "Klasifikasi standar BPS (edisi terbaru KBLI 2025 mengacu ISIC Rev. 5 PBB) yang mengelompokkan seluruh aktivitas ekonomi/usaha di Indonesia ke dalam kode hierarkis 1 huruf kategori (22 kategori, A sampai V) hingga 5 digit rincian usaha (1.559 kelompok usaha).",
     disambiguation:
       "KBLI 2025 memperluas struktur dari 21 kategori (A-U pada KBLI 2020) menjadi 22 kategori (A-V) dengan memecah kategori J menjadi J (Penerbitan, Penyiaran, Produksi/Distribusi Konten) dan K (Telekomunikasi, Pemrograman Komputer, Infrastruktur Komputasi, Jasa Informasi), sehingga kategori Keuangan hingga Badan Internasional bergeser satu huruf menjadi L sampai V.",
     unit: "Kode Klasifikasi (A-V / 5 Digit)",
@@ -128,7 +128,7 @@ export const BUSINESS_KBLI_CONCEPTS: BpsConceptNode[] = [
     related: ["bps:kbli", "bps:angkatan_kerja"],
     confusedWith: ["bps:kbli"],
     plainDefinition:
-      "Klasifikasi standar resmi BPS (edisi terbaru KBJI 2026 mengacu ISCO ILO, 10 golongan pokok 0-9 dengan format 6 digit XXXX.XX mencakup 2.379 rincian jabatan) yang mengelompokkan jenis pekerjaan atau profesi individu pekerja berdasarkan tugas dan tanggung jawab utamanya.",
+      "Klasifikasi standar BPS (edisi terbaru KBJI 2026 mengacu ISCO ILO, 10 golongan pokok 0-9 dengan format 6 digit XXXX.XX mencakup 2.379 rincian jabatan) yang mengelompokkan jenis pekerjaan atau profesi individu pekerja berdasarkan tugas dan tanggung jawab utamanya.",
     disambiguation:
       "KBJI mengklasifikasikan jabatan/profesi individunya (misalnya akuntan, sopir, perawat), sedangkan KBLI mengklasifikasikan sektor/bidang usaha tempat ia bekerja (misalnya rumah sakit, bank, pertambangan).",
     unit: "Kode Klasifikasi (6 Digit XXXX.XX / 4 Digit)",

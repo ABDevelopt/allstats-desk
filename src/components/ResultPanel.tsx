@@ -398,7 +398,7 @@ export function ResultPanel({
         onToggleResultPanelDesktop ||
         onToggleMaximize) && (
         <div
-          className={`items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-3 dark:border-slate-800 sm:pl-7 sm:pr-3 ${
+          className={`items-center justify-between gap-2 border-b border-neutral-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-3 dark:border-neutral-700/75 sm:pl-7 sm:pr-3 ${
             resultTurns.length > 1 && activeTurn && onSelectResultTurn ? "flex" : "hidden lg:flex"
           }`}
         >
@@ -588,7 +588,7 @@ export function ResultPanel({
       )}
 
       {/* Compact single-row horizontal tab bar across mobile & split-pane desktop */}
-      <div className="bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-7">
+      <div className="bg-[var(--bg-surface)] px-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:px-7">
         <div
           role="tablist"
           aria-label="Kategori hasil analisis"

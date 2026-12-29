@@ -266,17 +266,68 @@ function levelWeight(level?: BpsDomain["level"]): number {
   return 1;
 }
 
+function levenshteinDistance(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const dp = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    let prev = dp[0]!;
+    dp[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const temp = dp[j]!;
+      dp[j] =
+        a[i - 1] === b[j - 1]
+          ? prev
+          : 1 + Math.min(prev, dp[j]!, dp[j - 1]!);
+      prev = temp;
+    }
+  }
+  return dp[b.length]!;
+}
+
 /**
- * Synchronous, zero-network domain hint resolver using built-in `FALLBACK_DOMAINS`
- * (Indonesia 0000, all 38 provinces, and major regencies/cities including Kaltim/PPU).
+ * Matches multi-word regional names with a minor typo in one long token
+ * (e.g. "kamantan timur" -> "kalimantan timur") while requiring every other token to match.
+ */
+function matchMultiWordPhraseWithTypo(
+  queryTokens: string[],
+  phrase: string,
+): string | null {
+  const phraseTokens = phrase.split(" ").filter(Boolean);
+  if (phraseTokens.length < 2 || queryTokens.length < phraseTokens.length) return null;
+  for (let start = 0; start <= queryTokens.length - phraseTokens.length; start += 1) {
+    let typoCount = 0;
+    for (let offset = 0; offset < phraseTokens.length; offset += 1) {
+      const qt = queryTokens[start + offset]!;
+      const pt = phraseTokens[offset]!;
+      if (qt === pt) continue;
+      if (pt.length >= 6 && qt.length >= 5 && typoCount === 0 && levenshteinDistance(qt, pt) <= 2) {
+        typoCount += 1;
+        continue;
+      }
+      typoCount = 99;
+      break;
+    }
+    if (typoCount === 1) {
+      return queryTokens.slice(start, start + phraseTokens.length).join(" ");
+    }
+  }
+  return null;
+}
+
+function getActiveLocalDomains(): BpsDomain[] {
+  return domainCache && domainCache.expiresAt > Date.now()
+    ? domainCache.domains
+    : FALLBACK_DOMAINS;
+}
+
+/**
+ * Synchronous, zero-network domain hint resolver using cached `getAllDomains()` when fresh
+ * or built-in `FALLBACK_DOMAINS` (Indonesia 0000, all 38 provinces, and major regencies/cities).
  */
 export function resolveLocalDomainFromQuery(
   query: string
 ): { domain: BpsDomain; matchedTerm?: string } {
-  const activeDomains =
-    domainCache && domainCache.expiresAt > Date.now()
-      ? domainCache.domains
-      : FALLBACK_DOMAINS;
+  const activeDomains = getActiveLocalDomains();
   const allSearchDomains = [ALL_DOMAIN, ...activeDomains];
   const normalizedQuery = normalizeText(query);
   if (!normalizedQuery) {
@@ -328,6 +379,19 @@ export function resolveLocalDomainFromQuery(
   }
   if (bestFuzzyMatch) {
     return { domain: bestFuzzyMatch.domain, matchedTerm: bestFuzzyMatch.term };
+  }
+
+  // Fallback typo match restricted to multi-word province/alias phrases (e.g. "kamantan timur")
+  const queryTokens = normalizedQuery.split(" ").filter(Boolean);
+  for (const entry of DOMAIN_ALIASES) {
+    const domain = allSearchDomains.find((d) => d.domain_id === entry.domainId);
+    if (!domain) continue;
+    for (const term of entry.terms) {
+      const typoSpan = matchMultiWordPhraseWithTypo(queryTokens, term);
+      if (typoSpan) {
+        return { domain, matchedTerm: typoSpan };
+      }
+    }
   }
 
   return { domain: ALL_DOMAIN };
@@ -424,11 +488,12 @@ export function resolveAllLocalDomainsFromQuery(
   const normalizedQuery = normalizeText(query);
   if (!normalizedQuery) return [];
 
+  const activeDomains = getActiveLocalDomains();
   const candidates: Array<{ domain: BpsDomain; term: string; pos: number; score: number }> = [];
 
   for (const entry of DOMAIN_ALIASES) {
     if (entry.domainId === "all") continue;
-    const domain = FALLBACK_DOMAINS.find((d) => d.domain_id === entry.domainId);
+    const domain = activeDomains.find((d) => d.domain_id === entry.domainId);
     if (!domain) continue;
     for (const term of entry.terms) {
       if (containsWholePhrase(normalizedQuery, term)) {
@@ -443,7 +508,7 @@ export function resolveAllLocalDomainsFromQuery(
     }
   }
 
-  for (const domain of FALLBACK_DOMAINS) {
+  for (const domain of activeDomains) {
     const fullNormalized = normalizeText(domain.domain_name);
     const stripped = stripRegionPrefix(domain.domain_name);
     for (const candidateTerm of [fullNormalized, stripped]) {

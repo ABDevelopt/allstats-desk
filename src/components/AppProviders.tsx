@@ -63,7 +63,7 @@ export function AppProviders({ children }: AppProvidersProps) {
             border: "none",
             borderRadius: "12px",
             boxShadow:
-              "var(--surface-shadow), 0 10px 26px rgba(15, 23, 42, 0.12)",
+              "var(--surface-shadow), 0 10px 26px rgba(0, 0, 0, 0.12)",
             fontSize: "15px",
             fontWeight: 500,
             padding: "14px 16px",

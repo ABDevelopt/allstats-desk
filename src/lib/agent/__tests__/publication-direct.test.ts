@@ -473,14 +473,81 @@ describe("Direct publication matching & cover hydration", () => {
       }),
     );
 
-    const result = await runBpsDataAgent("Profil Anak Usia Dini 2026");
+    const {
+      buildPdfIndexKey,
+      resetPdfTableIndexForTest,
+      saveIndexedPdfTables,
+    } = await import("@/lib/bps/pdf-table-index");
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const prevIdxDir = process.env.PDF_TABLE_INDEX_DIR;
+    const tmpIdxDir = fs.mkdtempSync(path.join(os.tmpdir(), "allstats-pub-direct-"));
+    process.env.PDF_TABLE_INDEX_DIR = tmpIdxDir;
+    resetPdfTableIndexForTest();
+    try {
+      // Unindexed first request must NEVER block on live PDF extraction
+      const coldResult = await runBpsDataAgent("Profil Anak Usia Dini 2026");
+      expect(extractCatalogMock).toHaveBeenCalledTimes(0);
+      expect(coldResult.featuredPublication?.title).toBe("Profil Anak Usia Dini 2026");
 
-    expect(extractCatalogMock).toHaveBeenCalledTimes(1);
-    expect(result.featuredPublication?.title).toBe("Profil Anak Usia Dini 2026");
-    expect(result.tables).toHaveLength(2);
-    expect(result.tables[0].source).toBe("publication-pdf");
-    expect(result.pdfTableCatalog).toHaveLength(2);
-    expect(result.preferredTab).toBe("tables");
-    expect(result.toolsCalled).toContain("read_publication_pdf");
+      // Once pre-indexed, subsequent chat returns catalog and tables instantly without calling extractCatalogMock
+      const keyInput = {
+        officialUrl: coldResult.featuredPublication?.officialUrl,
+        pubId: coldResult.featuredPublication?.id,
+        pdfUrl: coldResult.featuredPublication?.pdfUrl,
+      };
+      await saveIndexedPdfTables({
+        key: buildPdfIndexKey(keyInput),
+        pubTitle: "Profil Anak Usia Dini 2026",
+        domain: "0000",
+        officialUrl: keyInput.officialUrl,
+        totalPages: 120,
+        summary: "Berhasil mengekstrak 2 tabel.",
+        matchedPageNumbers: [34, 58],
+        indexedAt: new Date().toISOString(),
+        catalog: [
+          { number: "2.1", title: "Persentase Penduduk", pdfPage: 34, extracted: true },
+          { number: "3.1", title: "Keluhan Kesehatan", pdfPage: 58, extracted: true },
+        ],
+        tables: [
+          {
+            id: "pdf-aud-1",
+            title: "Tabel 2.1 Persentase Penduduk Menurut Provinsi dan Kelompok Umur, 2026 (Hal. PDF 34)",
+            domain: "0000",
+            domainName: "Indonesia",
+            source: "publication-pdf",
+            unit: "Persen",
+            headers: ["Provinsi", "0–6 Tahun", ">6 Tahun", "Jumlah"],
+            rows: [["Indonesia", "11,00", "89,00", "100,00"]],
+          },
+          {
+            id: "pdf-aud-2",
+            title: "Tabel 3.1 Persentase Anak Usia Dini yang Mengalami Keluhan Kesehatan, 2026 (Hal. PDF 58)",
+            domain: "0000",
+            domainName: "Indonesia",
+            source: "publication-pdf",
+            unit: "Persen",
+            headers: ["Karakteristik", "Mengalami Keluhan Kesehatan", "Angka Kesakitan"],
+            rows: [["Total", "38,28", "18,99"]],
+          },
+        ],
+      });
+
+      const result = await runBpsDataAgent("Profil Anak Usia Dini 2026");
+
+      expect(extractCatalogMock).toHaveBeenCalledTimes(0);
+      expect(result.featuredPublication?.title).toBe("Profil Anak Usia Dini 2026");
+      expect(result.tables).toHaveLength(2);
+      expect(result.tables[0].source).toBe("publication-pdf");
+      expect(result.pdfTableCatalog).toHaveLength(2);
+      expect(result.preferredTab).toBe("tables");
+      expect(result.toolsCalled).toContain("read_publication_pdf");
+    } finally {
+      resetPdfTableIndexForTest();
+      if (prevIdxDir === undefined) delete process.env.PDF_TABLE_INDEX_DIR;
+      else process.env.PDF_TABLE_INDEX_DIR = prevIdxDir;
+      fs.rmSync(tmpIdxDir, { recursive: true, force: true });
+    }
   });
 });

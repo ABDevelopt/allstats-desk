@@ -63,22 +63,22 @@ const OntologyGraph3D = dynamic(
   },
 );
 import {
-  BTN_NEUTRAL,
+  BTN_NEUTRAL_BORDERLESS,
   BTN_PRIMARY,
-  CALLOUT,
+  CALLOUT_BORDERLESS,
   CHIP,
   CHIP_OFF,
   CHIP_ON,
   FIELD_LABEL,
-  FLOATING,
+  FLOATING_BORDERLESS,
   FOCUS,
   HEADER_BTN,
-  INPUT,
+  INPUT_BORDERLESS,
   LIST_ROW,
   PAGE_BG,
   PAGE_MAIN_PADDING,
   PAGE_WIDTH,
-  PANEL,
+  PANEL_BORDERLESS,
   TEXT,
 } from "@/lib/ui/styles";
 
@@ -245,10 +245,10 @@ function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }
   return (
     <div
       role="alert"
-      className={`${PANEL} flex flex-wrap items-center justify-between gap-4 p-5 text-sm`}
+      className={`${PANEL_BORDERLESS} flex flex-wrap items-center justify-between gap-4 p-5 text-sm`}
     >
       <span className="text-[var(--text-primary)]">{message}</span>
-      <button type="button" onClick={onRetry} className={BTN_NEUTRAL}>
+      <button type="button" onClick={onRetry} className={BTN_NEUTRAL_BORDERLESS}>
         Coba lagi
       </button>
     </div>
@@ -355,7 +355,7 @@ function DrillPanel({
         <OntologyQueryAction
           query={title.replace(/^Kategori\s+[A-Z]:\s*|^Golongan pokok\s+\d+:\s*/i, "")}
           onAskQuery={onAskQuery}
-          className={`${BTN_NEUTRAL} shrink-0`}
+          className={`${BTN_NEUTRAL_BORDERLESS} shrink-0`}
         >
           <Search className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Cari data terkait</span>
@@ -435,7 +435,7 @@ function DrillPanel({
                           type="button"
                           onClick={() => void copyCode(leaf.code)}
                           aria-label={`Salin kode ${leaf.code}: ${leaf.label}`}
-                          className={`flex min-h-[44px] w-full cursor-pointer items-baseline gap-3 rounded-[10px] border border-transparent px-4 py-2.5 text-left text-sm transition hover:border-slate-200/90 hover:bg-[var(--bg-app)] motion-reduce:transition-none dark:hover:border-slate-700 ${FOCUS}`}
+                          className={`flex min-h-[44px] w-full cursor-pointer items-baseline gap-3 rounded-[10px] px-4 py-2.5 text-left text-sm transition hover:bg-[var(--bg-app)] motion-reduce:transition-none ${FOCUS}`}
                         >
                           <span className="shrink-0 font-semibold tabular-nums text-[var(--text-primary)]">
                             {leaf.code}
@@ -791,7 +791,7 @@ export function OntologyExplorer({
             className="space-y-5 sm:space-y-6"
           >
             {!embedded && (
-              <div className={`${PANEL} space-y-4 p-5 sm:p-6`}>
+              <div className={`${PANEL_BORDERLESS} space-y-4 p-5 sm:p-6`}>
                 <div className="flex flex-wrap items-end gap-3 sm:gap-4">
                   <div className="min-w-[220px] flex-1">
                     <label htmlFor="graph-search" className={FIELD_LABEL}>
@@ -821,7 +821,7 @@ export function OntologyExplorer({
                           }
                         }}
                         placeholder="Contoh: IPM, inflasi, NTP, Susenas..."
-                        className={`${INPUT} pl-10`}
+                        className={`${INPUT_BORDERLESS} pl-10`}
                       />
                     </div>
                   </div>
@@ -834,7 +834,7 @@ export function OntologyExplorer({
                       id="rel-filter"
                       value={relFilter}
                       onChange={(e) => setRelFilter(e.target.value as RelFilter)}
-                      className={`${INPUT} cursor-pointer`}
+                      className={`${INPUT_BORDERLESS} cursor-pointer`}
                     >
                       <option value="all">Semua relasi</option>
                       <option value="hierarchy">Hierarki & komponen</option>
@@ -852,7 +852,7 @@ export function OntologyExplorer({
                         setRelFilter("all");
                         setFitSignal((s) => s + 1);
                       }}
-                      className={BTN_NEUTRAL}
+                      className={BTN_NEUTRAL_BORDERLESS}
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Reset</span>
@@ -896,7 +896,7 @@ export function OntologyExplorer({
             )}
 
             <div className={useWideSplit ? "grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6" : "grid grid-cols-1 gap-4"}>
-              <div className={`${PANEL} overflow-hidden ${useWideSplit ? "order-1 lg:order-2 lg:col-span-8" : ""}`}>
+              <div className={`${PANEL_BORDERLESS} overflow-hidden ${useWideSplit ? "order-1 lg:order-2 lg:col-span-8" : ""}`}>
                 <OntologyGraph3D
                   nodes={rawNodes}
                   edges={rawEdges}
@@ -911,7 +911,7 @@ export function OntologyExplorer({
                   compact={embedded && !isMaximized}
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-slate-200/70 px-5 py-3.5 text-xs text-[var(--text-secondary)] dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 bg-[var(--bg-app)]/45 px-5 py-3.5 text-xs text-[var(--text-secondary)]">
                   <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5" aria-label="Legenda garis">
                     <li className="flex items-center gap-2">
                       <span className="inline-block h-0.5 w-4 bg-[#003c80] dark:bg-[#7aa7ff]" aria-hidden="true" />
@@ -922,10 +922,23 @@ export function OntologyExplorer({
                       <span>Komponen</span>
                     </li>
                     <li className="flex items-center gap-2">
-                      <span
-                        className="inline-block h-0.5 w-4 border-t-2 border-dashed border-red-600 dark:border-red-400"
+                      <svg
+                        width="16"
+                        height="2"
+                        viewBox="0 0 16 2"
+                        className="shrink-0 text-red-600 dark:text-red-400"
                         aria-hidden="true"
-                      />
+                      >
+                        <line
+                          x1="0"
+                          y1="1"
+                          x2="16"
+                          y2="1"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeDasharray="3 2"
+                        />
+                      </svg>
                       <span>Sering tertukar</span>
                     </li>
                   </ul>
@@ -941,7 +954,7 @@ export function OntologyExplorer({
               {/* Inspektor konsep */}
               <aside
                 aria-label="Detail konsep terpilih"
-                className={`${PANEL} space-y-5 overflow-y-auto p-5 sm:p-6 ${
+                className={`${PANEL_BORDERLESS} space-y-5 overflow-y-auto p-5 sm:p-6 ${
                   useWideSplit ? "order-2 lg:order-1 lg:col-span-4 lg:max-h-[632px] sm:p-7" : ""
                 }`}
               >
@@ -970,7 +983,7 @@ export function OntologyExplorer({
                     </p>
 
                     {selectedNode.disambiguation && (
-                      <div className={CALLOUT}>
+                      <div className={CALLOUT_BORDERLESS}>
                         <span className="mb-1 block text-xs font-semibold text-[#003c80] dark:text-sky-300">
                           Pembeda penting
                         </span>
@@ -1030,7 +1043,7 @@ export function OntologyExplorer({
                         </dl>
 
                         {selectedGuide.surveyProfile.produces.length > 0 && (
-                          <div className="border-t border-slate-200/70 pt-3 dark:border-slate-800">
+                          <div className="pt-2">
                             <span className="mb-2 block font-medium text-[var(--text-primary)]">
                               Indikator yang dihasilkan
                             </span>
@@ -1121,7 +1134,7 @@ export function OntologyExplorer({
                         </div>
 
                         {selectedDissemination.tables.length > 0 && (
-                          <div className="border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+                          <div className="pt-2">
                             <span className="mb-1.5 block font-medium text-[var(--text-primary)]">
                               Pola tabel terkait:
                             </span>
@@ -1145,7 +1158,7 @@ export function OntologyExplorer({
                         )}
 
                         {selectedDimensions && (
-                          <p className="border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+                          <p className="pt-1.5">
                             <span className="font-medium text-[var(--text-primary)]">
                               Dimensi:{" "}
                             </span>
@@ -1195,7 +1208,7 @@ export function OntologyExplorer({
                     </OntologyQueryAction>
 
                     {selectedGuide?.samplePrompts && selectedGuide.samplePrompts.length > 0 && (
-                      <div className="border-t border-slate-200/70 pt-5 dark:border-slate-800">
+                      <div className="pt-2">
                         <h3 className="mb-2.5 text-xs font-medium text-[var(--text-secondary)]">
                           Tanya data nyata di Allstats
                         </h3>
@@ -1221,7 +1234,7 @@ export function OntologyExplorer({
                       </div>
                     )}
 
-                    <div className="border-t border-slate-200/70 pt-5 dark:border-slate-800">
+                    <div className="pt-2">
                       <h3 className="mb-2.5 text-xs font-medium text-[var(--text-secondary)]">
                         Konsep terkait ({selectedNeighbors.length})
                       </h3>
@@ -1270,7 +1283,7 @@ export function OntologyExplorer({
                 e.preventDefault();
                 void runLiveSearch(liveQuery, liveScheme);
               }}
-              className={`${PANEL} space-y-4 p-5 sm:p-6`}
+              className={`${PANEL_BORDERLESS} space-y-4 p-5 sm:p-6`}
             >
               <div className="flex flex-wrap items-end gap-3">
                 <div className="min-w-[240px] flex-1">
@@ -1288,7 +1301,7 @@ export function OntologyExplorer({
                       value={liveQuery}
                       onChange={(e) => setLiveQuery(e.target.value)}
                       placeholder="Contoh: KBLI 05101, KBJI 0111.01, garis kemiskinan..."
-                      className={`${INPUT} pl-10`}
+                      className={`${INPUT_BORDERLESS} pl-10`}
                     />
                   </div>
                 </div>
@@ -1330,7 +1343,7 @@ export function OntologyExplorer({
                       setLiveQuery(item.query);
                       void runLiveSearch(item.query, liveScheme);
                     }}
-                    className={`flex min-h-[64px] cursor-pointer flex-col justify-center gap-1 rounded-[14px] border border-slate-200/80 bg-[var(--bg-surface)]/80 px-5 py-3.5 text-left transition hover:border-[#003c80]/35 hover:bg-[var(--bg-surface)] active:scale-[0.99] dark:border-slate-800 dark:bg-[var(--bg-surface)]/75 dark:hover:border-sky-400/40 dark:hover:bg-[var(--bg-surface)] ${FOCUS}`}
+                    className={`flex min-h-[64px] cursor-pointer flex-col justify-center gap-1 rounded-[14px] bg-[var(--bg-surface)]/80 px-5 py-3.5 text-left transition hover:bg-[var(--bg-surface)] active:scale-[0.99] dark:bg-[var(--bg-surface)]/75 dark:hover:bg-[var(--bg-surface)] ${FOCUS}`}
                   >
                     <span className="text-sm font-medium text-[var(--text-primary)]">
                       {item.query}
@@ -1342,7 +1355,7 @@ export function OntologyExplorer({
             )}
 
             {liveLoading && (
-              <div role="status" className={`${PANEL} flex items-center gap-3 p-6 text-sm`}>
+              <div role="status" className={`${PANEL_BORDERLESS} flex items-center gap-3 p-6 text-sm`}>
                 <Spinner />
                 <span className="text-[var(--text-secondary)]">
                   Mencari di {stats.totalSqliteConcepts.toLocaleString("id-ID")} standar dan{" "}
@@ -1367,7 +1380,7 @@ export function OntologyExplorer({
                     </h2>
                     <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
                       {liveClasses.map((cl) => (
-                        <li key={cl.id} className={`${PANEL} p-5`}>
+                        <li key={cl.id} className={`${PANEL_BORDERLESS} p-5`}>
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-semibold tabular-nums text-[#003c80] dark:text-sky-300">
                               {cl.scheme.toUpperCase()} {cl.code}
@@ -1405,7 +1418,7 @@ export function OntologyExplorer({
                     </h2>
                     <ul className="space-y-3">
                       {liveCoreMatches.map((m) => (
-                        <li key={m.id} className={`${PANEL} p-5 sm:p-6`}>
+                        <li key={m.id} className={`${PANEL_BORDERLESS} p-5 sm:p-6`}>
                           <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
                             <span className="font-semibold text-[#003c80] dark:text-sky-300">
                               Konsep Inti
@@ -1422,7 +1435,7 @@ export function OntologyExplorer({
                             <OntologyQueryAction
                               query={m.prefLabel}
                               onAskQuery={onAskQuery}
-                              className={BTN_NEUTRAL}
+                              className={BTN_NEUTRAL_BORDERLESS}
                             >
                               <Search className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>Cari data di Allstats Desk</span>
@@ -1431,7 +1444,7 @@ export function OntologyExplorer({
                         </li>
                       ))}
                       {liveKnowledge.map((rec) => (
-                        <li key={rec.id} className={`${PANEL} p-5 sm:p-6`}>
+                        <li key={rec.id} className={`${PANEL_BORDERLESS} p-5 sm:p-6`}>
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
                             <span className="font-medium tabular-nums">
                               {rec.scheme.toUpperCase()}
@@ -1451,7 +1464,7 @@ export function OntologyExplorer({
                             <OntologyQueryAction
                               query={rec.prefLabel}
                               onAskQuery={onAskQuery}
-                              className={BTN_NEUTRAL}
+                              className={BTN_NEUTRAL_BORDERLESS}
                             >
                               <Search className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>Cari data di Allstats Desk</span>
@@ -1466,7 +1479,7 @@ export function OntologyExplorer({
                 {liveCoreMatches.length === 0 &&
                   liveKnowledge.length === 0 &&
                   liveClasses.length === 0 && (
-                    <div className={`${PANEL} space-y-3 p-6`}>
+                    <div className={`${PANEL_BORDERLESS} space-y-3 p-6`}>
                       <p className="text-sm font-medium text-[var(--text-primary)]">
                         Tidak ditemukan hasil untuk &ldquo;{liveSearched}&rdquo;
                         {liveScheme !== "all" ? ` pada ${liveScheme.toUpperCase()}` : ""}.
@@ -1481,7 +1494,7 @@ export function OntologyExplorer({
                             setLiveScheme("all");
                             void runLiveSearch(liveQuery, "all");
                           }}
-                          className={BTN_NEUTRAL}
+                          className={BTN_NEUTRAL_BORDERLESS}
                         >
                           Cari di semua sumber
                         </button>
@@ -1501,7 +1514,7 @@ export function OntologyExplorer({
             aria-labelledby="tab-kbli"
             className="space-y-5 sm:space-y-6"
           >
-            <div className={`${PANEL} space-y-4 p-5 sm:p-6`}>
+            <div className={`${PANEL_BORDERLESS} space-y-4 p-5 sm:p-6`}>
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="max-w-2xl space-y-2">
                   <p className={TEXT.muted}>
@@ -1512,7 +1525,7 @@ export function OntologyExplorer({
                     type="button"
                     aria-expanded={showKbliMigration}
                     onClick={() => setShowKbliMigration((v) => !v)}
-                    className={BTN_NEUTRAL}
+                    className={BTN_NEUTRAL_BORDERLESS}
                   >
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform motion-reduce:transition-none ${showKbliMigration ? "rotate-180" : ""}`}
@@ -1532,13 +1545,13 @@ export function OntologyExplorer({
                     value={kbliFilter}
                     onChange={(e) => setKbliFilter(e.target.value)}
                     placeholder="Cari huruf atau nama kategori..."
-                    className={INPUT}
+                    className={INPUT_BORDERLESS}
                   />
                 </div>
               </div>
 
               {showKbliMigration && (
-                <div className="grid grid-cols-1 gap-3 border-t border-slate-200/70 pt-4 dark:border-slate-800 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 pt-2 md:grid-cols-3">
                   {KBLI_2025_MIGRATION_HIGHLIGHTS.map((item) => (
                     <div
                       key={item.from}
@@ -1553,7 +1566,7 @@ export function OntologyExplorer({
                 </div>
               )}
 
-              <div className="space-y-2 border-t border-slate-200/70 pt-4 dark:border-slate-800">
+              <div className="space-y-2 pt-2">
                 <p className={TEXT.meta}>
                   Contoh usaha sehari-hari (klik untuk membuka kategori dan menyalin kode 5-digit):
                 </p>
@@ -1594,11 +1607,11 @@ export function OntologyExplorer({
             <div className={useWideSplit ? "grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6" : "grid grid-cols-1 gap-4"}>
               <div className={useWideSplit ? "lg:col-span-5" : ""}>
                 {filteredKbliCats.length === 0 ? (
-                  <div className={`${PANEL} space-y-3 p-6`}>
+                  <div className={`${PANEL_BORDERLESS} space-y-3 p-6`}>
                     <p className="text-sm text-[var(--text-primary)]">
                       Tidak ada kategori yang cocok dengan &ldquo;{kbliFilter}&rdquo;.
                     </p>
-                    <button type="button" onClick={() => setKbliFilter("")} className={BTN_NEUTRAL}>
+                    <button type="button" onClick={() => setKbliFilter("")} className={BTN_NEUTRAL_BORDERLESS}>
                       Hapus filter
                     </button>
                   </div>
@@ -1618,10 +1631,10 @@ export function OntologyExplorer({
                               setSelectedKbliCat(cat.code);
                               scrollPanelIntoView(kbliPanelRef);
                             }}
-                            className={`flex w-full cursor-pointer items-center justify-between gap-4 rounded-[14px] border p-4 text-left transition motion-reduce:transition-none ${FOCUS} ${
+                            className={`flex w-full cursor-pointer items-center justify-between gap-4 rounded-[14px] p-4 text-left transition motion-reduce:transition-none ${FOCUS} ${
                               isOpen
-                                ? "border-[#003c80] bg-[var(--bg-surface)] ring-1 ring-[#003c80]/20 dark:border-sky-400 dark:ring-sky-400/20"
-                                : "border-slate-200/80 bg-[var(--bg-surface)]/80 hover:border-[#003c80]/30 hover:bg-[var(--bg-surface)] dark:border-slate-800 dark:hover:border-sky-400/35"
+                                ? "bg-[var(--bg-surface)] shadow-sm"
+                                : "bg-[var(--bg-surface)]/75 hover:bg-[var(--bg-surface)]"
                             }`}
                           >
                             <div className="flex min-w-0 items-center gap-3.5">
@@ -1658,7 +1671,7 @@ export function OntologyExplorer({
 
               <div
                 ref={kbliPanelRef}
-                className={`${PANEL} p-5 sm:p-6 ${
+                className={`${PANEL_BORDERLESS} p-5 sm:p-6 ${
                   useWideSplit ? "lg:sticky lg:top-24 lg:col-span-7 lg:max-h-[640px] lg:self-start lg:overflow-y-auto sm:p-7" : ""
                 }`}
               >
@@ -1689,7 +1702,7 @@ export function OntologyExplorer({
             aria-labelledby="tab-kbji"
             className="space-y-5 sm:space-y-6"
           >
-            <div className={`${PANEL} space-y-4 p-5 sm:p-6`}>
+            <div className={`${PANEL_BORDERLESS} space-y-4 p-5 sm:p-6`}>
               <p className={TEXT.muted}>
                 <strong className="font-semibold text-[var(--text-primary)]">KBJI 2026</strong>{" "}
                 mencakup 10 golongan pokok (0 sampai 9) dan{" "}
@@ -1697,7 +1710,7 @@ export function OntologyExplorer({
                 rincian jabatan 6-digit.
               </p>
 
-              <div className="space-y-2 border-t border-slate-200/70 pt-4 dark:border-slate-800">
+              <div className="space-y-2 pt-2">
                 <p className={TEXT.meta}>
                   Contoh pekerjaan sehari-hari (klik untuk membuka golongan pokok dan menyalin kode
                   6-digit):
@@ -1748,10 +1761,10 @@ export function OntologyExplorer({
                           setSelectedKbjiGp(gp.code);
                           scrollPanelIntoView(kbjiPanelRef);
                         }}
-                        className={`flex w-full cursor-pointer items-center justify-between gap-4 rounded-[14px] border p-4 text-left transition motion-reduce:transition-none ${FOCUS} ${
+                        className={`flex w-full cursor-pointer items-center justify-between gap-4 rounded-[14px] p-4 text-left transition motion-reduce:transition-none ${FOCUS} ${
                           isOpen
-                            ? "border-[#003c80] bg-[var(--bg-surface)] ring-1 ring-[#003c80]/20 dark:border-sky-400 dark:ring-sky-400/20"
-                            : "border-slate-200/80 bg-[var(--bg-surface)]/80 hover:border-[#003c80]/30 hover:bg-[var(--bg-surface)] dark:border-slate-800 dark:hover:border-sky-400/35"
+                            ? "bg-[var(--bg-surface)] shadow-sm"
+                            : "bg-[var(--bg-surface)]/75 hover:bg-[var(--bg-surface)]"
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-3.5">
@@ -1779,7 +1792,7 @@ export function OntologyExplorer({
 
               <div
                 ref={kbjiPanelRef}
-                className={`${PANEL} p-5 sm:p-6 ${
+                className={`${PANEL_BORDERLESS} p-5 sm:p-6 ${
                   useWideSplit ? "lg:sticky lg:top-24 lg:col-span-7 lg:max-h-[640px] lg:self-start lg:overflow-y-auto sm:p-7" : ""
                 }`}
               >
@@ -1810,7 +1823,7 @@ export function OntologyExplorer({
         aria-label="Knowledge Graph Statistik BPS"
         className="flex h-full min-h-0 flex-col bg-[var(--bg-app)]"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-[var(--bg-surface)] py-1.5 pr-3 pl-3 dark:border-slate-800 sm:pl-4">
+        <div className="flex items-center justify-between gap-2 bg-[var(--bg-surface)] py-1.5 pr-3 pl-3 sm:pl-4">
           <div className="flex min-w-0 items-center gap-1.5">
             {onCloseEmbedded && (
               <button
@@ -1826,7 +1839,7 @@ export function OntologyExplorer({
             )}
             <span
               aria-hidden="true"
-              className="hidden h-4 w-px bg-slate-200 dark:bg-slate-700 sm:inline-block"
+              className="hidden h-4 w-px bg-neutral-200 dark:bg-neutral-700 sm:inline-block"
             />
             <span className="hidden min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-[var(--text-secondary)] sm:inline-flex">
               <Network
@@ -1936,7 +1949,7 @@ export function OntologyExplorer({
               id="download-menu"
               role="menu"
               aria-label="Format unduhan"
-              className={`${FLOATING} absolute right-0 mt-2 w-52 p-2`}
+              className={`${FLOATING_BORDERLESS} absolute right-0 mt-2 w-52 p-2`}
             >
               <a
                 role="menuitem"
@@ -1988,7 +2001,7 @@ export function OntologyExplorer({
       </main>
 
       {/* Footer ringkas selaras landing page */}
-      <footer className="mt-auto border-t border-[var(--border-subtle)] px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-3.5 lg:px-12">
+      <footer className="mt-auto px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-3.5 lg:px-12">
         <div className="mx-auto flex max-w-[1600px] flex-col items-center gap-1.5 text-center text-xs text-[var(--text-secondary)] sm:flex-row sm:justify-between sm:gap-3 sm:text-left">
           <div className="flex items-center gap-2">
             <img

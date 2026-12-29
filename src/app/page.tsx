@@ -98,7 +98,6 @@ import { FOCUS, KBD_HINT } from "@/lib/ui/styles";
 
 const MAX_THREAD_MESSAGES = 60;
 const MAX_HISTORY_MESSAGES = 6;
-const MAX_HISTORY_ASSISTANT_CHARS = 1200;
 const MAX_QUERY_PARAM_CHARS = 2000;
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
@@ -593,16 +592,15 @@ export default function HomePage() {
       createdAt: new Date().toISOString(),
     };
 
+    // Server verifies signed `historyToken` for trusted turns and strips client-supplied
+    // assistant turns on fallback, so only compact user turns are needed in the request body.
     const historyToSend: ChatMessage[] = baseMessages
-      .filter((m) => !m.isError)
+      .filter((m) => !m.isError && m.role === "user")
       .slice(-MAX_HISTORY_MESSAGES)
       .map(({ id, role, content, createdAt }) => ({
         id,
         role,
-        content:
-          role === "assistant"
-            ? content.slice(0, MAX_HISTORY_ASSISTANT_CHARS)
-            : content.slice(0, 2000),
+        content: content.slice(0, 2000),
         createdAt,
       }));
 
@@ -1245,26 +1243,26 @@ export default function HomePage() {
             aria-label="Buka sidebar riwayat"
             aria-expanded={false}
             title="Buka sidebar riwayat"
-            className="absolute top-2.5 left-3 z-40 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--bg-elevated)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:focus-visible:ring-sky-400 lg:hidden"
+            className="absolute top-2.5 left-3 z-40 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-neutral-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--bg-elevated)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-neutral-700/75 dark:focus-visible:ring-sky-400 lg:hidden"
           >
             <PanelLeft className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
 
-        {/* Top-right desktop cluster when ResultPanel is hidden: reopen ResultPanel + ThemeToggle */}
+        {/* Top-right desktop cluster when ResultPanel is hidden: reopen ResultPanel stacked above ThemeToggle */}
         {!isLanding && isResultPanelHiddenDesktop && (
-          <div className="absolute top-2.5 right-3 z-40 hidden items-center gap-1 lg:inline-flex">
+          <div className="absolute top-2.5 right-3 z-40 hidden flex-col items-center gap-1.5 lg:inline-flex">
             <button
               type="button"
               onClick={() => handleToggleDesktopResultPanel(false)}
               aria-label="Tampilkan panel hasil"
               aria-expanded={false}
               title="Tampilkan panel hasil"
-              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:focus-visible:ring-sky-400"
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-neutral-200/80 bg-[var(--bg-surface)]/95 text-[var(--text-primary)] shadow-sm backdrop-blur-sm transition hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-neutral-700/75 dark:focus-visible:ring-sky-400"
             >
               <PanelRight className="h-4 w-4" aria-hidden="true" />
             </button>
-            <div className="rounded-[10px] border border-slate-200/80 bg-[var(--bg-surface)]/95 shadow-sm backdrop-blur-sm dark:border-slate-800">
+            <div className="rounded-[10px] border border-neutral-200/80 bg-[var(--bg-surface)]/95 shadow-sm backdrop-blur-sm dark:border-neutral-700/75">
               <ThemeToggle variant="adaptive" />
             </div>
           </div>
@@ -1349,7 +1347,7 @@ export default function HomePage() {
                 <div className="allstats-prompt-aurora-shell allstats-search-dock-vt shadow-[0_8px_28px_rgba(0,43,106,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.5)]">
                   <div className="allstats-prompt-aurora-glow" aria-hidden="true" />
                   <div className="allstats-prompt-aurora-ring" aria-hidden="true" />
-                  <div className="relative z-10 rounded-[23px] bg-[var(--bg-surface)] px-4 pt-3.5 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
+                  <div className="allstats-prompt-aurora-card bg-[var(--bg-surface)] px-4 pt-3.5 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
                   <label
                     htmlFor="landing-prompt-input"
                     className="mb-1.5 block touch-none text-xs font-medium text-[var(--text-secondary)]"
@@ -1412,7 +1410,7 @@ export default function HomePage() {
                             className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:focus-visible:ring-sky-400 ${
                               isSelected
                                 ? "bg-[#003c80] text-white dark:bg-[#00669e]"
-                                : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-slate-200/80 dark:hover:bg-slate-700/70"
+                                : "bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-neutral-200/80 dark:hover:bg-neutral-700/70"
                             }`}
                           >
                             <LandingModeIcon
@@ -1444,7 +1442,7 @@ export default function HomePage() {
                       disabled={!heroInput.trim()}
                       aria-label="Kirim pertanyaan"
                       title="Kirim pertanyaan (Enter)"
-                      className="inline-flex h-11 min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#003c80] px-3 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-slate-800 dark:disabled:text-slate-500 sm:rounded-[12px] sm:px-4"
+                      className="inline-flex h-11 min-w-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#003c80] px-3 text-xs font-semibold text-white transition hover:bg-[#002b6a] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] disabled:cursor-not-allowed disabled:bg-neutral-200 disabled:text-neutral-500 dark:bg-[#00669e] dark:hover:bg-[#0077b6] dark:disabled:bg-neutral-800 dark:disabled:text-neutral-500 sm:rounded-[12px] sm:px-4"
                     >
                       <AllstatsSendIcon className="h-5 w-5" />
                       <span className="hidden sm:inline">Kirim</span>
@@ -1474,7 +1472,7 @@ export default function HomePage() {
                     key={item.prompt}
                     type="button"
                     onClick={() => void handleSendMessage(item.prompt)}
-                    className="flex min-h-[52px] flex-col justify-center gap-0.5 rounded-[14px] border border-slate-200/80 bg-[var(--bg-surface)]/80 px-3.5 py-2.5 text-left transition hover:border-[#003c80]/35 hover:bg-[var(--bg-surface)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-slate-800 dark:bg-[var(--bg-surface)]/75 dark:hover:border-sky-400/40 dark:hover:bg-[var(--bg-surface)] dark:focus-visible:ring-sky-400 sm:min-h-[60px] sm:px-4 sm:py-3"
+                    className="flex min-h-[52px] flex-col justify-center gap-0.5 rounded-[14px] border border-neutral-200/80 bg-[var(--bg-surface)]/80 px-3.5 py-2.5 text-left transition hover:border-[#003c80]/35 hover:bg-[var(--bg-surface)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] dark:border-neutral-700/75 dark:bg-[var(--bg-surface)]/75 dark:hover:border-sky-400/40 dark:hover:bg-[var(--bg-surface)] dark:focus-visible:ring-sky-400 sm:min-h-[60px] sm:px-4 sm:py-3"
                   >
                     <span className="text-xs font-medium leading-snug text-[var(--text-primary)] sm:text-sm">
                       {item.prompt}
@@ -1636,22 +1634,28 @@ export default function HomePage() {
                   setChatPaneWidth(42);
                 }
               }}
-              className={`group relative hidden shrink-0 select-none items-center justify-center overflow-hidden bg-[var(--bg-app)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] lg:flex ${
+              className={`group relative z-20 hidden shrink-0 select-none items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80] lg:flex ${
                 !isResizingPane
                   ? "lg:transition-[width,opacity] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:lg:transition-none"
                   : ""
               } ${
                 isResultPanelHiddenDesktop || isResultPanelMaximized
-                  ? "pointer-events-none w-0 cursor-default opacity-0"
-                  : "w-4 cursor-col-resize opacity-100"
+                  ? "pointer-events-none w-0 cursor-default overflow-hidden opacity-0"
+                  : "w-px cursor-col-resize overflow-visible opacity-100"
               }`}
             >
+              {!(isResultPanelHiddenDesktop || isResultPanelMaximized) && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-0 -left-2 -right-2 cursor-col-resize"
+                />
+              )}
               <span
                 aria-hidden="true"
                 className={`h-full transition-colors ${
                   isResizingPane
                     ? "w-[2px] bg-[#003c80] dark:bg-sky-400"
-                    : "w-px bg-slate-200 group-hover:w-[2px] group-hover:bg-[#003c80] dark:bg-slate-700 dark:group-hover:bg-sky-400"
+                    : "w-px bg-neutral-200 group-hover:w-[2px] group-hover:bg-[#003c80] dark:bg-neutral-700 dark:group-hover:bg-sky-400"
                 }`}
               />
               <span
@@ -1659,7 +1663,7 @@ export default function HomePage() {
                 className={`pointer-events-none absolute flex h-10 w-1.5 rounded-full transition-colors ${
                   isResizingPane
                     ? "bg-[#003c80] dark:bg-sky-400"
-                    : "bg-slate-300 group-hover:bg-[#003c80] dark:bg-slate-600 dark:group-hover:bg-sky-400"
+                    : "bg-neutral-300 group-hover:bg-[#003c80] dark:bg-neutral-600 dark:group-hover:bg-sky-400"
                 }`}
               />
             </motion.div>
@@ -1682,7 +1686,7 @@ export default function HomePage() {
                   ? "lg:pointer-events-none lg:w-0 lg:opacity-0"
                   : isResultPanelMaximized
                     ? "lg:w-full lg:opacity-100"
-                    : "lg:w-[calc(100%-var(--chat-pane-width)-1rem)] lg:opacity-100"
+                    : "lg:w-[calc(100%-var(--chat-pane-width)-1px)] lg:opacity-100"
               } ${mobilePane === "result" ? "flex" : "hidden"}`}
             >
               <div

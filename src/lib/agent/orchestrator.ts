@@ -27,9 +27,10 @@ import {
   resolveDomainFromQuery,
   resolveLocalDomainFromQuery,
 } from "@/lib/bps/domain-resolver";
-import type {
-  ConversationWorkingMemory,
-  RecentTopicMemory,
+import {
+  stripTrailingSourceSection,
+  type ConversationWorkingMemory,
+  type RecentTopicMemory,
 } from "@/lib/security/history-token";
 import {
   resolveBpsOntology,
@@ -37,9 +38,10 @@ import {
   type OntologyResolutionResult,
 } from "@/lib/bps/ontology";
 import {
-  extractPublicationCatalogAndPrimaryTables,
-  extractTableFromPublicationPdf,
-} from "@/lib/bps/pdf-extractor";
+  enqueuePdfTablePreindex,
+  filterIndexedTablesByQuery,
+  getIndexedPdfTables,
+} from "@/lib/bps/pdf-table-index";
 import {
   globalSearchBps,
   scrapePressReleases,
@@ -151,7 +153,7 @@ ATURAN WAJIB:
    - Prioritaskan \`get_dynamic_variables\` -> \`get_dynamic_data\`, \`get_static_tables\` -> \`get_static_table_detail\`, dan \`get_yearbook_tables\`. Gunakan kata kunci inti 1 hingga 2 kata (misalnya \`"inflasi"\`, \`"kemiskinan"\`, \`"pengangguran"\`, \`"pdrb"\`, \`"nilai tukar petani"\`) agar pencocokan judul variabel di katalog BPS berhasil. Untuk indikator kuantitatif (seperti NTP, TPK, Gini, PDRB, TPT, IPM), selalu cek \`get_dynamic_variables\` atau \`search_bps_deep(model="tablestatistic")\` sebelum berhenti pada infografis atau pencarian global.
    - Panggil \`get_strategic_indicators\` HANYA jika pengguna secara eksplisit meminta "indikator strategis" atau "indikator makro", atau sebagai cadangan terakhir apabila tabel dinamis, tabel statis, dan PDF tidak tersedia.
    - Gunakan \`search_bps_deep\` (endpoint \`/v1/searching/content/\` BPS) dan \`search_bps_global\` (dengan parameter \`domain\`/\`mfd\`) untuk pencarian konten mendalam pada publikasi, tabel statistik/yearbook, atau BRS.
-4. **ATURAN ESKALASI PDF PUBLIKASI**: Jika data atau tahun yang diminta belum tersedia di tabel statis maupun tabel dinamis, panggil \`get_publications\` atau \`search_bps_deep(model="publication")\` untuk mendapatkan \`pdfUrl\` publikasi (misal *Dalam Angka* atau publikasi tematik). Prioritaskan edisi publikasi tahun terbaru (misalnya 2026, 2025, 2024) apabila tersedia di daftar hasil sebelum memilih edisi yang lebih lama, lalu panggil \`read_publication_pdf\` untuk mengekstrak angka/tabel langsung dari halaman PDF terkait!
+4. **ATURAN PUBLIKASI PDF**: Untuk data atau tahun yang belum tersedia di tabel statis maupun dinamis, panggil \`get_publications\` atau \`search_bps_deep(model="publication")\` untuk mendapatkan publikasi terbaru dan \`pdfUrl\`. Tool \`read_publication_pdf\` hanya membaca indeks tabel PDF yang sudah diproses sebelumnya di latar belakang agar jawaban utama tetap cepat; jika belum terindeks, jangan menunggu unduhan PDF, cukup sampaikan publikasi terkait agar pengguna dapat membuka pratinjau atau tab **Ekstrak Tabel** di pembaca PDF.
 5. Jika setelah memeriksa tabel dan PDF data tetap belum tersedia, nyatakan secara jujur bahwa data belum tersedia dan laporkan periode terbaru yang benar-benar ditemukan.
 6. Jawab dalam bahasa Indonesia yang ringkas, terstruktur (poin/tabel ringkas), dan selaras dengan bahasa pengguna (gunakan bahasa Inggris hanya jika pengguna bertanya dalam bahasa Inggris). JANGAN menggunakan kata "resmi" dalam jawaban (tulis "BPS", "Portal BPS", atau "data BPS"; kecuali nama seri dokumen "Berita Resmi Statistik").
 7. Wajib cantumkan sitasi sumber BPS (judul, nama wilayah seperti Pusat/Nasional, Jawa Tengah, Kalimantan Timur, atau Semua Wilayah, serta periode/tanggal rilis/nomor halaman PDF jika berasal dari PDF). JANGAN pernah menampilkan istilah "Domain" ataupun kode domain numerik (seperti 0000, 3300, 6400, atau all) di jawaban pengguna. Setiap tautan URL yang dicantumkan WAJIB mengarah langsung ke halaman konten spesifik aslinya (halaman artikel publikasi/BRS .html, halaman rincian tabel /statistics-table/1|2|3/..., atau file PDF/Excel). DILARANG menautkan URL umum seperti https://www.bps.go.id atau indeks tanpa item.
@@ -1698,86 +1700,79 @@ async function hydrateFeaturedPublication(
   return hydrated;
 }
 
-const AUTO_PUB_PDF_TIMEOUT_MS = 50_000;
-
-async function autoExtractMatchedPublicationTables(options: {
+/**
+ * Looks up pre-indexed PDF tables synchronously (O(1), zero network I/O).
+ * If the publication is not yet indexed, enqueues background pre-indexing
+ * without blocking the main chat response.
+ */
+function lookupOrQueuePublicationIndex(options: {
   featuredPublication: BpsResourceItem | null;
   effectiveQuery: string;
   acc: AgentAccumulator;
   skillCommand?: string;
-}): Promise<BpsPdfTableCatalogItem[] | undefined> {
+}): BpsPdfTableCatalogItem[] | undefined {
   const { featuredPublication, effectiveQuery, acc, skillCommand } = options;
   if (!featuredPublication?.pdfUrl) return undefined;
   if (skillCommand === "/infographic" || skillCommand === "/indikator") {
     return undefined;
   }
-  if (acc.tables.some((t) => t.source === "publication-pdf")) {
-    return undefined;
-  }
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const extractionPromise = extractPublicationCatalogAndPrimaryTables({
+  const keyInput = {
+    officialUrl: featuredPublication.officialUrl,
+    pubId: featuredPublication.id,
+    pdfUrl: featuredPublication.pdfUrl,
+  };
+  const indexed = getIndexedPdfTables(keyInput);
+  if (!indexed) {
+    enqueuePdfTablePreindex({
+      ...keyInput,
       pdfUrl: featuredPublication.pdfUrl,
-      cacheKey:
-        featuredPublication.officialUrl ||
-        featuredPublication.id ||
-        featuredPublication.pdfUrl,
       pubTitle: featuredPublication.title,
       query: effectiveQuery,
-      domain:
-        featuredPublication.domain ?? acc.resolvedDomain?.domain_id ?? "0000",
+      domain: featuredPublication.domain ?? acc.resolvedDomain?.domain_id ?? "0000",
       domainName:
         featuredPublication.domainName ??
         acc.resolvedDomain?.domain_name ??
         "BPS RI (Nasional)",
-      officialUrl:
-        featuredPublication.officialUrl ?? featuredPublication.pdfUrl,
-      maxTables: 40,
-      extractAll: true,
     });
-    const timeoutPromise = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), AUTO_PUB_PDF_TIMEOUT_MS);
-    });
-    const result = await Promise.race([extractionPromise, timeoutPromise]);
-    if (!result) return undefined;
-
-    for (const table of result.tables) {
-      if (
-        !acc.tables.some(
-          (existing) =>
-            existing.id === table.id && existing.source === table.source,
-        )
-      ) {
-        acc.tables.push(table);
-      }
-    }
-
-    if (result.tables.length > 0) {
-      if (!acc.toolsCalled.includes("read_publication_pdf")) {
-        acc.toolsCalled.push("read_publication_pdf");
-      }
-      addCitationUnique(acc, {
-        title: `${featuredPublication.title} (Hal. PDF ${
-          result.matchedPageNumbers.join(", ") || "1"
-        })`,
-        sourceType: "webapi",
-        resourceType: "publication",
-        domain: featuredPublication.domain ?? "0000",
-        domainName:
-          featuredPublication.domainName ?? acc.resolvedDomain?.domain_name,
-        period: `Hal. ${result.matchedPageNumbers.join(", ")} dari ${result.totalPages}`,
-        url: featuredPublication.officialUrl ?? featuredPublication.pdfUrl,
-        toolUsed: "read_publication_pdf",
-      });
-    }
-
-    return result.catalog.length > 0 ? result.catalog : undefined;
-  } catch {
     return undefined;
-  } finally {
-    if (timer) clearTimeout(timer);
   }
+
+  const matchedTables = filterIndexedTablesByQuery(
+    indexed.tables,
+    effectiveQuery,
+    featuredPublication.title,
+  );
+  const selectedTables = matchedTables.slice(0, 5);
+
+  for (const table of selectedTables) {
+    if (
+      !acc.tables.some(
+        (existing) => existing.id === table.id && existing.source === table.source,
+      )
+    ) {
+      acc.tables.push(table);
+    }
+  }
+
+  if (selectedTables.length > 0) {
+    if (!acc.toolsCalled.includes("read_publication_pdf")) {
+      acc.toolsCalled.push("read_publication_pdf");
+    }
+    addCitationUnique(acc, {
+      title: `${featuredPublication.title} (Indeks PDF, ${indexed.totalPages} hal.)`,
+      sourceType: "webapi",
+      resourceType: "publication",
+      domain: featuredPublication.domain ?? "0000",
+      domainName:
+        featuredPublication.domainName ?? acc.resolvedDomain?.domain_name,
+      period: `Indeks tabel PDF (${indexed.totalPages} hal.)`,
+      url: featuredPublication.officialUrl ?? featuredPublication.pdfUrl,
+      toolUsed: "read_publication_pdf",
+    });
+  }
+
+  return indexed.catalog.length > 0 ? indexed.catalog : undefined;
 }
 
 /**
@@ -2041,6 +2036,25 @@ async function runGeminiDataTableRecovery(
   }
 
   return false;
+}
+
+/**
+ * Removes generic standalone/parenthesized occurrences of "resmi" from assistant
+ * prose while preserving URLs and the official series title "Berita Resmi Statistik".
+ */
+export function stripGenericResmiWord(text: string): string {
+  return text
+    .replace(
+      /(https?:\/\/\S+)|(berita\s+resmi\s+statistik)|([ \t]*(?:\(\s*resmi\s*\)|\bresmi\b)[ \t]*)/gi,
+      (_match, url?: string, brs?: string, removed?: string) => {
+        if (url) return url;
+        if (brs) return brs;
+        return removed && /^[ \t]+/.test(removed) && /[ \t]+$/.test(removed) ? " " : "";
+      },
+    )
+    .replace(/(?<=\S)[ \t]{2,}/g, " ")
+    .replace(/(?<=\S)[ \t]+([.,;:!?])/g, "$1")
+    .trim();
 }
 
 export function stripGenericBpsLinks(text: string): string {
@@ -3151,11 +3165,7 @@ export function isFollowUpQuery(message: string, explicitTopic?: string): boolea
  * Strips trailing citation boilerplate and bounds prior assistant messages for lean Gemini context.
  */
 export function compactAssistantHistoryText(content: string): string {
-  const stripped = content
-    .replace(/\n{1,2}#{1,4}\s*Sumber(?:\s+Resmi)?\s+BPS[\s\S]*$/i, "")
-    .replace(/\n{1,2}(?:\*\*)?Sumber(?:\s+(?:Resmi\s+)?BPS)?(?:\*\*)?:[\s\S]*$/i, "")
-    .trim();
-  const base = stripped || content.trim();
+  const base = stripTrailingSourceSection(content) || content.trim();
   if (base.length <= MAX_ASSISTANT_HISTORY_CHARS) {
     return base;
   }
@@ -3173,6 +3183,7 @@ export interface ResolvedConversationContext {
   topicSwitched: boolean;
   recalledTopic?: RecentTopicMemory;
   comparisonPreviousDomain?: BpsDomain;
+  inheritedComparisonDomains?: BpsDomain[];
 }
 
 export interface ResolveConversationContextOptions {
@@ -3344,6 +3355,9 @@ function findRecalledTopic(
   const msgTokens = new Set(
     extractCoreRelevanceTokens(message).filter((t) => t.length >= 3),
   );
+  const msgConceptIds = new Set(
+    resolveBpsOntology(message).matches.map((m) => m.concept.id),
+  );
   for (const entry of recentTopics) {
     const topicLower = entry.topic.trim().toLowerCase();
     if (!topicLower) continue;
@@ -3353,6 +3367,12 @@ function findRecalledTopic(
     const topicTokens = extractCoreRelevanceTokens(entry.topic).filter((t) => t.length >= 3);
     if (topicTokens.length > 0 && topicTokens.every((tok) => msgTokens.has(tok))) {
       return entry;
+    }
+    if (msgConceptIds.size > 0) {
+      const entryOnt = resolveBpsOntology(entry.topic);
+      if (entryOnt.matches.some((m) => msgConceptIds.has(m.concept.id))) {
+        return entry;
+      }
     }
   }
   return undefined;
@@ -3438,10 +3458,16 @@ export function buildNextWorkingMemory(
     if (activeIndicators.length >= 5) break;
   }
 
+  const isSyntheticTableId = (id: string) => /^(?:banding|indicators|pdf)-/i.test(id);
   const recentTableIds = [
     ...new Set([
-      ...acc.tables.slice(0, 4).map((t) => String(t.id).slice(0, 80)),
-      ...(inheritTopicContext && prevMemory?.recentTableIds ? prevMemory.recentTableIds : []),
+      ...acc.tables
+        .slice(0, 4)
+        .map((t) => String(t.id).slice(0, 80))
+        .filter((id) => !isSyntheticTableId(id)),
+      ...(inheritTopicContext && prevMemory?.recentTableIds
+        ? prevMemory.recentTableIds.filter((id) => !isSyntheticTableId(id))
+        : []),
     ]),
   ]
     .filter(Boolean)
@@ -3614,12 +3640,16 @@ export async function resolveConversationContext(
       const prevRes = await resolveDomain(prevPrompt);
       const prevHasRegion =
         Boolean(prevRes.matchedTerm) || prevRes.domain.domain_id !== "all";
-      const prevTopicRaw = extractExplicitTopicKeyword(
-        prevPrompt,
-        prevRes.domain,
-        prevRes.matchedTerm,
-      );
+      const prevRegions = resolveAllLocalDomainsFromQuery(prevPrompt, 4);
       const prevOnt = resolveBpsOntology(prevPrompt);
+      const prevTopicRaw =
+        prevRegions.length >= 2
+          ? extractComparisonSpec(prevPrompt, prevOnt).cleanTopic
+          : extractExplicitTopicKeyword(
+              prevPrompt,
+              prevRes.domain,
+              prevRes.matchedTerm,
+            );
       const prevIsSubstantiveTopic =
         Boolean(prevTopicRaw) && !isTopicRefinementOnly(prevTopicRaw, prevOnt);
 
@@ -3833,6 +3863,31 @@ export async function resolveConversationContext(
     }
   }
 
+  // Preserve multi-region comparison across pure follow-ups (e.g. "Kalau tahun 2024?")
+  let inheritedComparisonDomains: BpsDomain[] | undefined;
+  if (
+    !hasExplicitRegionInCurrent &&
+    !topicSwitched &&
+    !recalledTopic &&
+    !isComparisonRequest &&
+    isFollowUp &&
+    memory?.comparisonDomainIds &&
+    memory.comparisonDomainIds.length >= 2
+  ) {
+    const resolvedComp = await Promise.all(
+      memory.comparisonDomainIds.map(async (id) => {
+        const res = await resolveDomain(id);
+        return res.domain.domain_id !== "all" ? res.domain : null;
+      }),
+    );
+    const validComp = resolvedComp.filter((d): d is BpsDomain => d !== null);
+    if (validComp.length >= 2) {
+      inheritedComparisonDomains = validComp;
+      domain = validComp[0]!;
+      inheritedRegion = true;
+    }
+  }
+
   return {
     domain,
     matchedTerm,
@@ -3844,6 +3899,7 @@ export async function resolveConversationContext(
     topicSwitched,
     ...(recalledTopic ? { recalledTopic } : {}),
     ...(comparisonPreviousDomain ? { comparisonPreviousDomain } : {}),
+    ...(inheritedComparisonDomains ? { inheritedComparisonDomains } : {}),
   };
 }
 
@@ -4191,7 +4247,14 @@ async function trySingleRegionMultiPeriodComparison(
 function mergeCrossTurnComparisonSpec(
   spec: ReturnType<typeof extractComparisonSpec>,
   previousDomain?: BpsDomain,
+  inheritedDomains?: BpsDomain[],
 ): ReturnType<typeof extractComparisonSpec> {
+  if (inheritedDomains && inheritedDomains.length >= 2 && spec.regions.length === 0) {
+    return {
+      ...spec,
+      regions: inheritedDomains.map((d) => ({ domain: d, matchedTerm: d.domain_name })),
+    };
+  }
   if (
     !previousDomain ||
     previousDomain.domain_id === "all" ||
@@ -4296,9 +4359,22 @@ async function correctComparisonPeriod(
   const spec = previousComparison(last, options?.memory);
   const acc = createAgentAccumulator();
   if (!spec) {
+    const preserved = options?.memory
+      ? (() => {
+          const {
+            comparisonDomainIds: _dropComp,
+            pendingData: _dropPending,
+            ...rest
+          } = options.memory;
+          void _dropComp;
+          void _dropPending;
+          return Object.keys(rest).length > 0 ? rest : undefined;
+        })()
+      : undefined;
     return {
       answer: "Indikator dan wilayah mana yang ingin Anda bandingkan pada periode yang sama?",
       mode: "fallback", tables: [], charts: [], resources: [], sources: [], toolsCalled: [],
+      ...(preserved ? { workingMemory: preserved } : {}),
     };
   }
   const topic = spec.cleanTopic;
@@ -4373,6 +4449,7 @@ async function runFallbackOrchestrator(
     previousTopic,
     topicSwitched,
     comparisonPreviousDomain,
+    inheritedComparisonDomains,
   } = await resolveConversationContext(effectiveQuery, history, options?.memory, {
     isComparison: skill?.command === "/banding",
   });
@@ -4416,11 +4493,14 @@ async function runFallbackOrchestrator(
   // Bridge layman phrases (e.g. "daya beli petani", "penyertaan modal tambah bruto")
   // into canonical BPS catalog keywords for clean Web API / Deep Search queries.
   const wantsComparison =
-    skill?.command === "/banding" || CROSS_TURN_COMPARISON_RE.test(topicQuery);
+    skill?.command === "/banding" ||
+    CROSS_TURN_COMPARISON_RE.test(topicQuery) ||
+    Boolean(inheritedComparisonDomains && inheritedComparisonDomains.length >= 2);
   const comparisonSpec = wantsComparison
     ? mergeCrossTurnComparisonSpec(
         extractComparisonSpec(topicQuery, ontologyRes, keyword),
         comparisonPreviousDomain,
+        inheritedComparisonDomains,
       )
     : undefined;
   const comparisonRegions = comparisonSpec && comparisonSpec.regions.length >= 2
@@ -5023,7 +5103,7 @@ async function runFallbackOrchestrator(
 
   let pdfTableCatalog: BpsPdfTableCatalogItem[] | undefined;
   if (featuredPublication?.pdfUrl) {
-    pdfTableCatalog = await autoExtractMatchedPublicationTables({
+    pdfTableCatalog = lookupOrQueuePublicationIndex({
       featuredPublication,
       effectiveQuery,
       acc,
@@ -5051,6 +5131,8 @@ async function runFallbackOrchestrator(
   if (shouldEscalatePdf) {
     interface PdfCandidate {
       pdfUrl: string;
+      officialUrl?: string;
+      pubId?: string;
       title: string;
       resourceType: "publication" | "pressrelease";
       domain: string;
@@ -5061,6 +5143,8 @@ async function runFallbackOrchestrator(
     if (newestPubWithPdf?.pdf) {
       pdfCandidates.push({
         pdfUrl: newestPubWithPdf.pdf,
+        officialUrl: newestPubWithPdf.officialUrl,
+        pubId: newestPubWithPdf.pub_id,
         title: newestPubWithPdf.title,
         resourceType: "publication",
         domain: newestPubWithPdf.domain ?? webApiDomain,
@@ -5076,6 +5160,8 @@ async function runFallbackOrchestrator(
       if (detail?.pdf) {
         pdfCandidates.push({
           pdfUrl: detail.pdf,
+          officialUrl: detail.officialUrl,
+          pubId: detail.pub_id ?? deepPubHits[0].id,
           title: detail.title || deepPubHits[0].title || "Publikasi BPS",
           resourceType: "publication",
           domain: detail.domain ?? pubDetailDomain,
@@ -5095,6 +5181,8 @@ async function runFallbackOrchestrator(
     if (newestRelevantBrs?.pdf) {
       pdfCandidates.push({
         pdfUrl: newestRelevantBrs.pdf,
+        officialUrl: newestRelevantBrs.officialUrl,
+        pubId: newestRelevantBrs.brs_id,
         title: newestRelevantBrs.title,
         resourceType: "pressrelease",
         domain: newestRelevantBrs.domain ?? webApiDomain,
@@ -5103,51 +5191,52 @@ async function runFallbackOrchestrator(
 
     const selectedPdfCandidates = pdfCandidates.slice(0, 2);
     if (selectedPdfCandidates.length > 0) {
-      acc.toolsCalled.push("read_publication_pdf");
       const pdfQuery =
         inheritedTopic && keyword
           ? `${keyword} ${topicQuery}`.trim()
           : topicQuery;
 
-      const pdfSettled = await Promise.allSettled(
-        selectedPdfCandidates.map(async (cand) => {
-          const pdfRes = await extractTableFromPublicationPdf({
+      // Never download/extract PDFs in the main chat flow: serve from pre-index or enqueue in background
+      for (const cand of selectedPdfCandidates) {
+        const keyInput = {
+          officialUrl: cand.officialUrl,
+          pubId: cand.pubId,
+          pdfUrl: cand.pdfUrl,
+        };
+        const indexed = getIndexedPdfTables(keyInput);
+        if (!indexed) {
+          enqueuePdfTablePreindex({
+            ...keyInput,
             pdfUrl: cand.pdfUrl,
             pubTitle: cand.title,
             query: pdfQuery,
             domain: cand.domain,
             domainName: domain.domain_name,
-            officialUrl: cand.pdfUrl,
-            maxPages: 6,
           });
-          return { cand, pdfRes };
-        }),
-      );
-
-      for (const item of pdfSettled) {
-        if (item.status !== "fulfilled") continue;
-        const { cand, pdfRes } = item.value;
-        for (const t of pdfRes.tables) {
+          continue;
+        }
+        const matched = filterIndexedTablesByQuery(indexed.tables, pdfQuery, cand.title);
+        const picked = matched.slice(0, 3);
+        if (picked.length > 0 && !acc.toolsCalled.includes("read_publication_pdf")) {
+          acc.toolsCalled.push("read_publication_pdf");
+        }
+        for (const t of picked) {
           if (!acc.tables.some((existing) => existing.id === t.id && existing.source === t.source)) {
             acc.tables.push(t);
           }
         }
-        if (pdfRes.tables.length === 0 && pdfRes.excerpts.length > 0) {
-          pdfNoteSummary += `\n\n### Cuplikan Publikasi PDF (${cand.title})\n${pdfRes.excerpts
-            .slice(0, 2)
-            .map((e) => `- **Hal. ${e.page}:** ${e.excerpt.slice(0, 260)}...`)
-            .join("\n")}`;
+        if (picked.length > 0) {
+          addCitationUnique(acc, {
+            title: `${cand.title} (Indeks PDF, ${indexed.totalPages} hal.)`,
+            sourceType: "webapi",
+            resourceType: cand.resourceType,
+            domain: cand.domain,
+            domainName: domain.domain_name,
+            period: `Indeks tabel PDF (${indexed.totalPages} hal.)`,
+            url: indexed.officialUrl || cand.pdfUrl,
+            toolUsed: "read_publication_pdf",
+          });
         }
-        addCitationUnique(acc, {
-          title: `${cand.title} (Hal. PDF ${pdfRes.matchedPageNumbers.join(", ") || "1"})`,
-          sourceType: "webapi",
-          resourceType: cand.resourceType,
-          domain: cand.domain,
-          domainName: domain.domain_name,
-          period: `Hal. ${pdfRes.matchedPageNumbers.join(", ")} dari ${pdfRes.totalPages}`,
-          url: cand.pdfUrl,
-          toolUsed: "read_publication_pdf",
-        });
       }
     }
   }
@@ -5901,9 +5990,15 @@ async function runGeminiOrchestrator(
     ctx.inheritedTopic ? ctx.keyword : undefined,
   );
   const wantsComparison =
-    skill?.command === "/banding" || CROSS_TURN_COMPARISON_RE.test(topicQuery);
+    skill?.command === "/banding" ||
+    CROSS_TURN_COMPARISON_RE.test(topicQuery) ||
+    Boolean(ctx.inheritedComparisonDomains && ctx.inheritedComparisonDomains.length >= 2);
   const comparisonSpec = wantsComparison
-    ? mergeCrossTurnComparisonSpec(rawComparisonSpec, ctx.comparisonPreviousDomain)
+    ? mergeCrossTurnComparisonSpec(
+        rawComparisonSpec,
+        ctx.comparisonPreviousDomain,
+        ctx.inheritedComparisonDomains,
+      )
     : rawComparisonSpec;
   const isMultiRegionComparison = comparisonSpec.regions.length >= 2;
 
@@ -6242,13 +6337,7 @@ async function runGeminiOrchestrator(
   }
 
   if (finalText) {
-    finalText = stripGenericBpsLinks(finalText)
-      .replace(
-        /(https?:\/\/\S+)|([ \t]*(?<!berita\s)\bresmi\b(?!\s+statistik))/gi,
-        (match, url: string | undefined) => (url ? url : ""),
-      )
-      .replace(/(?<=\S)[ \t]+([.,;:!?])/g, "$1")
-      .trim();
+    finalText = stripGenericResmiWord(stripGenericBpsLinks(finalText));
   }
 
   const rawExtractedKw =
@@ -6372,7 +6461,7 @@ async function runGeminiOrchestrator(
     : null;
 
   const pdfTableCatalog = featuredPublication
-    ? await autoExtractMatchedPublicationTables({
+    ? lookupOrQueuePublicationIndex({
         featuredPublication,
         effectiveQuery: topicQuery,
         acc,
@@ -6528,8 +6617,12 @@ export async function runBpsDataAgent(
     : undefined;
   const guide = guideDataRequest(message, options?.memory, resolvedPendingDomain);
   if (guide && typeof guide !== "string") return guide;
+  const guidePreservedMemory =
+    guide && options?.memory?.recentTopics?.length
+      ? { recentTopics: options.memory.recentTopics }
+      : null;
   const result = await withSearchHealth(() => guide
-    ? runAgent(guide, [], { ...options, memory: null })
+    ? runAgent(guide, [], { ...options, memory: guidePreservedMemory })
     : runAgent(message, history, options));
   if (result.workingMemory && !guide && options?.memory?.pendingData) {
     const { pendingData: _pending, ...rest } = result.workingMemory;

@@ -639,7 +639,7 @@ export async function extractPdfRelevantPages(
   maxPages = 6
 ): Promise<PdfRelevantPagesResult> {
   if (!isAllowedBpsPdfUrl(pdfUrl)) {
-    throw new Error("URL PDF harus berasal dari domain resmi *.bps.go.id.");
+    throw new Error("URL PDF harus berasal dari domain *.bps.go.id.");
   }
 
   const { bytes, pages } = await fetchAndCachePdf(pdfUrl);
@@ -716,6 +716,47 @@ function isSectionHeadingLine(line: string): boolean {
   return letters.length >= 4 && trimmed === trimmed.toUpperCase();
 }
 
+const TOC_SPACE_PAGE_TAIL_RE = /\s+(\d{1,3})\s*$/;
+
+function isTocNoiseOrUrlLine(line: string): boolean {
+  return (
+    /https?:\/\//i.test(line) ||
+    /\bbps\.go\.id\b/i.test(line) ||
+    /^(?:badan\s+pusat\s+statistik|katalog|nomor\s+publikasi|issn|isbn|ukuran\s+buku|jumlah\s+halaman)/i.test(
+      line,
+    )
+  );
+}
+
+function extractTocTrailingPageNumber(
+  text: string,
+  maxPage: number,
+): { titlePrefix: string; printedPage: number } | null {
+  const leaderMatch = TOC_PAGE_NUMBER_TAIL_RE.exec(text);
+  if (leaderMatch) {
+    const page = Number.parseInt(leaderMatch[1], 10);
+    if (page >= 1 && page <= 2000) {
+      return { titlePrefix: text.slice(0, leaderMatch.index).trim(), printedPage: page };
+    }
+  }
+  const spaceMatch = TOC_SPACE_PAGE_TAIL_RE.exec(text);
+  if (spaceMatch) {
+    const prefix = text.slice(0, spaceMatch.index).trim();
+    const page = Number.parseInt(spaceMatch[1], 10);
+    // Reject bare prefixes, trailing year-less numbers with punctuation, or out-of-range values
+    if (
+      prefix.length >= 6 &&
+      page >= 1 &&
+      page <= maxPage &&
+      /[a-zA-Z0-9)]$/.test(prefix) &&
+      !/(?:tahun|hal(?:aman)?|bab|tabel|gambar|no\.?|ke-?)$/i.test(prefix)
+    ) {
+      return { titlePrefix: prefix, printedPage: page };
+    }
+  }
+  return null;
+}
+
 /**
  * Extracts a structured catalog of tables (number, title, section, printedPage, pdfPage)
  * by parsing "Daftar Tabel" TOC pages and verifying against direct table pages in the PDF.
@@ -742,7 +783,7 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
     const numericCount = pageText.match(/\b\d+(?:[.,]\d+)?%?\b/g)?.length ?? 0;
     if (!hasColumnMarker && numericCount < 10) continue;
 
-    for (let li = 0; li < Math.min(8, lines.length); li++) {
+    for (let li = 0; li < Math.min(40, lines.length); li++) {
       const m = TABLE_TITLE_START_RE.exec(lines[li]);
       if (!m) continue;
       const num = m[1].trim();
@@ -750,6 +791,7 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
       for (let j = li + 1; j < Math.min(li + 4, lines.length); j++) {
         const nextLine = lines[j];
         if (
+          isTocNoiseOrUrlLine(nextLine) ||
           COLUMN_MARKER_LINE_RE.test(nextLine) ||
           /^(?:provinsi|karakteristik|wilayah|kabupaten|kota|tahun|bulan|kelompok|umur|uraian|jenis|no\.?|kode)\b/i.test(
             nextLine,
@@ -764,9 +806,13 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
           break;
         }
       }
-      const fullTitle = titleParts.join(" ").replace(/\s+/g, " ").trim();
+      const fullTitle = titleParts
+        .join(" ")
+        .replace(/[,;:\s]+$/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
       const normNum = num.toLowerCase();
-      if (!directByNumber.has(normNum)) {
+      if (fullTitle && !directByNumber.has(normNum)) {
         directByNumber.set(normNum, { pdfPage: i + 1, title: fullTitle });
         directItems.push({
           number: num,
@@ -835,15 +881,16 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
       const title = activeTitleParts
         .join(" ")
         .replace(/(?:\.{2,}|…{2,}|(?:\.\s){2,})\s*$/g, "")
+        .replace(/[,;:\s]+$/g, "")
         .replace(/\s+/g, " ")
         .trim();
-      if (title) {
+      if (title && !isTocNoiseOrUrlLine(title)) {
         tocEntries.push({
           number: activeNum,
           title,
           ...(currentSection ? { section: currentSection } : {}),
           ...(printedPage !== undefined ? { printedPage } : {}),
-          pdfPage: printedPage ?? 1,
+          pdfPage: printedPage ?? 0,
         });
       }
       activeNum = null;
@@ -851,7 +898,10 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
     };
 
     for (const line of lines) {
-      if (isPageFooterOrNoiseLine(line)) continue;
+      if (isPageFooterOrNoiseLine(line) || isTocNoiseOrUrlLine(line)) {
+        flushEntry();
+        continue;
+      }
       if (/\b(?:daftar\s+gambar|petunjuk\s+teknis)\b/i.test(line)) {
         flushEntry();
         inTableToc = false;
@@ -868,10 +918,10 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
         flushEntry();
         activeNum = startMatch[1].trim();
         const rest = startMatch[2].trim();
-        const pageMatch = TOC_PAGE_NUMBER_TAIL_RE.exec(rest);
-        if (pageMatch) {
-          activeTitleParts.push(rest.slice(0, pageMatch.index).trim());
-          flushEntry(Number.parseInt(pageMatch[1], 10));
+        const tailPage = extractTocTrailingPageNumber(rest, pages.length);
+        if (tailPage) {
+          if (tailPage.titlePrefix) activeTitleParts.push(tailPage.titlePrefix);
+          flushEntry(tailPage.printedPage);
         } else {
           activeTitleParts.push(rest);
         }
@@ -879,11 +929,14 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
       }
 
       if (activeNum) {
-        const pageMatch = TOC_PAGE_NUMBER_TAIL_RE.exec(line);
-        if (pageMatch) {
-          const prefix = line.slice(0, pageMatch.index).trim();
-          if (prefix) activeTitleParts.push(prefix);
-          flushEntry(Number.parseInt(pageMatch[1], 10));
+        if (activeTitleParts.length >= 4) {
+          flushEntry();
+          continue;
+        }
+        const tailPage = extractTocTrailingPageNumber(line, pages.length);
+        if (tailPage) {
+          if (tailPage.titlePrefix) activeTitleParts.push(tailPage.titlePrefix);
+          flushEntry(tailPage.printedPage);
         } else {
           activeTitleParts.push(line);
         }
@@ -924,9 +977,15 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
         ? Math.min(pages.length, Math.max(1, entry.printedPage + calibratedOffset))
         : entry.pdfPage);
 
+    // Drop TOC entries whose target page could not be resolved instead of pointing to cover page 1
+    if (!estimatedPage || estimatedPage < 1 || (!directHit && entry.printedPage === undefined)) {
+      continue;
+    }
+
     if (normNum) seenNumbers.add(normNum);
     resolved.push({
       ...entry,
+      title: directHit?.title && directHit.title.length >= 6 ? directHit.title : entry.title,
       pdfPage: estimatedPage,
     });
   }
@@ -1466,7 +1525,7 @@ export async function extractTableFromPublicationPdf(options: {
   } = options;
 
   if (!isAllowedBpsPdfUrl(pdfUrl)) {
-    throw new Error("URL PDF harus berasal dari domain resmi *.bps.go.id.");
+    throw new Error("URL PDF harus berasal dari domain *.bps.go.id.");
   }
 
   const { bytes, pages } = await fetchAndCachePdf(pdfUrl);
@@ -1754,6 +1813,7 @@ export async function extractPublicationCatalogAndPrimaryTables(options: {
   officialUrl?: string;
   maxTables?: number;
   extractAll?: boolean;
+  skipGeminiFallback?: boolean;
 }): Promise<PdfCatalogExtractionOutput> {
   const {
     pdfUrl,
@@ -1765,10 +1825,11 @@ export async function extractPublicationCatalogAndPrimaryTables(options: {
     officialUrl,
     maxTables = 3,
     extractAll = false,
+    skipGeminiFallback = false,
   } = options;
 
   if (!isAllowedBpsPdfUrl(pdfUrl)) {
-    throw new Error("URL PDF harus berasal dari domain resmi *.bps.go.id.");
+    throw new Error("URL PDF harus berasal dari domain *.bps.go.id.");
   }
 
   const { pages } = await fetchAndCachePdf(pdfUrl, cacheKey);
@@ -1827,7 +1888,15 @@ export async function extractPublicationCatalogAndPrimaryTables(options: {
           totalPages: pages.length,
           excerpts,
         }
-      : await extractTableFromPublicationPdf({
+      : skipGeminiFallback
+        ? {
+            summary: `Ditemukan ${catalog.length} entri katalog tabel pada publikasi PDF "${pubTitle}".`,
+            tables: [],
+            matchedPageNumbers,
+            totalPages: pages.length,
+            excerpts,
+          }
+        : await extractTableFromPublicationPdf({
           pdfUrl,
           pubTitle,
           query: chosen.map((c) => c.title).join("; ") || query,

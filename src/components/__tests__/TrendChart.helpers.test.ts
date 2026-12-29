@@ -6,6 +6,7 @@ import {
 import {
   formatAxisTickValue,
   formatChartCsv,
+  getChartSeriesColorVar,
   transformChartData,
 } from "../TrendChart.helpers";
 
@@ -92,5 +93,18 @@ describe("TrendChart controls & export helpers", () => {
     expect(map.size).toBe(4);
     expect(map.get("97")?.rank).toBe(1);
     expect(map.get("31")?.rank).toBe(4);
+  });
+
+  it("maps plotted series and exported legend to the same adaptive CSS var even with legacy series.color hexes", () => {
+    const legacySeriesKeys = [
+      { key: "s_1", label: "Kota", color: "#003c80" },
+      { key: "s_2", label: "Desa", color: "#e27303" },
+      { key: "s_3", label: "Kota+Desa", color: "#5dab2c" },
+    ];
+    expect(getChartSeriesColorVar(legacySeriesKeys, "s_1", 0)).toBe("var(--chart-1)");
+    expect(getChartSeriesColorVar(legacySeriesKeys, "s_2", 1)).toBe("var(--chart-2)");
+    expect(getChartSeriesColorVar(legacySeriesKeys, "s_3", 2)).toBe("var(--chart-3)");
+    // Preserves original slot color when earlier series are toggled off
+    expect(getChartSeriesColorVar(legacySeriesKeys, "s_3", 0)).toBe("var(--chart-3)");
   });
 });

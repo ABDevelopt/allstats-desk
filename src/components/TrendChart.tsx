@@ -45,8 +45,10 @@ import {
   IndonesiaChoroplethMap,
 } from "./IndonesiaChoroplethMap";
 import {
+  BPS_SERIES_VARS,
   formatAxisTickValue,
   formatChartCsv,
+  getChartSeriesColorVar,
   transformChartData,
   type ChartLimitOption,
   type ChartSortOrder,
@@ -58,13 +60,6 @@ interface TrendChartProps {
   charts: BpsChartSeries[];
   tables?: BpsTableResult[];
 }
-
-const BPS_SERIES_VARS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-];
 
 function stripHtmlTags(text: string): string {
   return text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -506,13 +501,11 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     // Render crisp legend below chart for currently active series
     const colWidth = Math.floor(chartWidth / Math.min(3, Math.max(1, visibleSeries.length)));
     visibleSeries.forEach((series, idx) => {
-      const originalIdx = activeChart.seriesKeys.findIndex((s) => s.key === series.key);
-      const colorIdx = originalIdx >= 0 ? originalIdx : idx;
       const col = idx % 3;
       const row = Math.floor(idx / 3);
       const lx = padLeft + col * colWidth;
       const ly = headerHeight + chartHeight + 16 + row * 22;
-      const color = resolveCssVar(series.color || BPS_SERIES_VARS[colorIdx % BPS_SERIES_VARS.length]);
+      const color = resolveCssVar(getSeriesColor(series.key, idx));
 
       const dot = document.createElementNS(ns, "rect");
       dot.setAttribute("x", String(lx));
@@ -640,10 +633,8 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     ...(supportsProvinceMap ? [{ id: "map" as const, label: "Peta", Icon: MapIcon }] : []),
   ];
 
-  const getSeriesColor = (seriesKey: string, fallbackIdx: number) => {
-    const idx = activeChart.seriesKeys.findIndex((s) => s.key === seriesKey);
-    return BPS_SERIES_VARS[(idx >= 0 ? idx : fallbackIdx) % BPS_SERIES_VARS.length];
-  };
+  const getSeriesColor = (seriesKey: string, fallbackIdx: number) =>
+    getChartSeriesColorVar(activeChart.seriesKeys, seriesKey, fallbackIdx);
 
   const renderInteractiveLegend = () => {
     if (activeChart.seriesKeys.length === 0) return null;

@@ -393,19 +393,12 @@ export function ChatHistorySidebar({
       {/* Desktop permanent left sidebar: expands to 256px or collapses into slim 56px vertical icon rail */}
       <aside
         aria-label="Sidebar riwayat percakapan"
-        className={`hidden h-full shrink-0 overflow-hidden border-r border-slate-200/80 bg-[var(--bg-surface)] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:border-slate-800 lg:flex lg:flex-col ${
+        className={`hidden h-full shrink-0 overflow-hidden border-r border-neutral-200/80 bg-[var(--bg-surface)] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:border-neutral-700/75 lg:flex lg:flex-col ${
           isDesktopHidden ? "w-[56px]" : "w-[256px]"
         }`}
       >
         {isDesktopHidden ? (
           <div className="flex h-full w-[56px] flex-col items-center gap-1 py-2.5 text-[var(--text-primary)]">
-            <div
-              title="Allstats Desk"
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center"
-            >
-              <AllstatsMark aria-hidden="true" className="h-6 w-auto" />
-            </div>
-
             {onShowDesktopSidebar && (
               <button
                 type="button"
@@ -417,6 +410,13 @@ export function ChatHistorySidebar({
                 <PanelLeft className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
+
+            <div
+              title="Allstats Desk"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center"
+            >
+              <AllstatsMark aria-hidden="true" className="h-6 w-auto" />
+            </div>
 
             <div aria-hidden="true" className="my-0.5 h-px w-6 bg-[var(--border-subtle)]" />
 
@@ -471,7 +471,7 @@ export function ChatHistorySidebar({
         <div
           aria-hidden="true"
           onClick={onCloseMobile}
-          className="absolute inset-0 bg-slate-950/45 backdrop-blur-[1px]"
+          className="absolute inset-0 bg-neutral-950/45 backdrop-blur-[1px]"
         />
         <aside
           className={`relative z-10 flex h-full w-[min(86vw,300px)] flex-col shadow-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${

@@ -11,7 +11,7 @@ import {
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Maximize2, Minimize2, Pause, Play } from "lucide-react";
-import { BTN_NEUTRAL, FOCUS } from "@/lib/ui/styles";
+import { BTN_NEUTRAL_BORDERLESS, FOCUS } from "@/lib/ui/styles";
 
 export interface Graph3DNode {
   id: string;
@@ -1101,7 +1101,7 @@ export function OntologyGraph3D({
       />
 
       {isFullscreen && selectedLabel && (
-        <div className="pointer-events-none absolute left-4 top-4 z-20 max-w-[calc(100%-5rem)] rounded-[12px] border border-slate-200/80 bg-[var(--bg-surface)]/90 px-4 py-2.5 backdrop-blur-md dark:border-slate-800">
+        <div className="pointer-events-none absolute left-4 top-4 z-20 max-w-[calc(100%-5rem)] rounded-[12px] bg-[var(--bg-elevated)]/90 px-4 py-2.5 backdrop-blur-md">
           <p className="text-[11px] font-medium text-[var(--text-secondary)]">Konsep terpilih</p>
           <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
             {selectedLabel}
@@ -1120,7 +1120,7 @@ export function OntologyGraph3D({
           onClick={() => void toggleFullscreen()}
           aria-label={isFullscreen ? "Keluar layar penuh" : "Tampilkan layar penuh"}
           title={isFullscreen ? "Keluar layar penuh (Esc)" : "Layar penuh (F)"}
-          className={`${BTN_NEUTRAL} w-11 !px-0`}
+          className={`${BTN_NEUTRAL_BORDERLESS} w-11 !px-0`}
         >
           {isFullscreen ? (
             <Minimize2 className="h-4 w-4" aria-hidden="true" />
@@ -1132,7 +1132,7 @@ export function OntologyGraph3D({
           type="button"
           onClick={() => zoomBy(0.82)}
           aria-label="Perbesar"
-          className={`${BTN_NEUTRAL} w-11 !px-0 text-base`}
+          className={`${BTN_NEUTRAL_BORDERLESS} w-11 !px-0 text-base`}
         >
           +
         </button>
@@ -1140,7 +1140,7 @@ export function OntologyGraph3D({
           type="button"
           onClick={() => zoomBy(1.22)}
           aria-label="Perkecil"
-          className={`${BTN_NEUTRAL} w-11 !px-0 text-base`}
+          className={`${BTN_NEUTRAL_BORDERLESS} w-11 !px-0 text-base`}
         >
           -
         </button>
@@ -1148,7 +1148,7 @@ export function OntologyGraph3D({
           type="button"
           onClick={() => fitCamera(false)}
           aria-label="Pas-kan kamera graf 3D"
-          className={`${BTN_NEUTRAL} w-11 !px-0`}
+          className={`${BTN_NEUTRAL_BORDERLESS} w-11 !px-0`}
         >
           Pas
         </button>
@@ -1158,7 +1158,7 @@ export function OntologyGraph3D({
           onClick={() => setAutoRotate((v) => !v)}
           aria-label={autoRotate ? "Jeda rotasi otomatis" : "Putar graf otomatis"}
           title={autoRotate ? "Jeda rotasi otomatis" : "Putar graf otomatis"}
-          className={`${BTN_NEUTRAL} w-11 !px-0`}
+          className={`${BTN_NEUTRAL_BORDERLESS} w-11 !px-0`}
         >
           {autoRotate ? (
             <Pause className="h-4 w-4" aria-hidden="true" />

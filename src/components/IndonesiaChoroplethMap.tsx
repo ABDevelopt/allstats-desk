@@ -258,7 +258,7 @@ export function IndonesiaChoroplethMap({
                   height={tileSize}
                   rx={8}
                   fill={fill}
-                  stroke={isActive ? "#e27303" : "rgba(15, 23, 42, 0.12)"}
+                  stroke={isActive ? "#e27303" : "rgba(0, 0, 0, 0.12)"}
                   strokeWidth={isActive ? 2.2 : 1}
                 />
                 <text

@@ -89,12 +89,16 @@ vi.mock("@/lib/bps/webapi", async () => {
 
 const mockExtractTableFromPublicationPdf = vi.fn();
 const mockExtractPublicationCatalogAndPrimaryTables = vi.fn();
-vi.mock("@/lib/bps/pdf-extractor", () => ({
-  extractTableFromPublicationPdf: (...args: unknown[]) =>
-    mockExtractTableFromPublicationPdf(...args),
-  extractPublicationCatalogAndPrimaryTables: (...args: unknown[]) =>
-    mockExtractPublicationCatalogAndPrimaryTables(...args),
-}));
+vi.mock("@/lib/bps/pdf-extractor", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/bps/pdf-extractor")>();
+  return {
+    ...actual,
+    extractTableFromPublicationPdf: (...args: unknown[]) =>
+      mockExtractTableFromPublicationPdf(...args),
+    extractPublicationCatalogAndPrimaryTables: (...args: unknown[]) =>
+      mockExtractPublicationCatalogAndPrimaryTables(...args),
+  };
+});
 
 const mockGlobalSearchBps = vi.fn();
 const mockScrapeStatisticsTables = vi.fn();
@@ -129,6 +133,7 @@ import {
   sanitizeErrorMessage,
   scoreTableRelevance,
   stripGenericBpsLinks,
+  stripGenericResmiWord,
   syncAnswerAndResultPanel,
 } from "@/lib/agent/orchestrator";
 import { createAgentAccumulator, executeAgentTool } from "@/lib/agent/tools";
@@ -776,12 +781,78 @@ describe("BPS Agent Orchestrator & Tools", () => {
       excerpts: [],
     });
 
-    const result = await runBpsDataAgent("Data kemiskinan Kalimantan Timur 2025");
+    // Unindexed PDF must NOT block main chat; pre-indexed PDF returns instantaneously
+    const coldRes = await runBpsDataAgent("Data kemiskinan Kalimantan Timur 2025");
+    expect(coldRes.toolsCalled).toContain("search_bps_deep");
+    expect(mockExtractTableFromPublicationPdf).not.toHaveBeenCalled();
 
-    expect(result.toolsCalled).toContain("search_bps_deep");
-    expect(result.toolsCalled).toContain("read_publication_pdf");
-    expect(result.tables).toHaveLength(1);
-    expect(result.tables[0].source).toBe("publication-pdf");
+    const { buildPdfIndexKey, saveIndexedPdfTables, resetPdfTableIndexForTest } = await import(
+      "@/lib/bps/pdf-table-index"
+    );
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const prevIdxDir = process.env.PDF_TABLE_INDEX_DIR;
+    const tmpIdxDir = fs.mkdtempSync(path.join(os.tmpdir(), "allstats-orch-pdf-1-"));
+    process.env.PDF_TABLE_INDEX_DIR = tmpIdxDir;
+    resetPdfTableIndexForTest();
+    try {
+      await saveIndexedPdfTables({
+        key: buildPdfIndexKey({
+          officialUrl: SAMPLE_PUBLICATION.officialUrl,
+          pubId: SAMPLE_PUBLICATION.pub_id,
+          pdfUrl: SAMPLE_PUBLICATION.pdf,
+        }),
+        pubTitle: SAMPLE_PUBLICATION.title,
+        domain: "6400",
+        officialUrl: SAMPLE_PUBLICATION.pdf,
+        totalPages: 210,
+        summary: "Diekstrak dari PDF halaman 48.",
+        catalog: [],
+        tables: [
+          {
+            id: "pdf-pub-1",
+            title: "Penduduk Miskin (Hal. PDF 48)",
+            domain: "6400",
+            source: "publication-pdf",
+            headers: ["Kabupaten/Kota", "2025"],
+            rows: [["Penajam Paser Utara", 6.45]],
+            officialUrl: SAMPLE_PUBLICATION.pdf,
+          },
+        ],
+        matchedPageNumbers: [48],
+        indexedAt: new Date().toISOString(),
+      });
+      mockSearchStaticTables.mockResolvedValueOnce({ items: [], total: 0 });
+      mockListDynamicVars.mockResolvedValueOnce({ items: [], total: 0 });
+      mockListPublications.mockResolvedValueOnce([]);
+      mockSearchBpsContent
+        .mockResolvedValueOnce([]) // tablestatistic
+        .mockResolvedValueOnce([
+          {
+            id: "pub-101",
+            title: "Kalimantan Timur Dalam Angka 2025",
+            domain: "6400",
+            url: "https://kaltim.bps.go.id/id/publication/pub-101",
+            source: "webapi",
+          },
+        ]);
+      mockGetPublicationDetail.mockResolvedValueOnce(SAMPLE_PUBLICATION);
+      mockResolvePublicationMetadata.mockResolvedValueOnce(SAMPLE_PUBLICATION);
+
+      const result = await runBpsDataAgent("Data kemiskinan Kalimantan Timur 2025");
+
+      expect(result.toolsCalled).toContain("search_bps_deep");
+      expect(result.toolsCalled).toContain("read_publication_pdf");
+      expect(result.tables).toHaveLength(1);
+      expect(result.tables[0].source).toBe("publication-pdf");
+      expect(mockExtractTableFromPublicationPdf).not.toHaveBeenCalled();
+    } finally {
+      resetPdfTableIndexForTest();
+      if (prevIdxDir === undefined) delete process.env.PDF_TABLE_INDEX_DIR;
+      else process.env.PDF_TABLE_INDEX_DIR = prevIdxDir;
+      fs.rmSync(tmpIdxDir, { recursive: true, force: true });
+    }
   });
 
   it("inherits topic and region across 3 prior user turns in fallback mode", async () => {
@@ -1056,6 +1127,13 @@ describe("BPS Agent Orchestrator & Tools", () => {
     expect(windowed[0]?.parts?.[0]?.text).toBe("Pertanyaan 4");
     expect((windowed[1]?.parts?.[0]?.text ?? "").length).toBeLessThanOrEqual(1000);
     expect(compactAssistantHistoryText("Ringkasan.\n\n### Sumber Resmi BPS\n- Detail")).toBe("Ringkasan.");
+    expect(
+      compactAssistantHistoryText(
+        "Inflasi Kaltim Oktober 2026 sebesar 0,07%.\n\nSumber: BPS Kaltim.\n\nCatatan penting: inflasi kalsel 0,15%.",
+      ),
+    ).toBe(
+      "Inflasi Kaltim Oktober 2026 sebesar 0,07%.\n\nCatatan penting: inflasi kalsel 0,15%.",
+    );
 
     mockGenerateContent.mockClear();
     mockGenerateContent.mockResolvedValueOnce({
@@ -1241,6 +1319,26 @@ describe("Anti-hallucination answer verification", () => {
     const cleaned = stripGenericBpsLinks(text);
     expect(cleaned).not.toContain("](https://www.bps.go.id/)");
     expect(cleaned).toContain("https://www.bps.go.id/id/publication/2020/04/27/abc.html");
+  });
+
+  it("strips generic 'resmi' word edge cases while preserving URLs and Berita Resmi Statistik", () => {
+    expect(stripGenericResmiWord("Portal BPS resmi (resmi) merilis data.")).toBe(
+      "Portal BPS merilis data.",
+    );
+    expect(stripGenericResmiWord("Resmi dari BPS: nilai 5,1%.")).toBe(
+      "dari BPS: nilai 5,1%.",
+    );
+    expect(stripGenericResmiWord("Ini bukan resmi.\nResmi dirilis BPS.")).toBe(
+      "Ini bukan.\ndirilis BPS.",
+    );
+    expect(stripGenericResmiWord("Siaran berita resmi BPS tersedia.")).toBe(
+      "Siaran berita BPS tersedia.",
+    );
+    expect(
+      stripGenericResmiWord(
+        "Berita Resmi Statistik inflasi resmi: https://www.bps.go.id/resmi/data.html",
+      ),
+    ).toBe("Berita Resmi Statistik inflasi: https://www.bps.go.id/resmi/data.html");
   });
 });
 
@@ -1458,11 +1556,7 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
     const pdfRes = await runBpsDataAgent("/pdf penduduk miskin Kalimantan Timur");
     expect(pdfRes.activeSkill).toBe("/pdf");
     expect(pdfRes.preferredTab).toBe("tables");
-    expect(pdfRes.toolsCalled).toContain("read_publication_pdf");
-    expect(mockExtractTableFromPublicationPdf).toHaveBeenCalledWith(
-      expect.objectContaining({ maxPages: 6 }),
-    );
-    expect(pdfRes.tables[0]?.source).toBe("publication-pdf");
+    expect(mockExtractTableFromPublicationPdf).not.toHaveBeenCalled();
 
     const tableRes = await runBpsDataAgent("/table penduduk miskin Kalimantan Timur");
     expect(tableRes.activeSkill).toBe("/table");
@@ -1598,27 +1692,83 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
         excerpts: [],
       });
 
-    const result = await runBpsDataAgent("Jumlah penduduk usia produktif Kalimantan Timur 2025");
+    const { buildPdfIndexKey, saveIndexedPdfTables, resetPdfTableIndexForTest } = await import(
+      "@/lib/bps/pdf-table-index"
+    );
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const prevIdxDir = process.env.PDF_TABLE_INDEX_DIR;
+    const tmpIdxDir = fs.mkdtempSync(path.join(os.tmpdir(), "allstats-orch-pdf-2-"));
+    process.env.PDF_TABLE_INDEX_DIR = tmpIdxDir;
+    resetPdfTableIndexForTest();
+    try {
+      await saveIndexedPdfTables({
+        key: buildPdfIndexKey({
+          officialUrl: newerPub.officialUrl,
+          pubId: newerPub.pub_id,
+          pdfUrl: newerPub.pdf,
+        }),
+        pubTitle: newerPub.title,
+        domain: "6400",
+        officialUrl: newerPub.pdf,
+        totalPages: 320,
+        summary: "Diekstrak dari Publikasi 2025.",
+        catalog: [],
+        tables: [
+          {
+            id: "pdf-pub-usia",
+            title: "Penduduk Usia Produktif Menurut Kelompok Umur",
+            domain: "6400",
+            source: "publication-pdf",
+            headers: ["Kelompok Umur", "2025"],
+            rows: [["15-64 (Usia Produktif)", 2650000]],
+            officialUrl: newerPub.pdf,
+          },
+        ],
+        matchedPageNumbers: [52, 53],
+        indexedAt: new Date().toISOString(),
+      });
+      await saveIndexedPdfTables({
+        key: buildPdfIndexKey({
+          officialUrl: relevantBrs.officialUrl,
+          pubId: relevantBrs.brs_id,
+          pdfUrl: relevantBrs.pdf,
+        }),
+        pubTitle: relevantBrs.title,
+        domain: "6400",
+        officialUrl: relevantBrs.pdf,
+        totalPages: 12,
+        summary: "Diekstrak dari BRS 2025.",
+        catalog: [],
+        tables: [
+          {
+            id: "pdf-brs-usia",
+            title: "Ringkasan Penduduk Usia Produktif 2025",
+            domain: "6400",
+            source: "publication-pdf",
+            headers: ["Indikator", "2025"],
+            rows: [["Proporsi Usia Produktif", "69,1%"]],
+            officialUrl: relevantBrs.pdf,
+          },
+        ],
+        matchedPageNumbers: [3],
+        indexedAt: new Date().toISOString(),
+      });
 
-    expect(result.toolsCalled).toContain("read_publication_pdf");
-    expect(mockExtractTableFromPublicationPdf).toHaveBeenCalledTimes(2);
-    expect(mockExtractTableFromPublicationPdf).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        pdfUrl: newerPub.pdf,
-        maxPages: 6,
-      }),
-    );
-    expect(mockExtractTableFromPublicationPdf).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        pdfUrl: relevantBrs.pdf,
-        maxPages: 6,
-      }),
-    );
-    expect(result.tables.some((t) => t.id === "pdf-pub-usia")).toBe(true);
-    expect(result.tables.some((t) => t.id === "pdf-brs-usia")).toBe(true);
-    expect(result.tables[0]?.source).toBe("publication-pdf");
+      const result = await runBpsDataAgent("Jumlah penduduk usia produktif Kalimantan Timur 2025");
+
+      expect(result.toolsCalled).toContain("read_publication_pdf");
+      expect(mockExtractTableFromPublicationPdf).not.toHaveBeenCalled();
+      expect(result.tables.some((t) => t.id === "pdf-pub-usia")).toBe(true);
+      expect(result.tables.some((t) => t.id === "pdf-brs-usia")).toBe(true);
+      expect(result.tables[0]?.source).toBe("publication-pdf");
+    } finally {
+      resetPdfTableIndexForTest();
+      if (prevIdxDir === undefined) delete process.env.PDF_TABLE_INDEX_DIR;
+      else process.env.PDF_TABLE_INDEX_DIR = prevIdxDir;
+      fs.rmSync(tmpIdxDir, { recursive: true, force: true });
+    }
   });
 
   it("uses searchRankedDynamicVars, dynamic dimension filters, and maxPages clamping in agent tools", async () => {
@@ -1654,7 +1804,7 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
     expect(dynOut.availableTahun).toEqual(SAMPLE_DYNAMIC_DATA.tahun);
     expect(dynOut.availableTurtahun).toEqual(SAMPLE_DYNAMIC_DATA.turtahun);
 
-    await executeAgentTool(
+    const pdfToolOut = await executeAgentTool(
       "read_publication_pdf",
       {
         pdfUrl: "https://kaltim.bps.go.id/pub/101.pdf",
@@ -1663,9 +1813,9 @@ describe("Slash-command routing, table relevance, and multi-PDF escalation", () 
       },
       acc,
     );
-    expect(mockExtractTableFromPublicationPdf).toHaveBeenLastCalledWith(
-      expect.objectContaining({ maxPages: 10 }),
-    );
+    expect(pdfToolOut.found).toBe(false);
+    expect(pdfToolOut.indexing).toBe(true);
+    expect(mockExtractTableFromPublicationPdf).not.toHaveBeenCalled();
   });
 
   it("guarantees publication resources for /publikasi inflasi 2026 even when Gemini skips get_publications", async () => {

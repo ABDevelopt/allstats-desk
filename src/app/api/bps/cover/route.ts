@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
 
   if (rawUrl && !isSafeBpsHttpsUrl(rawUrl)) {
     return NextResponse.json(
-      { error: "URL gambar sampul harus berasal dari domain resmi HTTPS *.bps.go.id." },
+      { error: "URL gambar sampul harus berasal dari domain HTTPS *.bps.go.id." },
       { status: 400 },
     );
   }

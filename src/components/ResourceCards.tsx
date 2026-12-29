@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Calendar,
+  Check,
+  ChevronDown,
+  Copy,
+  Download,
   ExternalLink,
   Eye,
   FileDown,
@@ -13,17 +17,33 @@ import {
   Newspaper,
   Presentation,
   Search,
+  Table2,
   TrendingUp,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { buildBpsCoverProxyUrl } from "@/lib/bps/publication-match";
 import { formatRegionLabel } from "@/lib/bps/region-label";
 import { cleanBpsText } from "@/lib/bps/text";
-import type { BpsResourceItem } from "@/lib/bps/types";
+import type {
+  BpsPdfTableCatalogItem,
+  BpsResourceItem,
+  BpsTableResult,
+} from "@/lib/bps/types";
 import {
   sanitizeBpsHref,
   sanitizeClientImageUrl,
 } from "@/lib/security/client-url";
+import {
+  BTN_NEUTRAL,
+  BTN_PRIMARY,
+  CHIP,
+  CHIP_OFF,
+  CHIP_ON,
+  FLOATING,
+  FOCUS,
+  INPUT,
+} from "@/lib/ui/styles";
 
 interface ResourceCardsProps {
   resources: BpsResourceItem[];
@@ -163,12 +183,30 @@ interface ExtractedPdfPage {
   text: string;
 }
 
+export type PdfReaderMode = "preview" | "text" | "tables";
+
+function formatShortExtractedTableLabel(tableTitle: string, idx: number): string {
+  const numMatch = /\b(?:Tabel|Table)\s+([0-9]+(?:\.[0-9]+)*[a-zA-Z]?)\b/i.exec(tableTitle);
+  return numMatch ? `Tabel ${numMatch[1]}` : `Tabel ${idx + 1}`;
+}
+
+function buildUniqueExportHeaders(headers: string[]): string[] {
+  const seen = new Map<string, number>();
+  return headers.map((raw, idx) => {
+    const base = cleanBpsText(raw) || `Kolom ${idx + 1}`;
+    const count = (seen.get(base) ?? 0) + 1;
+    seen.set(base, count);
+    return count === 1 ? base : `${base} (${count})`;
+  });
+}
+
 export function PdfReaderModal({
   title,
   pdfUrl,
   pubId,
   domain,
   officialUrl,
+  initialMode = "preview",
   onClose,
 }: {
   title: string;
@@ -176,10 +214,11 @@ export function PdfReaderModal({
   pubId?: string;
   domain?: string;
   officialUrl?: string;
+  initialMode?: PdfReaderMode;
   onClose: () => void;
 }) {
-  const [mode, setMode] = useState<"preview" | "text">("preview");
-  const [isPreviewLoading, setIsPreviewLoading] = useState(true);
+  const [mode, setMode] = useState<PdfReaderMode>(initialMode);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(initialMode === "preview");
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
@@ -188,14 +227,42 @@ export function PdfReaderModal({
   const [totalPages, setTotalPages] = useState<number | null>(null);
   const [isLoadingText, setIsLoadingText] = useState(false);
   const [textError, setTextError] = useState<string | null>(null);
+
+  // Table extraction state
+  const [tableQuery, setTableQuery] = useState("");
+  const [extractedTables, setExtractedTables] = useState<BpsTableResult[]>([]);
+  const [tableCatalog, setTableCatalog] = useState<BpsPdfTableCatalogItem[]>([]);
+  const [tableSummary, setTableSummary] = useState<string | null>(null);
+  const [tableTotalPages, setTableTotalPages] = useState<number | null>(null);
+  const [selectedTableIdx, setSelectedTableIdx] = useState(0);
+  const [isLoadingTables, setIsLoadingTables] = useState(false);
+  const [extractingCatalogPage, setExtractingCatalogPage] = useState<number | null>(null);
+  const [tablesError, setTablesError] = useState<string | null>(null);
+  const [hasLoadedTablesOnce, setHasLoadedTablesOnce] = useState(false);
+  const [tableIndexStatus, setTableIndexStatus] = useState<
+    "idle" | "indexing" | "indexed" | "failed"
+  >("idle");
+  const [tablesFromIndex, setTablesFromIndex] = useState(false);
+  const [pollCount, setPollCount] = useState(0);
+  const [copiedTableId, setCopiedTableId] = useState<string | null>(null);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<string | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const previewBlobRef = useRef<string | null>(null);
+
   const safePdfUrl = sanitizeBpsHref(pdfUrl);
   const safeOfficialUrl = sanitizeBpsHref(officialUrl);
 
-  const buildPdfApiUrl = (targetMode: "preview" | "text", searchQuery?: string) => {
+  const buildPdfApiUrl = (
+    targetMode: PdfReaderMode,
+    options?: { searchQuery?: string; pageNumbers?: number[]; force?: boolean },
+  ) => {
     const params = new URLSearchParams();
     if (safePdfUrl) params.set("url", safePdfUrl);
     params.set("mode", targetMode);
-    if (searchQuery) params.set("q", searchQuery);
+    if (options?.searchQuery) params.set("q", options.searchQuery);
+    if (options?.pageNumbers?.length) params.set("pages", options.pageNumbers.join(","));
+    if (options?.force) params.set("force", "1");
     if (pubId) params.set("pubId", pubId);
     if (domain) params.set("domain", domain);
     if (title) params.set("title", title.slice(0, 260));
@@ -205,16 +272,43 @@ export function PdfReaderModal({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        if (isExportMenuOpen) setIsExportMenuOpen(false);
+        else onClose();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, isExportMenuOpen]);
+
+  useEffect(() => {
+    if (!isExportMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setIsExportMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [isExportMenuOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (previewBlobRef.current) {
+        URL.revokeObjectURL(previewBlobRef.current);
+        previewBlobRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (mode !== "preview" || !safePdfUrl) return;
+    if (previewBlobRef.current && previewAttempt === 0) {
+      setIsPreviewLoading(false);
+      return;
+    }
     const controller = new AbortController();
-    let createdUrl: string | null = null;
+    let active = true;
 
     setIsPreviewLoading(true);
     setPreviewError(null);
@@ -244,41 +338,38 @@ export function PdfReaderModal({
           throw new Error(message);
         }
         const blob = await res.blob();
-        createdUrl = URL.createObjectURL(blob);
-        setPreviewBlobUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return createdUrl;
-        });
+        if (!active) return;
+        const createdUrl = URL.createObjectURL(blob);
+        if (previewBlobRef.current) {
+          URL.revokeObjectURL(previewBlobRef.current);
+        }
+        previewBlobRef.current = createdUrl;
+        setPreviewBlobUrl(createdUrl);
       })
       .catch((err) => {
-        if (controller.signal.aborted) return;
+        if (!active || controller.signal.aborted) return;
         setPreviewError(
           err instanceof Error ? err.message : "Gagal memuat pratinjau PDF publikasi BPS.",
         );
       })
       .finally(() => {
-        if (!controller.signal.aborted) {
+        if (active && !controller.signal.aborted) {
           setIsPreviewLoading(false);
         }
       });
 
     return () => {
+      active = false;
       controller.abort();
-      if (createdUrl) {
-        URL.revokeObjectURL(createdUrl);
-      }
     };
   }, [mode, safePdfUrl, pubId, domain, title, safeOfficialUrl, previewAttempt]);
 
-  if (!safePdfUrl) {
-    return null;
-  }
-
   const loadExtractedText = async (searchQuery: string) => {
+    if (!safePdfUrl) return;
     setIsLoadingText(true);
     setTextError(null);
     try {
-      const res = await fetch(buildPdfApiUrl("text", searchQuery));
+      const res = await fetch(buildPdfApiUrl("text", { searchQuery }));
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Gagal membaca teks PDF.");
@@ -292,10 +383,224 @@ export function PdfReaderModal({
     }
   };
 
-  const handleSwitchMode = (nextMode: "preview" | "text") => {
+  const loadExtractedTables = async (
+    searchQuery: string,
+    options?: { force?: boolean; silent?: boolean },
+  ) => {
+    if (!safePdfUrl) return;
+    if (!options?.silent) setIsLoadingTables(true);
+    setTablesError(null);
+    setHasLoadedTablesOnce(true);
+    try {
+      const res = await fetch(
+        buildPdfApiUrl("tables", { searchQuery, force: options?.force }),
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        if (options?.silent && res.status === 429) {
+          setPollCount(6);
+          return;
+        }
+        throw new Error(data.error || "Gagal mengekstrak tabel dari publikasi PDF.");
+      }
+      const nextStatus: "idle" | "indexing" | "indexed" | "failed" =
+        data.status === "indexing" || data.status === "failed" || data.status === "indexed"
+          ? data.status
+          : data.indexed === false
+            ? "indexing"
+            : "indexed";
+      setTableIndexStatus(nextStatus);
+      setTablesFromIndex(Boolean(data.fromIndex));
+      const nextTables: BpsTableResult[] = Array.isArray(data.tables) ? data.tables : [];
+      setExtractedTables(nextTables);
+      if (nextTables.length > 0) setSelectedTableIdx(0);
+      if (Array.isArray(data.catalog)) {
+        setTableCatalog(data.catalog);
+      }
+      setTableSummary(typeof data.summary === "string" ? data.summary : null);
+      setTableTotalPages(typeof data.totalPages === "number" ? data.totalPages : null);
+      if (nextStatus !== "indexing") {
+        setPollCount(0);
+      }
+    } catch (err) {
+      setTablesError(
+        err instanceof Error ? err.message : "Gagal mengekstrak tabel dari publikasi PDF.",
+      );
+    } finally {
+      if (!options?.silent) setIsLoadingTables(false);
+    }
+  };
+
+  useEffect(() => {
+    if (mode !== "tables" || tableIndexStatus !== "indexing" || isLoadingTables || pollCount >= 6) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setPollCount((c) => c + 1);
+      void loadExtractedTables(tableQuery, { silent: true });
+    }, 10_000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, tableIndexStatus, isLoadingTables, pollCount, tableQuery]);
+
+  const handleExtractCatalogItem = async (entry: BpsPdfTableCatalogItem) => {
+    if (!safePdfUrl || extractingCatalogPage !== null) return;
+    setExtractingCatalogPage(entry.pdfPage);
+    setTablesError(null);
+    try {
+      const res = await fetch(
+        buildPdfApiUrl("tables", {
+          searchQuery: entry.title,
+          pageNumbers: [entry.pdfPage],
+        }),
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal mengekstrak tabel dari halaman tersebut.");
+      }
+      const incoming: BpsTableResult[] = Array.isArray(data.tables) ? data.tables : [];
+      if (incoming.length === 0) {
+        toast.info(`Tidak ditemukan tabel terstruktur di halaman ${entry.pdfPage}.`);
+        return;
+      }
+      setExtractedTables((prev) => {
+        const merged = [...prev];
+        let focusIdx = prev.length;
+        for (const tbl of incoming) {
+          const existingIdx = merged.findIndex(
+            (existing) => existing.title.toLowerCase() === tbl.title.toLowerCase(),
+          );
+          if (existingIdx >= 0) {
+            merged[existingIdx] = tbl;
+            focusIdx = existingIdx;
+          } else {
+            focusIdx = merged.length;
+            merged.push(tbl);
+          }
+        }
+        setSelectedTableIdx(focusIdx);
+        return merged;
+      });
+      setTableCatalog((prev) =>
+        prev.map((item) =>
+          item.pdfPage === entry.pdfPage ? { ...item, extracted: true } : item,
+        ),
+      );
+      toast.success(`Tabel halaman ${entry.pdfPage} berhasil diekstrak`);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Gagal mengekstrak tabel halaman tersebut.",
+      );
+    } finally {
+      setExtractingCatalogPage(null);
+    }
+  };
+
+  useEffect(() => {
+    if (mode === "tables" && !hasLoadedTablesOnce && !isLoadingTables && safePdfUrl) {
+      void loadExtractedTables(tableQuery);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, hasLoadedTablesOnce, safePdfUrl]);
+
+  if (!safePdfUrl) {
+    return null;
+  }
+
+  const handleSwitchMode = (nextMode: PdfReaderMode) => {
     setMode(nextMode);
+    setIsExportMenuOpen(false);
     if (nextMode === "text" && pages.length === 0 && !isLoadingText) {
       void loadExtractedText(query);
+    } else if (nextMode === "tables" && !hasLoadedTablesOnce && !isLoadingTables) {
+      void loadExtractedTables(tableQuery);
+    }
+  };
+
+  const activeExtractedTable =
+    extractedTables.length > 0
+      ? extractedTables[Math.min(selectedTableIdx, extractedTables.length - 1)]
+      : null;
+
+  const handleCopyExtractedTable = async (tbl: BpsTableResult) => {
+    const cleanHeaders = buildUniqueExportHeaders(tbl.headers);
+    const tsv = [
+      cleanHeaders.join("\t"),
+      ...tbl.rows.map((row) =>
+        cleanHeaders
+          .map((_, idx) => {
+            const val = row[idx];
+            return val === null || val === undefined ? "" : String(val).replace(/[\t\r\n]+/g, " ");
+          })
+          .join("\t"),
+      ),
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(tsv);
+      setCopiedTableId(tbl.id);
+      toast.success("Tabel disalin (siap tempel ke Excel / Sheets)");
+      setTimeout(() => setCopiedTableId((prev) => (prev === tbl.id ? null : prev)), 1800);
+    } catch {
+      toast.error("Tidak dapat menyalin tabel ke papan klip.");
+    }
+  };
+
+  const handleExportExtractedTable = async (
+    tbl: BpsTableResult,
+    format: "csv" | "xls" | "json",
+  ) => {
+    setIsExportMenuOpen(false);
+    setExportingFormat(format);
+    try {
+      const cleanHeaders = buildUniqueExportHeaders(tbl.headers);
+      const rowRecords = tbl.rows.map((row) => {
+        const record: Record<string, string | number | null> = {};
+        cleanHeaders.forEach((h, idx) => {
+          const cell = row[idx];
+          record[h] = cell === undefined ? null : cell;
+        });
+        return record;
+      });
+      const exportTitle = cleanBpsText(tbl.title) || tbl.title || title;
+      const res = await fetch("/api/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          format,
+          title: exportTitle,
+          headers: cleanHeaders,
+          rows: rowRecords,
+          metadata: {
+            source: "Ekstraksi Publikasi PDF BPS",
+            ...(tbl.unit ? { unit: tbl.unit } : {}),
+            ...(tbl.notes ? { notes: tbl.notes } : {}),
+            ...(safeOfficialUrl ? { officialUrl: safeOfficialUrl } : {}),
+          },
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.error || `Gagal mengekspor tabel (${res.status})`);
+      }
+      const blob = await res.blob();
+      const slug = exportTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${slug || "tabel-publikasi-bps"}.${format}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Tabel ${format.toUpperCase()} berhasil diunduh`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengunduh tabel.");
+    } finally {
+      setExportingFormat(null);
     }
   };
 
@@ -304,25 +609,35 @@ export function PdfReaderModal({
       role="dialog"
       aria-modal="true"
       aria-label={`Pembaca PDF: ${title}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-xs sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/70 p-3 backdrop-blur-xs sm:p-6"
       onClick={onClose}
     >
       <div
         className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-6">
-          <div className="min-w-0 flex-1">
-            <h3 className="truncate text-sm font-bold text-[var(--text-primary)] sm:text-base">
+        <div className="space-y-2.5 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-6">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-[var(--text-primary)] sm:text-base">
               {title}
             </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup pembaca PDF"
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-[var(--bg-elevated)] text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-[10px] bg-[var(--bg-elevated)] p-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="tablist" aria-label="Mode pembaca PDF" className="inline-flex rounded-[10px] bg-[var(--bg-elevated)] p-1">
               <button
                 type="button"
+                role="tab"
+                aria-selected={mode === "preview"}
                 onClick={() => handleSwitchMode("preview")}
-                className={`min-h-[36px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${
+                className={`min-h-[36px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${FOCUS} ${
                   mode === "preview"
                     ? "bg-[#003c80] text-white"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -332,14 +647,32 @@ export function PdfReaderModal({
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={mode === "text"}
                 onClick={() => handleSwitchMode("text")}
-                className={`min-h-[36px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${
+                className={`min-h-[36px] cursor-pointer rounded-[8px] px-3 text-xs font-semibold transition ${FOCUS} ${
                   mode === "text"
                     ? "bg-[#003c80] text-white"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 Baca Teks
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "tables"}
+                onClick={() => handleSwitchMode("tables")}
+                className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-xs font-semibold transition ${FOCUS} ${
+                  mode === "tables"
+                    ? "bg-[#003c80] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  Ekstrak Tabel{extractedTables.length > 0 ? ` (${extractedTables.length})` : ""}
+                </span>
               </button>
             </div>
             <a
@@ -351,14 +684,6 @@ export function PdfReaderModal({
               <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
               Unduh
             </a>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup pembaca PDF"
-              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[10px] bg-[var(--bg-elevated)] text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
           </div>
         </div>
 
@@ -382,14 +707,22 @@ export function PdfReaderModal({
                   <button
                     type="button"
                     onClick={() => setPreviewAttempt((n) => n + 1)}
-                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a]"
+                    className={BTN_PRIMARY}
                   >
                     Coba Lagi
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleSwitchMode("tables")}
+                    className={BTN_NEUTRAL}
+                  >
+                    <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ekstrak Tabel
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleSwitchMode("text")}
-                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
+                    className={BTN_NEUTRAL}
                   >
                     Coba Mode Baca Teks
                   </button>
@@ -398,7 +731,7 @@ export function PdfReaderModal({
                       href={safeOfficialUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
+                      className={BTN_NEUTRAL}
                     >
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       Buka Halaman BPS
@@ -414,7 +747,7 @@ export function PdfReaderModal({
               />
             ) : null}
           </div>
-        ) : (
+        ) : mode === "text" ? (
           <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg-app)] p-4 sm:p-6">
             <form
               onSubmit={(e) => {
@@ -428,12 +761,12 @@ export function PdfReaderModal({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Cari kata kunci atau angka di dalam PDF..."
-                className="min-h-[44px] flex-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[#003c80]"
+                className={`${INPUT} flex-1`}
               />
               <button
                 type="submit"
                 disabled={isLoadingText}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a] disabled:opacity-60"
+                className={BTN_PRIMARY}
               >
                 {isLoadingText ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -478,6 +811,365 @@ export function PdfReaderModal({
                 ))}
             </div>
           </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg-app)] p-4 sm:p-6">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadExtractedTables(tableQuery);
+              }}
+              className="mb-4 flex gap-2"
+            >
+              <input
+                type="text"
+                value={tableQuery}
+                onChange={(e) => setTableQuery(e.target.value)}
+                placeholder="Cari topik atau nomor tabel dalam publikasi (mis. IPM, kemiskinan, Tabel 2.1)..."
+                aria-label="Kata kunci ekstraksi tabel publikasi"
+                className={`${INPUT} flex-1`}
+              />
+              <button
+                type="submit"
+                disabled={isLoadingTables}
+                className={BTN_PRIMARY}
+              >
+                {isLoadingTables ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                Ekstrak
+              </button>
+            </form>
+
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+              {isLoadingTables && (
+                <div className="flex items-center gap-2.5 rounded-[12px] bg-[var(--bg-surface)] p-4 text-xs text-[var(--text-secondary)]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                  <span>Memindai daftar tabel dan mengekstrak data dari publikasi PDF...</span>
+                </div>
+              )}
+
+              {tablesError && !isLoadingTables && (
+                <div className="space-y-3 rounded-[12px] bg-red-500/10 p-4 text-xs text-red-700 dark:text-red-300">
+                  <p>{tablesError}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void loadExtractedTables(tableQuery)}
+                      className={BTN_PRIMARY}
+                    >
+                      Coba Lagi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchMode("text")}
+                      className={BTN_NEUTRAL}
+                    >
+                      Lihat di Baca Teks
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!isLoadingTables && !tablesError && (tableSummary || tableTotalPages !== null) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                  <span>
+                    {tableSummary ||
+                      `Ditemukan ${extractedTables.length} tabel dari ${tableTotalPages ?? 0} halaman publikasi.`}
+                    {tablesFromIndex ? " · dari pra-indeks" : ""}
+                  </span>
+                  {tableIndexStatus === "indexed" && (
+                    <button
+                      type="button"
+                      onClick={() => void loadExtractedTables(tableQuery, { force: true })}
+                      className="cursor-pointer font-semibold text-[#003c80] underline-offset-2 hover:underline dark:text-sky-300"
+                    >
+                      Perbarui indeks
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {!isLoadingTables && !tablesError && tableIndexStatus === "indexing" && (
+                <div className="flex flex-col items-center gap-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-center text-xs text-[var(--text-secondary)]">
+                  <Loader2 className="h-5 w-5 animate-spin text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                  <div className="space-y-1">
+                    <p className="font-semibold text-[var(--text-primary)]">
+                      Pra-indeks tabel sedang disiapkan di latar belakang
+                    </p>
+                    <p className="max-w-md">
+                      Proses utama chat tetap berjalan cepat tanpa menunggu unduhan PDF. Anda dapat menutup tab ini, atau menekan tombol di bawah untuk mengekstrak sekarang.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void loadExtractedTables(tableQuery, { force: true })}
+                      className={BTN_PRIMARY}
+                    >
+                      <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Ekstrak Sekarang
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void loadExtractedTables(tableQuery)}
+                      className={BTN_NEUTRAL}
+                    >
+                      Cek Status
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!isLoadingTables && !tablesError && tableIndexStatus === "failed" && (
+                <div className="flex flex-col items-center gap-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-center text-xs text-[var(--text-secondary)]">
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    Pra-indeks otomatis belum tersedia untuk publikasi ini.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadExtractedTables(tableQuery, { force: true })}
+                    className={BTN_PRIMARY}
+                  >
+                    <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ekstrak Sekarang
+                  </button>
+                </div>
+              )}
+
+              {/* Daftar Tabel Publikasi (untuk memilih & mengekstrak tabel lain berdasarkan halaman) */}
+              {!isLoadingTables && tableCatalog.length > 0 && (
+                <details className="group rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1 text-xs">
+                  <summary
+                    className={`flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 font-semibold text-[var(--text-primary)] [&::-webkit-details-marker]:hidden ${FOCUS}`}
+                  >
+                    <span>Daftar Tabel dalam Publikasi ({tableCatalog.length})</span>
+                    <ChevronDown
+                      className="h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform duration-200 group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <ul className="mt-1 mb-3 max-h-56 space-y-1.5 overflow-y-auto border-t border-[var(--border-subtle)] pt-2.5 pr-1">
+                    {tableCatalog.map((entry, idx) => {
+                      const isExtractingThis = extractingCatalogPage === entry.pdfPage;
+                      return (
+                        <li
+                          key={`${entry.number ?? idx}-${entry.pdfPage}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-[var(--bg-app)] px-3 py-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="leading-snug text-[var(--text-primary)]">
+                              {entry.number && (
+                                <span className="font-semibold">Tabel {entry.number} </span>
+                              )}
+                              <span>{entry.title}</span>
+                            </p>
+                            <p className="mt-0.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
+                              Hal. PDF {entry.pdfPage}
+                              {entry.section ? ` · ${entry.section}` : ""}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={extractingCatalogPage !== null}
+                            onClick={() => void handleExtractCatalogItem(entry)}
+                            className={`${entry.extracted ? BTN_NEUTRAL : BTN_PRIMARY} shrink-0`}
+                          >
+                            {isExtractingThis ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            <span>{entry.extracted ? "Ekstrak Ulang" : "Ekstrak"}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </details>
+              )}
+
+              {/* Selector chip jika lebih dari 1 tabel terekstrak */}
+              {!isLoadingTables && extractedTables.length > 1 && (
+                <div
+                  role="tablist"
+                  aria-label="Pilih tabel terekstrak"
+                  className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap"
+                >
+                  {extractedTables.map((tbl, idx) => {
+                    const isSelected = idx === Math.min(selectedTableIdx, extractedTables.length - 1);
+                    return (
+                      <button
+                        key={tbl.id || idx}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => setSelectedTableIdx(idx)}
+                        className={`${CHIP} ${isSelected ? CHIP_ON : CHIP_OFF}`}
+                      >
+                        {formatShortExtractedTableLabel(tbl.title, idx)}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Pratinjau tabel aktif lengkap + salin TSV + menu Unduh CSV/Excel/JSON */}
+              {!isLoadingTables && activeExtractedTable && (
+                <section
+                  aria-label="Tabel hasil ekstraksi publikasi PDF"
+                  className="space-y-3 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5"
+                >
+                  <div>
+                    <h4 className="text-sm font-semibold leading-snug text-[var(--text-primary)]">
+                      {cleanBpsText(activeExtractedTable.title) || activeExtractedTable.title}
+                    </h4>
+                    <p className="mt-1 text-xs tabular-nums text-[var(--text-secondary)]">
+                      {[
+                        activeExtractedTable.unit ? `Satuan: ${activeExtractedTable.unit}` : null,
+                        `${activeExtractedTable.rows.length} baris`,
+                        `${activeExtractedTable.headers.length} kolom`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+
+                  {/* Baris aksi terpisah agar tidak menimpa judul */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyExtractedTable(activeExtractedTable)}
+                      className={BTN_NEUTRAL}
+                    >
+                      {copiedTableId === activeExtractedTable.id ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {copiedTableId === activeExtractedTable.id ? "Tersalin" : "Salin Tabel"}
+                      </span>
+                    </button>
+
+                    <div ref={exportMenuRef} className="relative">
+                      <button
+                        type="button"
+                        aria-haspopup="menu"
+                        aria-expanded={isExportMenuOpen}
+                        disabled={exportingFormat !== null}
+                        onClick={() => setIsExportMenuOpen((v) => !v)}
+                        className={BTN_NEUTRAL}
+                      >
+                        {exportingFormat ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>Unduh</span>
+                        <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+                      </button>
+
+                      {isExportMenuOpen && (
+                        <div
+                          role="menu"
+                          aria-label="Format unduhan tabel PDF"
+                          className={`${FLOATING} absolute left-0 z-20 mt-1.5 w-44 p-1.5`}
+                        >
+                          {(
+                            [
+                              { fmt: "csv", label: "CSV (.csv)" },
+                              { fmt: "xls", label: "Excel (.xls)" },
+                              { fmt: "json", label: "JSON (.json)" },
+                            ] as const
+                          ).map(({ fmt, label }) => (
+                            <button
+                              key={fmt}
+                              type="button"
+                              role="menuitem"
+                              onClick={() =>
+                                void handleExportExtractedTable(activeExtractedTable, fmt)
+                              }
+                              className={`flex min-h-[44px] w-full cursor-pointer items-center rounded-[10px] px-3 text-left text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated)] ${FOCUS}`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="max-h-[46vh] overflow-auto rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)]">
+                    <table className="w-full border-collapse text-left text-xs tabular-nums">
+                      <thead className="sticky top-0 z-10 bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]">
+                        <tr>
+                          {activeExtractedTable.headers.map((header, hIdx) => (
+                            <th
+                              key={hIdx}
+                              className={`border-b border-[var(--border-subtle)] px-3 py-2.5 whitespace-nowrap ${
+                                hIdx === 0 ? "text-left" : "text-right"
+                              }`}
+                            >
+                              {cleanBpsText(header) || header}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeExtractedTable.rows.map((row, rIdx) => (
+                          <tr
+                            key={rIdx}
+                            className="border-t border-[var(--border-subtle)] odd:bg-[var(--bg-surface)] even:bg-[var(--bg-elevated)]/40"
+                          >
+                            {activeExtractedTable.headers.map((_, cIdx) => {
+                              const cell = row[cIdx];
+                              const display =
+                                cell === null || cell === undefined || cell === ""
+                                  ? "-"
+                                  : String(cell);
+                              return (
+                                <td
+                                  key={cIdx}
+                                  className={`px-3 py-2 text-[var(--text-primary)] ${
+                                    cIdx === 0 ? "font-medium" : "text-right"
+                                  }`}
+                                >
+                                  {display}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {activeExtractedTable.notes && (
+                    <p className="text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+                      {activeExtractedTable.notes}
+                    </p>
+                  )}
+                </section>
+              )}
+
+              {!isLoadingTables &&
+                !tablesError &&
+                hasLoadedTablesOnce &&
+                tableIndexStatus === "indexed" &&
+                !activeExtractedTable && (
+                <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-center text-xs text-[var(--text-secondary)]">
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    Belum ada tabel terstruktur yang cocok dengan kata kunci tersebut.
+                  </p>
+                  <p className="mt-1">
+                    Coba kata kunci lain, pilih salah satu entri di Daftar Tabel, atau periksa tab Baca Teks.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>
@@ -517,7 +1209,7 @@ export function InfographicLightboxModal({
       role="dialog"
       aria-modal="true"
       aria-label={`${ariaPrefix}: ${title}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-xs sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/75 p-3 backdrop-blur-xs sm:p-6"
       onClick={onClose}
     >
       <div
@@ -571,6 +1263,7 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
     pubId?: string;
     domain?: string;
     officialUrl?: string;
+    initialMode?: PdfReaderMode;
   } | null>(null);
   const [activeInfographic, setActiveInfographic] = useState<{
     title: string;
@@ -797,12 +1490,32 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                           pubId: item.id,
                           domain: item.domain,
                           officialUrl: safeOfficialUrl,
+                          initialMode: "preview",
                         })
                       }
-                      className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
+                      className={BTN_PRIMARY}
                     >
                       <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                       Baca PDF
+                    </button>
+                  )}
+                  {safePdfUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActivePdf({
+                          title: displayTitle,
+                          pdfUrl: safePdfUrl,
+                          pubId: item.id,
+                          domain: item.domain,
+                          officialUrl: safeOfficialUrl,
+                          initialMode: "tables",
+                        })
+                      }
+                      className={BTN_NEUTRAL}
+                    >
+                      <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Ekstrak Tabel
                     </button>
                   )}
                   {safePdfUrl && (
@@ -852,6 +1565,7 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
           pubId={activePdf.pubId}
           domain={activePdf.domain}
           officialUrl={activePdf.officialUrl}
+          initialMode={activePdf.initialMode}
           onClose={() => setActivePdf(null)}
         />
       )}
