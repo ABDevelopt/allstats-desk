@@ -30,9 +30,33 @@ export class SafeFetchError extends Error {
   }
 }
 
+function isAllowedTrustedUpstreamIp(parsed: ipaddr.IPv4 | ipaddr.IPv6): boolean {
+  const raw = process.env.BPS_TRUSTED_UPSTREAM_CIDRS?.trim();
+  if (!raw) return false;
+  const effective =
+    parsed.kind() === "ipv6" && (parsed as ipaddr.IPv6).isIPv4MappedAddress()
+      ? (parsed as ipaddr.IPv6).toIPv4Address()
+      : parsed;
+
+  for (const token of raw.split(",")) {
+    const cidr = token.trim();
+    if (!cidr) continue;
+    try {
+      const range = ipaddr.parseCIDR(cidr);
+      if (effective.kind() === range[0].kind() && effective.match(range)) {
+        return true;
+      }
+    } catch {
+      // Ignore malformed CIDR entries rather than weakening validation
+    }
+  }
+  return false;
+}
+
 /**
  * Validates that an IP address (IPv4 or IPv6, including IPv4-mapped IPv6)
- * belongs strictly to the public global `unicast` range.
+ * belongs strictly to the public global `unicast` range (or an explicitly
+ * operator-configured `BPS_TRUSTED_UPSTREAM_CIDRS` intranet CIDR for BPS split-horizon DNS).
  */
 export function isPublicUnicastIp(ip: string): boolean {
   if (typeof ip !== "string") return false;
@@ -45,10 +69,11 @@ export function isPublicUnicastIp(ip: string): boolean {
     if (parsed.kind() === "ipv6") {
       const ipv6 = parsed as ipaddr.IPv6;
       if (ipv6.isIPv4MappedAddress()) {
-        return ipv6.toIPv4Address().range() === "unicast";
+        const v4 = ipv6.toIPv4Address();
+        return v4.range() === "unicast" || isAllowedTrustedUpstreamIp(v4);
       }
     }
-    return parsed.range() === "unicast";
+    return parsed.range() === "unicast" || isAllowedTrustedUpstreamIp(parsed);
   } catch {
     return false;
   }
@@ -120,8 +145,8 @@ function getSafeUndiciAgent(): Agent {
         lookup: safeDnsLookup as never,
       },
       connectTimeout: 15_000,
-      headersTimeout: 20_000,
-      bodyTimeout: DEFAULT_SAFE_FETCH_TIMEOUT_MS,
+      headersTimeout: 30_000,
+      bodyTimeout: 65_000,
     });
   }
   return sharedAgent;

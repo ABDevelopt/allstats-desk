@@ -17,7 +17,7 @@ import {
 import type { BpsPdfTableCatalogItem, BpsTableResult } from "./types";
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024; // 25 MB safety cap
-const PDF_TRANSFER_TIMEOUT_MS = 30_000;
+const PDF_TRANSFER_TIMEOUT_MS = 65_000;
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 8;
 const MAX_CACHE_TOTAL_BYTES = 64 * 1024 * 1024; // 64 MB total cache memory cap

@@ -4,6 +4,8 @@ import {
   extractPdfRelevantPages,
   isAllowedBpsPdfUrl,
 } from "@/lib/bps/pdf-extractor";
+import { parseBpsPublicationUrl } from "@/lib/bps/publication-match";
+import { resolvePublicationMetadata } from "@/lib/bps/webapi";
 import { createRequestLogger } from "@/lib/security/logger";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import {
@@ -11,20 +13,115 @@ import {
   createByteLimitStream,
   DEFAULT_SAFE_FETCH_MAX_BYTES,
   DEFAULT_SAFE_FETCH_MAX_REDIRECTS,
-  DEFAULT_SAFE_FETCH_TIMEOUT_MS,
   PDF_MAGIC_BYTES,
+  readStreamWithByteLimit,
   SafeFetchError,
   safeFetchBpsUrl,
 } from "@/lib/security/safe-fetch";
 import { isSafeBpsHttpsUrl } from "@/lib/security/url";
 
 const MAX_PROXY_BYTES = DEFAULT_SAFE_FETCH_MAX_BYTES; // 25 MB
+const PDF_PROXY_TIMEOUT_MS = 65_000;
+const PDF_IFRAME_CSP =
+  "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'self'";
 
 const pdfQuerySchema = z.object({
   url: z.string().trim().min(1).max(2048),
   mode: z.enum(["preview", "text"]).default("preview"),
   q: z.string().trim().max(500).default(""),
+  pubId: z.string().trim().max(128).optional().default(""),
+  domain: z.string().trim().max(16).optional().default(""),
+  title: z.string().trim().max(300).optional().default(""),
+  officialUrl: z.string().trim().max(2048).optional().default(""),
 });
+
+async function resolveFreshBpsPdfUrl(options: {
+  pubId?: string;
+  domain?: string;
+  title?: string;
+  officialUrl?: string;
+}): Promise<string | null> {
+  const parsedOfficial =
+    options.officialUrl && isSafeBpsHttpsUrl(options.officialUrl)
+      ? parseBpsPublicationUrl(options.officialUrl)
+      : null;
+
+  const effectiveDomain =
+    options.domain && /^\d{4}$/.test(options.domain)
+      ? options.domain
+      : parsedOfficial?.domain && /^\d{4}$/.test(parsedOfficial.domain)
+        ? parsedOfficial.domain
+        : "0000";
+  const effectivePubId = options.pubId || parsedOfficial?.id || "";
+
+  if (effectivePubId || options.title) {
+    const resolved = await resolvePublicationMetadata(effectiveDomain, {
+      pubId: effectivePubId || undefined,
+      title: options.title || undefined,
+    }).catch(() => null);
+    if (resolved?.pdf && isSafeBpsHttpsUrl(resolved.pdf) && isAllowedBpsPdfUrl(resolved.pdf)) {
+      return resolved.pdf;
+    }
+  }
+
+  // Fallback: extract fresh download.php?f=... token directly from the official BPS publication page
+  if (options.officialUrl && isSafeBpsHttpsUrl(options.officialUrl)) {
+    try {
+      const pageRes = await safeFetchBpsUrl(options.officialUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; BpsDataAgent/1.0)",
+          Accept: "text/html,application/xhtml+xml",
+        },
+        timeoutMs: 15_000,
+        maxBytes: 2 * 1024 * 1024,
+      });
+      if (pageRes.ok && pageRes.body) {
+        const htmlBytes = await readStreamWithByteLimit(pageRes.body, 2 * 1024 * 1024);
+        const html = new TextDecoder().decode(htmlBytes);
+        const matches = [
+          ...html.matchAll(
+            /https:\\\/\\\/webapi\.bps\.go\.id\\\/download\.php\?f=[^"\\]+|https:\/\/webapi\.bps\.go\.id\/download\.php\?f=[^"'\s<>\\]+/gi,
+          ),
+        ]
+          .map((m) => m[0].replace(/\\\//g, "/").replace(/&amp;/g, "&"))
+          .filter((u) => isSafeBpsHttpsUrl(u) && isAllowedBpsPdfUrl(u))
+          .sort((a, b) => b.length - a.length);
+        if (matches[0]) return matches[0];
+      }
+    } catch {
+      // Ignore fallback scrape failure
+    }
+  }
+
+  return null;
+}
+
+async function fetchVerifiedPdfPreviewStream(pdfUrl: string): Promise<ReadableStream<Uint8Array>> {
+  const upstream = await safeFetchBpsUrl(pdfUrl, {
+    headers: {
+      "User-Agent": "BpsDataAgent/1.0",
+      Accept: "application/pdf,*/*",
+    },
+    timeoutMs: PDF_PROXY_TIMEOUT_MS,
+    maxRedirects: DEFAULT_SAFE_FETCH_MAX_REDIRECTS,
+    maxBytes: MAX_PROXY_BYTES,
+  });
+
+  if (!upstream.ok) {
+    await upstream.body?.cancel().catch(() => undefined);
+    throw new SafeFetchError(
+      "UPSTREAM_ERROR",
+      `Upstream BPS PDF returned HTTP ${upstream.status}`,
+      upstream.status,
+    );
+  }
+
+  if (!upstream.body) {
+    throw new SafeFetchError("INVALID_PDF", "Berkas PDF kosong dari server BPS.", 502);
+  }
+
+  return buildVerifiedPdfStream(upstream.body, MAX_PROXY_BYTES);
+}
 
 /**
  * Peeks initial chunks from an upstream PDF stream until the 5-byte `%PDF-`
@@ -138,6 +235,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     url: request.nextUrl.searchParams.get("url") ?? "",
     mode: request.nextUrl.searchParams.get("mode")?.trim() || "preview",
     q: request.nextUrl.searchParams.get("q") ?? "",
+    pubId: request.nextUrl.searchParams.get("pubId") ?? "",
+    domain: request.nextUrl.searchParams.get("domain") ?? "",
+    title: request.nextUrl.searchParams.get("title") ?? "",
+    officialUrl: request.nextUrl.searchParams.get("officialUrl") ?? "",
   });
 
   if (!parsed.success) {
@@ -147,10 +248,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const { url: rawUrl, mode, q: query } = parsed.data;
+  const { url: rawUrl, mode, q: query, pubId, domain, title, officialUrl } = parsed.data;
   if (!isSafeBpsHttpsUrl(rawUrl) || !isAllowedBpsPdfUrl(rawUrl)) {
     return NextResponse.json(
-      { error: "URL PDF harus berasal dari domain resmi *.bps.go.id." },
+      { error: "URL PDF harus berasal dari domain *.bps.go.id." },
+      { status: 400 },
+    );
+  }
+  if (officialUrl && !isSafeBpsHttpsUrl(officialUrl)) {
+    return NextResponse.json(
+      { error: "URL halaman publikasi harus berasal dari domain *.bps.go.id." },
       { status: 400 },
     );
   }
@@ -161,9 +268,27 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     ip: getClientIp(request),
   });
 
+  const canRefreshToken = Boolean(pubId || title || officialUrl);
+
   if (mode === "text") {
     try {
-      const result = await extractPdfRelevantPages(rawUrl, query, 6);
+      let result;
+      try {
+        result = await extractPdfRelevantPages(rawUrl, query, 6);
+      } catch (firstErr) {
+        if (
+          !canRefreshToken ||
+          (firstErr instanceof SafeFetchError &&
+            (firstErr.code === "PAYLOAD_TOO_LARGE" || firstErr.code === "SSRF_BLOCKED"))
+        ) {
+          throw firstErr;
+        }
+        const freshUrl = await resolveFreshBpsPdfUrl({ pubId, domain, title, officialUrl });
+        if (!freshUrl || freshUrl === rawUrl) {
+          throw firstErr;
+        }
+        result = await extractPdfRelevantPages(freshUrl, query, 6);
+      }
       return NextResponse.json({
         totalPages: result.totalPages,
         pages: result.matchedPages.map((p) => ({
@@ -186,6 +311,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           { status: 413 },
         );
       }
+      if (error instanceof SafeFetchError && error.code === "TIMEOUT") {
+        return NextResponse.json(
+          { error: "Waktu tunggu ekstraksi teks PDF dari portal BPS habis." },
+          { status: 504 },
+        );
+      }
       return NextResponse.json(
         { error: "Gagal mengekstrak teks PDF publikasi BPS." },
         { status: 502 },
@@ -194,36 +325,28 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const upstream = await safeFetchBpsUrl(rawUrl, {
-      headers: {
-        "User-Agent": "BpsDataAgent/1.0",
-        Accept: "application/pdf,*/*",
-      },
-      timeoutMs: DEFAULT_SAFE_FETCH_TIMEOUT_MS,
-      maxRedirects: DEFAULT_SAFE_FETCH_MAX_REDIRECTS,
-      maxBytes: MAX_PROXY_BYTES,
-    });
-
-    if (!upstream.ok) {
-      await upstream.body?.cancel().catch(() => undefined);
-      log.warn({ upstreamStatus: upstream.status }, "Upstream BPS PDF returned non-OK");
-      return NextResponse.json(
-        { error: "Gagal memuat berkas PDF dari portal BPS." },
-        { status: 502 },
-      );
+    let verifiedStream: ReadableStream<Uint8Array>;
+    try {
+      verifiedStream = await fetchVerifiedPdfPreviewStream(rawUrl);
+    } catch (firstErr) {
+      const shouldRetryWithFreshUrl =
+        canRefreshToken &&
+        !(
+          firstErr instanceof SafeFetchError &&
+          (firstErr.code === "PAYLOAD_TOO_LARGE" ||
+            firstErr.code === "SSRF_BLOCKED" ||
+            firstErr.code === "INVALID_URL")
+        );
+      if (!shouldRetryWithFreshUrl) {
+        throw firstErr;
+      }
+      const freshUrl = await resolveFreshBpsPdfUrl({ pubId, domain, title, officialUrl });
+      if (!freshUrl || freshUrl === rawUrl) {
+        throw firstErr;
+      }
+      log.info({ refreshed: true }, "Retrying BPS PDF preview with refreshed download URL");
+      verifiedStream = await fetchVerifiedPdfPreviewStream(freshUrl);
     }
-
-    if (!upstream.body) {
-      return NextResponse.json(
-        { error: "Berkas PDF kosong dari server BPS." },
-        { status: 502 },
-      );
-    }
-
-    const verifiedStream = await buildVerifiedPdfStream(
-      upstream.body,
-      MAX_PROXY_BYTES,
-    );
 
     return new NextResponse(verifiedStream, {
       status: 200,
@@ -231,7 +354,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         "Content-Type": "application/pdf",
         "Content-Disposition": 'inline; filename="publikasi-bps.pdf"',
         "Cache-Control": "public, max-age=900",
-        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'self'",
+        "Content-Security-Policy": PDF_IFRAME_CSP,
         "X-Content-Type-Options": "nosniff",
       },
     });

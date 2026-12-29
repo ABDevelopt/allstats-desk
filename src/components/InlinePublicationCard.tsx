@@ -162,6 +162,9 @@ export function InlinePublicationCard({ publication }: InlinePublicationCardProp
         <PdfReaderModal
           title={displayTitle}
           pdfUrl={safePdfUrl}
+          pubId={publication.id}
+          domain={publication.domain}
+          officialUrl={safeOfficialUrl ?? undefined}
           onClose={() => setIsPdfOpen(false)}
         />
       )}

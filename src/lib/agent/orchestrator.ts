@@ -1643,7 +1643,7 @@ async function hydrateFeaturedPublication(
   return hydrated;
 }
 
-const AUTO_PUB_PDF_TIMEOUT_MS = 28_000;
+const AUTO_PUB_PDF_TIMEOUT_MS = 50_000;
 
 async function autoExtractMatchedPublicationTables(options: {
   featuredPublication: BpsResourceItem | null;

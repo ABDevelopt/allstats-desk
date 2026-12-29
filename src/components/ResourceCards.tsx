@@ -166,20 +166,42 @@ interface ExtractedPdfPage {
 export function PdfReaderModal({
   title,
   pdfUrl,
+  pubId,
+  domain,
+  officialUrl,
   onClose,
 }: {
   title: string;
   pdfUrl: string;
+  pubId?: string;
+  domain?: string;
+  officialUrl?: string;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<"preview" | "text">("preview");
   const [isPreviewLoading, setIsPreviewLoading] = useState(true);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [query, setQuery] = useState("");
   const [pages, setPages] = useState<ExtractedPdfPage[]>([]);
   const [totalPages, setTotalPages] = useState<number | null>(null);
   const [isLoadingText, setIsLoadingText] = useState(false);
   const [textError, setTextError] = useState<string | null>(null);
   const safePdfUrl = sanitizeBpsHref(pdfUrl);
+  const safeOfficialUrl = sanitizeBpsHref(officialUrl);
+
+  const buildPdfApiUrl = (targetMode: "preview" | "text", searchQuery?: string) => {
+    const params = new URLSearchParams();
+    if (safePdfUrl) params.set("url", safePdfUrl);
+    params.set("mode", targetMode);
+    if (searchQuery) params.set("q", searchQuery);
+    if (pubId) params.set("pubId", pubId);
+    if (domain) params.set("domain", domain);
+    if (title) params.set("title", title.slice(0, 260));
+    if (safeOfficialUrl) params.set("officialUrl", safeOfficialUrl);
+    return `/api/bps/pdf?${params.toString()}`;
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -189,6 +211,65 @@ export function PdfReaderModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  useEffect(() => {
+    if (mode !== "preview" || !safePdfUrl) return;
+    const controller = new AbortController();
+    let createdUrl: string | null = null;
+
+    setIsPreviewLoading(true);
+    setPreviewError(null);
+
+    const previewUrl = (() => {
+      const params = new URLSearchParams();
+      params.set("url", safePdfUrl);
+      params.set("mode", "preview");
+      if (pubId) params.set("pubId", pubId);
+      if (domain) params.set("domain", domain);
+      if (title) params.set("title", title.slice(0, 260));
+      if (safeOfficialUrl) params.set("officialUrl", safeOfficialUrl);
+      return `/api/bps/pdf?${params.toString()}`;
+    })();
+
+    fetch(previewUrl, { signal: controller.signal })
+      .then(async (res) => {
+        const contentType = res.headers.get("content-type") ?? "";
+        if (!res.ok || !contentType.toLowerCase().includes("pdf")) {
+          let message = "Gagal memuat pratinjau PDF publikasi BPS.";
+          try {
+            const errJson = (await res.json()) as { error?: string };
+            if (errJson?.error) message = errJson.error;
+          } catch {
+            // Keep default Indonesian error message
+          }
+          throw new Error(message);
+        }
+        const blob = await res.blob();
+        createdUrl = URL.createObjectURL(blob);
+        setPreviewBlobUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return createdUrl;
+        });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setPreviewError(
+          err instanceof Error ? err.message : "Gagal memuat pratinjau PDF publikasi BPS.",
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsPreviewLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
+    };
+  }, [mode, safePdfUrl, pubId, domain, title, safeOfficialUrl, previewAttempt]);
+
   if (!safePdfUrl) {
     return null;
   }
@@ -197,9 +278,7 @@ export function PdfReaderModal({
     setIsLoadingText(true);
     setTextError(null);
     try {
-      const res = await fetch(
-        `/api/bps/pdf?url=${encodeURIComponent(safePdfUrl)}&mode=text&q=${encodeURIComponent(searchQuery)}`,
-      );
+      const res = await fetch(buildPdfApiUrl("text", searchQuery));
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Gagal membaca teks PDF.");
@@ -215,9 +294,7 @@ export function PdfReaderModal({
 
   const handleSwitchMode = (nextMode: "preview" | "text") => {
     setMode(nextMode);
-    if (nextMode === "preview") {
-      setIsPreviewLoading(true);
-    } else if (nextMode === "text" && pages.length === 0 && !isLoadingText) {
+    if (nextMode === "text" && pages.length === 0 && !isLoadingText) {
       void loadExtractedText(query);
     }
   };
@@ -293,12 +370,49 @@ export function PdfReaderModal({
                 <span>Memuat pratinjau PDF publikasi BPS...</span>
               </div>
             )}
-            <iframe
-              src={`/api/bps/pdf?url=${encodeURIComponent(safePdfUrl)}`}
-              title={title}
-              onLoad={() => setIsPreviewLoading(false)}
-              className="h-full w-full rounded-[10px] border border-[var(--border-subtle)] bg-white"
-            />
+            {previewError ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center">
+                <p className="max-w-md text-sm font-semibold text-[var(--text-primary)]">
+                  Pratinjau PDF tidak dapat dimuat
+                </p>
+                <p className="max-w-md text-xs text-[var(--text-secondary)]">
+                  {previewError}
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAttempt((n) => n + 1)}
+                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-4 text-xs font-semibold text-white transition hover:bg-[#002b6a]"
+                  >
+                    Coba Lagi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode("text")}
+                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
+                  >
+                    Coba Mode Baca Teks
+                  </button>
+                  {safeOfficialUrl && (
+                    <a
+                      href={safeOfficialUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--bg-elevated)] px-4 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-app)]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      Buka Halaman BPS
+                    </a>
+                  )}
+                </div>
+              </div>
+            ) : previewBlobUrl ? (
+              <iframe
+                src={previewBlobUrl}
+                title={title}
+                className="h-full w-full rounded-[10px] border border-[var(--border-subtle)] bg-white"
+              />
+            ) : null}
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg-app)] p-4 sm:p-6">
@@ -451,7 +565,13 @@ export function InfographicLightboxModal({
 
 export function ResourceCards({ resources }: ResourceCardsProps) {
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
-  const [activePdf, setActivePdf] = useState<{ title: string; pdfUrl: string } | null>(null);
+  const [activePdf, setActivePdf] = useState<{
+    title: string;
+    pdfUrl: string;
+    pubId?: string;
+    domain?: string;
+    officialUrl?: string;
+  } | null>(null);
   const [activeInfographic, setActiveInfographic] = useState<{
     title: string;
     imageUrl: string;
@@ -571,6 +691,9 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                             setActivePdf({
                               title: displayTitle,
                               pdfUrl: safePdfUrl,
+                              pubId: item.id,
+                              domain: item.domain,
+                              officialUrl: safeOfficialUrl,
                             })
                         : safeCoverUrl
                           ? () =>
@@ -671,6 +794,9 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
                         setActivePdf({
                           title: displayTitle,
                           pdfUrl: safePdfUrl,
+                          pubId: item.id,
+                          domain: item.domain,
+                          officialUrl: safeOfficialUrl,
                         })
                       }
                       className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#003c80] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#002b6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003c80]"
@@ -723,6 +849,9 @@ export function ResourceCards({ resources }: ResourceCardsProps) {
         <PdfReaderModal
           title={activePdf.title}
           pdfUrl={activePdf.pdfUrl}
+          pubId={activePdf.pubId}
+          domain={activePdf.domain}
+          officialUrl={activePdf.officialUrl}
           onClose={() => setActivePdf(null)}
         />
       )}

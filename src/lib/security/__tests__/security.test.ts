@@ -207,6 +207,20 @@ describe("Security Regression Suite", () => {
       expect(isPublicUnicastIp("103.10.223.1")).toBe(true);
       expect(isPublicUnicastIp("8.8.8.8")).toBe(true);
       expect(isPublicUnicastIp("2606:4700:4700::1111")).toBe(true);
+
+      // Opt-in BPS intranet CIDR allowlist only permits the exact configured subnet
+      const prevCidrs = process.env.BPS_TRUSTED_UPSTREAM_CIDRS;
+      try {
+        process.env.BPS_TRUSTED_UPSTREAM_CIDRS = "10.1.110.0/24";
+        expect(isPublicUnicastIp("10.1.110.32")).toBe(true);
+        expect(isPublicUnicastIp("::ffff:10.1.110.32")).toBe(true);
+        expect(isPublicUnicastIp("10.2.0.1")).toBe(false);
+        expect(isPublicUnicastIp("127.0.0.1")).toBe(false);
+        expect(isPublicUnicastIp("169.254.169.254")).toBe(false);
+      } finally {
+        if (prevCidrs === undefined) delete process.env.BPS_TRUSTED_UPSTREAM_CIDRS;
+        else process.env.BPS_TRUSTED_UPSTREAM_CIDRS = prevCidrs;
+      }
     });
 
     it("safeDnsLookup rejects DNS responses resolving to private or loopback IPs", async () => {
@@ -699,6 +713,13 @@ describe("Security Regression Suite", () => {
       );
       expect(badUrlRes.status).toBe(400);
 
+      const badOfficialUrlRes = await getPdf(
+        new NextRequest(
+          "http://localhost:3050/api/bps/pdf?url=https://www.bps.go.id/files/test.pdf&officialUrl=https://evil.com/phish&mode=preview",
+        ),
+      );
+      expect(badOfficialUrlRes.status).toBe(400);
+
       const syntheticSecret = createEphemeralTestCredential("internal-err");
       mockExtractPdfRelevantPages.mockRejectedValueOnce(
         new Error(`${syntheticSecret} at /var/private/path`),
@@ -786,7 +807,7 @@ describe("Security Regression Suite", () => {
       const res = proxy(req);
       expect(res.status).toBe(200);
       expect(res.headers.get("content-security-policy")).toBe(
-        "default-src 'none'; frame-ancestors 'self'",
+        "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'self'",
       );
       expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
       expect(res.headers.get("x-request-id")).toBeTruthy();

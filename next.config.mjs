@@ -23,6 +23,8 @@ const nextConfig = {
     "onnxruntime-node",
     "pino",
     "thread-stream",
+    "unpdf",
+    "pdf-lib",
   ],
   images: {
     remotePatterns: [

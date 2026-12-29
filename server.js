@@ -1,4 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+// Keep native thread pools minimal on CloudLinux shared hosting (strict NPROC limits).
+process.env.OMP_NUM_THREADS = process.env.OMP_NUM_THREADS || "1";
+process.env.OPENBLAS_NUM_THREADS = process.env.OPENBLAS_NUM_THREADS || "1";
+process.env.MKL_NUM_THREADS = process.env.MKL_NUM_THREADS || "1";
+
 const dns = require("dns");
 const http = require("http");
 const net = require("net");
@@ -35,9 +40,9 @@ app
       }
     });
 
-    // Hardening against Slowloris and socket exhaustion
+    // Hardening against Slowloris and socket exhaustion (90s allows slow BPS PDF transfers)
     server.headersTimeout = 10_000;
-    server.requestTimeout = 45_000;
+    server.requestTimeout = 90_000;
     server.keepAliveTimeout = 5_000;
     server.maxHeadersCount = 64;
 

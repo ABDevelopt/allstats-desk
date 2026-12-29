@@ -7,7 +7,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const SAFE_REQUEST_ID_REGEX = /^[A-Za-z0-9._-]{1,128}$/;
 const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const PDF_IFRAME_CSP = "default-src 'none'; frame-ancestors 'self'";
+const PDF_IFRAME_CSP =
+  "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'self'";
 const PERMISSIONS_POLICY =
   "camera=(), microphone=(), geolocation=(), browsing-topics=()";
 
@@ -38,7 +39,7 @@ function buildSecurityHeaders(nonce: string): Headers {
         fontSrc: ["'self'", "data:"],
         connectSrc: ["'self'"],
         mediaSrc: ["'self'"],
-        frameSrc: ["'self'"],
+        frameSrc: ["'self'", "blob:"],
         workerSrc: ["'self'", "blob:"],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],

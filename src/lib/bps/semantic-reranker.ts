@@ -156,6 +156,12 @@ async function loadLocalOnnxCrossEncoder(
   cacheDir: string,
   localOnly: boolean,
 ): Promise<LoadedCrossEncoder> {
+  // Cap native OpenMP/BLAS/ONNX thread pools before importing onnxruntime-node so
+  // shared-hosting CloudLinux NPROC limits (e.g. 100 threads/processes) are not exhausted.
+  process.env.OMP_NUM_THREADS ||= "1";
+  process.env.OPENBLAS_NUM_THREADS ||= "1";
+  process.env.MKL_NUM_THREADS ||= "1";
+
   const transformers = await import("@huggingface/transformers");
   transformers.env.cacheDir = cacheDir;
   transformers.env.allowLocalModels = true;
@@ -177,6 +183,12 @@ async function loadLocalOnnxCrossEncoder(
       dtype: dtype as "q8" | "fp32" | "fp16" | "q4" | "int8" | "uint8",
       revision,
       local_files_only: localOnly,
+      session_options: {
+        intraOpNumThreads: 1,
+        interOpNumThreads: 1,
+        executionMode: "sequential",
+        enableCpuMemArena: false,
+      },
     }),
   ]);
 
