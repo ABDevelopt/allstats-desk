@@ -318,7 +318,7 @@ export function buildChartFromDynamicTableSlice(
 
   const singleHeader = stripHtmlTags(dataHeaders[0] ?? "Nilai") || "Nilai";
   const dataPoints: Array<Record<string, string | number | null>> = [];
-  for (const row of rows.slice(0, 15)) {
+  for (const row of rows.slice(0, 45)) {
     const label = stripHtmlTags(String(row[0] ?? "")).trim();
     const val = parseNumericValue(row[1]);
     if (label && val !== null) {

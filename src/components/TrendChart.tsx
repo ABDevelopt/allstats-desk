@@ -42,6 +42,9 @@ import {
 import { parseNumericValue } from "./DataTableView";
 import {
   extractProvinceMapData,
+  extractProvinceMapDataFromTable,
+  extractProvinceMapOptionsFromTable,
+  getChoroplethPalette,
   IndonesiaChoroplethMap,
 } from "./IndonesiaChoroplethMap";
 import {
@@ -131,7 +134,7 @@ export function deriveChartsFromTables(tables: BpsTableResult[]): BpsChartSeries
     let extractedSubHeaders: string[] | null = null;
 
     const dataPoints: Record<string, string | number | null>[] = [];
-    for (let rowIdx = 0; rowIdx < Math.min(table.rows.length, 32); rowIdx += 1) {
+    for (let rowIdx = 0; rowIdx < Math.min(table.rows.length, 50); rowIdx += 1) {
       const row = table.rows[rowIdx];
       const rawLabel = stripHtmlTags(String(row[labelCol.idx] ?? "")).trim();
       const lowerLabel = rawLabel.toLowerCase();
@@ -258,6 +261,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
   const [showValues, setShowValues] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
   const [hiddenSeries, setHiddenSeries] = useState<Set<string>>(() => new Set());
+  const [mapPeriodChoice, setMapPeriodChoice] = useState("");
 
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
@@ -302,6 +306,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     setShowValues(false);
     setShowGrid(true);
     setHiddenSeries(new Set());
+    setMapPeriodChoice("");
   }, [activeChart, isTimeSeries]);
 
   const visibleSeries = useMemo(() => {
@@ -319,6 +324,76 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
       isTimeSeries,
     });
   }, [activeChart, visibleSeries, sortOrder, limitOption, isTimeSeries]);
+
+  const primarySeries = visibleSeries[0] ?? activeChart?.seriesKeys[0];
+
+  const matchingTable = useMemo(() => {
+    if (!activeChart || tables.length === 0) return null;
+    const rawId = activeChart.id.replace(/^(?:chart|derived)-/, "");
+    return tables.find((t) => t.id === rawId) ?? null;
+  }, [activeChart, tables]);
+
+  const tableProvinceMeta = useMemo(
+    () => (matchingTable ? extractProvinceMapOptionsFromTable(matchingTable) : null),
+    [matchingTable],
+  );
+
+  const chartSeriesHasProvinces = useMemo(() => {
+    if (!activeChart || !primarySeries) return false;
+    return extractProvinceMapData(activeChart.data, activeChart.xAxisKey, primarySeries.key).size >= 4;
+  }, [activeChart, primarySeries]);
+
+  const mapMode: "chart" | "table" | "none" = chartSeriesHasProvinces
+    ? "chart"
+    : tableProvinceMeta && matchingTable
+      ? "table"
+      : "none";
+
+  const mapPeriodOptions = useMemo(() => {
+    if (mapMode === "chart" && activeChart) {
+      return activeChart.seriesKeys.map((s) => ({ value: s.key, label: s.label }));
+    }
+    if (mapMode === "table" && tableProvinceMeta) {
+      return tableProvinceMeta.periods.map((p) => ({
+        value: String(p.colIndex),
+        label: p.label,
+      }));
+    }
+    return [];
+  }, [mapMode, activeChart, tableProvinceMeta]);
+
+  const selectedMapPeriod = useMemo(() => {
+    if (mapPeriodOptions.some((o) => o.value === mapPeriodChoice)) {
+      return mapPeriodChoice;
+    }
+    if (mapMode === "chart") {
+      return primarySeries?.key ?? mapPeriodOptions[0]?.value ?? "";
+    }
+    if (mapMode === "table" && tableProvinceMeta) {
+      return String(tableProvinceMeta.defaultColIndex);
+    }
+    return "";
+  }, [mapPeriodOptions, mapPeriodChoice, mapMode, primarySeries, tableProvinceMeta]);
+
+  const provinceMapData = useMemo(() => {
+    if (mapMode === "chart" && activeChart && selectedMapPeriod) {
+      return extractProvinceMapData(activeChart.data, activeChart.xAxisKey, selectedMapPeriod);
+    }
+    if (mapMode === "table" && matchingTable && tableProvinceMeta) {
+      const colIdx = Number(selectedMapPeriod);
+      const validCol = Number.isInteger(colIdx) ? colIdx : tableProvinceMeta.defaultColIndex;
+      return extractProvinceMapDataFromTable(matchingTable, tableProvinceMeta.labelColIndex, validCol);
+    }
+    return new Map();
+  }, [mapMode, activeChart, matchingTable, tableProvinceMeta, selectedMapPeriod]);
+
+  const activeMapSeriesLabel =
+    mapPeriodOptions.find((o) => o.value === selectedMapPeriod)?.label ??
+    primarySeries?.label ??
+    activeChart?.title ??
+    "";
+
+  const supportsProvinceMap = provinceMapData.size >= 4;
 
   const hasCustomOptions =
     sortOrder !== "default" ||
@@ -370,16 +445,6 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
   };
 
   const manyPoints = displayData.length > 8;
-  const primarySeries = visibleSeries[0] ?? activeChart.seriesKeys[0];
-  const provinceMapData = useMemo(() => {
-    if (!activeChart || !primarySeries) return new Map();
-    return extractProvinceMapData(
-      activeChart.data,
-      activeChart.xAxisKey,
-      primarySeries.key,
-    );
-  }, [activeChart, primarySeries]);
-  const supportsProvinceMap = provinceMapData.size >= 4;
   const effectiveChartType: ChartViewType =
     chartType === "map" && !supportsProvinceMap ? "bar" : chartType;
   const supportsStacking =
@@ -390,7 +455,7 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     yScaleMode === "zero" ? [0, "auto"] : ["auto", "auto"];
   const horizontalHeight =
     effectiveChartType === "horizontal"
-      ? Math.min(560, Math.max(300, displayData.length * 34 + 78))
+      ? Math.min(820, Math.max(300, displayData.length * 26 + 78))
       : undefined;
 
   const buildResolvedSvg = (): { svgString: string; width: number; height: number; bgColor: string } | null => {
@@ -451,8 +516,13 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     const padLeft = 48;
     const padRight = 24;
     const headerHeight = 56;
-    const legendRows = Math.max(1, Math.ceil(visibleSeries.length / 3));
-    const legendHeight = visibleSeries.length > 0 ? legendRows * 22 + 20 : 16;
+    const isMapExport = effectiveChartType === "map";
+    const legendRows = isMapExport ? 1 : Math.max(1, Math.ceil(visibleSeries.length / 3));
+    const legendHeight = isMapExport
+      ? 44
+      : visibleSeries.length > 0
+        ? legendRows * 22 + 20
+        : 16;
     const totalWidth = chartWidth + padLeft + padRight;
     const totalHeight = headerHeight + chartHeight + legendHeight;
 
@@ -480,50 +550,113 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     titleText.textContent = stripHtmlTags(activeChart.title).slice(0, 95);
     wrapper.appendChild(titleText);
 
+    const subtitleParts: string[] = [];
+    if (isMapExport && activeMapSeriesLabel) {
+      subtitleParts.push(activeMapSeriesLabel);
+    }
     if (activeChart.unit) {
+      subtitleParts.push(`Satuan: ${activeChart.unit}`);
+    }
+    if (subtitleParts.length > 0) {
       const unitText = document.createElementNS(ns, "text");
       unitText.setAttribute("x", String(padLeft));
       unitText.setAttribute("y", "46");
       unitText.setAttribute("fill", textSecondary);
       unitText.setAttribute("font-size", "12");
-      unitText.textContent = `Satuan: ${activeChart.unit}`;
+      unitText.textContent = subtitleParts.join(" · ");
       wrapper.appendChild(unitText);
     }
 
-    // Group containing cloned Recharts SVG content
-    const chartGroup = document.createElementNS(ns, "g");
-    chartGroup.setAttribute("transform", `translate(${padLeft}, ${headerHeight})`);
-    while (clone.firstChild) {
-      chartGroup.appendChild(clone.firstChild);
+    if (isMapExport) {
+      // Preserve map SVG viewBox so scaled tile coordinates never clip on export
+      clone.setAttribute("x", String(padLeft));
+      clone.setAttribute("y", String(headerHeight));
+      clone.setAttribute("width", String(chartWidth));
+      clone.setAttribute("height", String(chartHeight));
+      clone.setAttribute("preserveAspectRatio", "xMidYMid meet");
+      wrapper.appendChild(clone);
+
+      const isDarkNow =
+        document.documentElement.classList.contains("dark") ||
+        document.documentElement.getAttribute("data-theme") === "dark";
+      const mapPalette = getChoroplethPalette(isDarkNow);
+      const minAttr = Number(svgEl.getAttribute("data-map-min") ?? 0);
+      const maxAttr = Number(svgEl.getAttribute("data-map-max") ?? 0);
+      const ly = headerHeight + chartHeight + 18;
+
+      const caption = document.createElementNS(ns, "text");
+      caption.setAttribute("x", String(padLeft));
+      caption.setAttribute("y", String(ly));
+      caption.setAttribute("fill", textSecondary);
+      caption.setAttribute("font-size", "11");
+      caption.textContent = `Peta 38 Provinsi Indonesia (${provinceMapData.size} terisi)`;
+      wrapper.appendChild(caption);
+
+      const swatchW = 22;
+      const scaleX = padLeft + chartWidth - (swatchW * 5 + 88);
+      const minLabel = document.createElementNS(ns, "text");
+      minLabel.setAttribute("x", String(scaleX - 6));
+      minLabel.setAttribute("y", String(ly));
+      minLabel.setAttribute("text-anchor", "end");
+      minLabel.setAttribute("fill", textSecondary);
+      minLabel.setAttribute("font-size", "11");
+      minLabel.textContent = formatAxisTickValue(minAttr);
+      wrapper.appendChild(minLabel);
+
+      mapPalette.fills.forEach((fillHex, idx) => {
+        const sw = document.createElementNS(ns, "rect");
+        sw.setAttribute("x", String(scaleX + idx * (swatchW + 2)));
+        sw.setAttribute("y", String(ly - 10));
+        sw.setAttribute("width", String(swatchW));
+        sw.setAttribute("height", "12");
+        sw.setAttribute("rx", "2");
+        sw.setAttribute("fill", fillHex);
+        wrapper.appendChild(sw);
+      });
+
+      const maxLabel = document.createElementNS(ns, "text");
+      maxLabel.setAttribute("x", String(scaleX + 5 * (swatchW + 2) + 4));
+      maxLabel.setAttribute("y", String(ly));
+      maxLabel.setAttribute("fill", textSecondary);
+      maxLabel.setAttribute("font-size", "11");
+      maxLabel.textContent = formatAxisTickValue(maxAttr);
+      wrapper.appendChild(maxLabel);
+    } else {
+      // Group containing cloned Recharts SVG content
+      const chartGroup = document.createElementNS(ns, "g");
+      chartGroup.setAttribute("transform", `translate(${padLeft}, ${headerHeight})`);
+      while (clone.firstChild) {
+        chartGroup.appendChild(clone.firstChild);
+      }
+      wrapper.appendChild(chartGroup);
+
+      // Render crisp legend below chart for currently active series
+      const colWidth = Math.floor(chartWidth / Math.min(3, Math.max(1, visibleSeries.length)));
+      visibleSeries.forEach((series, idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        const lx = padLeft + col * colWidth;
+        const ly = headerHeight + chartHeight + 16 + row * 22;
+        const color = resolveCssVar(getSeriesColor(series.key, idx));
+
+        const dot = document.createElementNS(ns, "rect");
+        dot.setAttribute("x", String(lx));
+        dot.setAttribute("y", String(ly - 9));
+        dot.setAttribute("width", "10");
+        dot.setAttribute("height", "10");
+        dot.setAttribute("rx", "2");
+        dot.setAttribute("fill", color);
+        wrapper.appendChild(dot);
+
+        const label = document.createElementNS(ns, "text");
+        label.setAttribute("x", String(lx + 16));
+        label.setAttribute("y", String(ly));
+        label.setAttribute("fill", textSecondary);
+        label.setAttribute("font-size", "12");
+        label.textContent = series.label.slice(0, 36);
+        wrapper.appendChild(label);
+      });
     }
-    wrapper.appendChild(chartGroup);
-
-    // Render crisp legend below chart for currently active series
-    const colWidth = Math.floor(chartWidth / Math.min(3, Math.max(1, visibleSeries.length)));
-    visibleSeries.forEach((series, idx) => {
-      const col = idx % 3;
-      const row = Math.floor(idx / 3);
-      const lx = padLeft + col * colWidth;
-      const ly = headerHeight + chartHeight + 16 + row * 22;
-      const color = resolveCssVar(getSeriesColor(series.key, idx));
-
-      const dot = document.createElementNS(ns, "rect");
-      dot.setAttribute("x", String(lx));
-      dot.setAttribute("y", String(ly - 9));
-      dot.setAttribute("width", "10");
-      dot.setAttribute("height", "10");
-      dot.setAttribute("rx", "2");
-      dot.setAttribute("fill", color);
-      wrapper.appendChild(dot);
-
-      const label = document.createElementNS(ns, "text");
-      label.setAttribute("x", String(lx + 16));
-      label.setAttribute("y", String(ly));
-      label.setAttribute("fill", textSecondary);
-      label.setAttribute("font-size", "12");
-      label.textContent = series.label.slice(0, 36);
-      wrapper.appendChild(label);
-    });
 
     const svgString = new XMLSerializer().serializeToString(wrapper);
     return { svgString, width: totalWidth, height: totalHeight, bgColor };
@@ -557,12 +690,22 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
 
   const handleDownloadCsv = () => {
     setDownloadMenuOpen(false);
-    const csvContent = formatChartCsv(
-      activeChart.xAxisKey,
-      displayData,
-      visibleSeries,
-      isTimeSeries ? "Periode" : "Kategori",
-    );
+    const csvContent =
+      effectiveChartType === "map" && supportsProvinceMap
+        ? formatChartCsv(
+            "provinsi",
+            Array.from(provinceMapData.values())
+              .sort((a, b) => a.rank - b.rank)
+              .map((d) => ({ provinsi: d.label, nilai: d.value })),
+            [{ key: "nilai", label: activeMapSeriesLabel || "Nilai" }],
+            "Provinsi",
+          )
+        : formatChartCsv(
+            activeChart.xAxisKey,
+            displayData,
+            visibleSeries,
+            isTimeSeries ? "Periode" : "Kategori",
+          );
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -637,13 +780,13 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
     getChartSeriesColorVar(activeChart.seriesKeys, seriesKey, fallbackIdx);
 
   const renderInteractiveLegend = () => {
-    if (activeChart.seriesKeys.length === 0) return null;
+    if (effectiveChartType === "map" || activeChart.seriesKeys.length === 0) return null;
     const canToggle = activeChart.seriesKeys.length > 1;
     return (
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1 text-xs">
         {activeChart.seriesKeys.map((series, idx) => {
           const isHidden = hiddenSeries.has(series.key);
-          const color = BPS_SERIES_VARS[idx % BPS_SERIES_VARS.length];
+          const color = getSeriesColor(series.key, idx);
           return (
             <button
               key={series.key}
@@ -972,8 +1115,11 @@ export function TrendChart({ charts, tables = [] }: TrendChartProps) {
           {effectiveChartType === "map" && supportsProvinceMap ? (
             <IndonesiaChoroplethMap
               dataByCode={provinceMapData}
-              seriesLabel={primarySeries?.label ?? activeChart.title}
+              seriesLabel={activeMapSeriesLabel}
               unit={activeChart.unit}
+              periodOptions={mapPeriodOptions}
+              selectedPeriod={selectedMapPeriod}
+              onSelectPeriod={setMapPeriodChoice}
             />
           ) : (
           <ResponsiveContainer width="100%" height="100%" debounce={120}>

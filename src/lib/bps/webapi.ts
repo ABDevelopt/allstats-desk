@@ -2405,7 +2405,7 @@ export function dynamicDataToTableAndChart(data: BpsDynamicData): {
     // Cross-sectional bar chart across vervar categories for the latest column
     const latestCol = columns[columns.length - 1];
     const chartPoints: Array<Record<string, string | number | null>> = [];
-    for (const vv of vervarList.slice(0, 15)) {
+    for (const vv of vervarList.slice(0, 45)) {
       const key = `${vv.val}${varIdStr}${latestCol.turvarVal}${latestCol.thVal}${latestCol.turthVal}`;
       const rawVal = data.datacontent[key];
       const numVal = typeof rawVal === "number" ? rawVal : rawVal !== null && rawVal !== undefined && rawVal !== "" && !Number.isNaN(Number(rawVal)) ? Number(rawVal) : null;
