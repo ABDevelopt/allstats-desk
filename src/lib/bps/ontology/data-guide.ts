@@ -170,7 +170,7 @@ export function guideDataRequest(
   if (
     !q ||
     q.startsWith("/") ||
-    /\b(?:bandingkan|perbandingan|vs|versus|bedanya|apa itu|definisi|jelaskan|rumus|formula|persamaan|notasi|cara menghitung|perbedaan|contoh soal|turunan|penurunan|pembuktian)\b/i.test(q)
+    /\b(?:kbli|kbji|bandingkan|perbandingan|vs|versus|bedanya|apa itu|definisi|jelaskan|rumus|formula|persamaan|notasi|cara menghitung|perbedaan|contoh soal|turunan|penurunan|pembuktian)\b/i.test(q)
   ) {
     return;
   }

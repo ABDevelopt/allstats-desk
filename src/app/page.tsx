@@ -621,6 +621,7 @@ export default function HomePage() {
     const requestStartedAt = performance.now();
 
     try {
+      const pendingAssistantMessageId = createMessageId();
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: {
@@ -630,6 +631,7 @@ export default function HomePage() {
         signal: controller.signal,
         body: JSON.stringify({
           message: trimmed,
+          messageId: pendingAssistantMessageId,
           history: historyToSend,
           ...(effectiveToken ? { historyToken: effectiveToken } : {}),
         }),
@@ -710,7 +712,7 @@ export default function HomePage() {
         responseDurationMs,
       };
       const assistantMsg: ChatMessage = {
-        id: createMessageId(),
+        id: pendingAssistantMessageId,
         role: "assistant",
         content: payload.answer,
         createdAt: new Date().toISOString(),
@@ -850,6 +852,13 @@ export default function HomePage() {
     messageId: string,
     feedback: "like" | "dislike" | undefined,
   ) => {
+    const targetIdx = messages.findIndex((m) => m.id === messageId && m.role === "assistant");
+    const targetMsg = targetIdx >= 0 ? messages[targetIdx] : undefined;
+    const prevUserQuery =
+      targetIdx > 0 && messages[targetIdx - 1]?.role === "user"
+        ? messages[targetIdx - 1].content
+        : undefined;
+
     const nextMessages = messages.map((m) => {
       if (m.id !== messageId || m.role !== "assistant") return m;
       if (!feedback) {
@@ -863,6 +872,18 @@ export default function HomePage() {
     if (feedback) {
       toast.success("Terima kasih atas masukannya.");
     }
+    void fetch("/api/telemetry/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messageId,
+        rating: feedback ?? null,
+        query: prevUserQuery,
+        mode: targetMsg?.payload?.mode,
+        activeSkill: targetMsg?.payload?.activeSkill,
+      }),
+      keepalive: true,
+    }).catch(() => undefined);
     if (activeThreadId) {
       void persistCurrentThread(
         activeThreadId,

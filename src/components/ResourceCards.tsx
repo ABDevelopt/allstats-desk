@@ -18,6 +18,7 @@ import {
   Newspaper,
   Presentation,
   Search,
+  Sparkles,
   Table2,
   TrendingUp,
   X,
@@ -235,6 +236,11 @@ export function PdfReaderModal({
   const [tableCatalog, setTableCatalog] = useState<BpsPdfTableCatalogItem[]>([]);
   const [tableSummary, setTableSummary] = useState<string | null>(null);
   const [tableTotalPages, setTableTotalPages] = useState<number | null>(null);
+  const [tableQualityById, setTableQualityById] = useState<
+    Record<string, { score: number; isLowConfidence: boolean; issues: string[] }>
+  >({});
+  const [isScannedPdf, setIsScannedPdf] = useState(false);
+  const [isReextractingAi, setIsReextractingAi] = useState(false);
   const [selectedTableIdx, setSelectedTableIdx] = useState(0);
   const [isLoadingTables, setIsLoadingTables] = useState(false);
   const [extractingCatalogPage, setExtractingCatalogPage] = useState<number | null>(null);
@@ -259,7 +265,7 @@ export function PdfReaderModal({
 
   const buildPdfApiUrl = (
     targetMode: PdfReaderMode,
-    options?: { searchQuery?: string; pageNumbers?: number[]; force?: boolean },
+    options?: { searchQuery?: string; pageNumbers?: number[]; force?: boolean; ai?: boolean },
   ) => {
     const params = new URLSearchParams();
     if (safePdfUrl) params.set("url", safePdfUrl);
@@ -267,6 +273,7 @@ export function PdfReaderModal({
     if (options?.searchQuery) params.set("q", options.searchQuery);
     if (options?.pageNumbers?.length) params.set("pages", options.pageNumbers.join(","));
     if (options?.force) params.set("force", "1");
+    if (options?.ai) params.set("ai", "1");
     if (pubId) params.set("pubId", pubId);
     if (domain) params.set("domain", domain);
     if (title) params.set("title", title.slice(0, 260));
@@ -433,6 +440,23 @@ export function PdfReaderModal({
       setTablesFromIndex(Boolean(data.fromIndex));
       const nextTables: BpsTableResult[] = Array.isArray(data.tables) ? data.tables : [];
       setExtractedTables(nextTables);
+      if (Array.isArray(data.quality)) {
+        const nextQuality: Record<string, { score: number; isLowConfidence: boolean; issues: string[] }> = {};
+        nextTables.forEach((tbl, idx) => {
+          const q = data.quality[idx];
+          if (q && typeof q.score === "number") {
+            nextQuality[tbl.id] = {
+              score: q.score,
+              isLowConfidence: Boolean(q.isLowConfidence),
+              issues: Array.isArray(q.issues) ? q.issues : [],
+            };
+          }
+        });
+        setTableQualityById(nextQuality);
+      } else {
+        setTableQualityById({});
+      }
+      setIsScannedPdf(Boolean(data.scannedPdf));
       if (nextTables.length > 0) setSelectedTableIdx(0);
       if (Array.isArray(data.catalog)) {
         setTableCatalog(data.catalog);
@@ -552,6 +576,73 @@ export function PdfReaderModal({
     extractedTables.length > 0
       ? extractedTables[Math.min(selectedTableIdx, extractedTables.length - 1)]
       : null;
+
+  const activeTableQuality = activeExtractedTable
+    ? tableQualityById[activeExtractedTable.id] ?? null
+    : null;
+
+  const parseTablePdfPages = (tbl: BpsTableResult): number[] => {
+    const m = /\(Hal\.\s*PDF\s+(\d+)(?:\s*[-–,]\s*(\d+))?/i.exec(tbl.title);
+    if (!m) return [];
+    const start = Number.parseInt(m[1], 10);
+    const end = m[2] ? Number.parseInt(m[2], 10) : start;
+    if (!Number.isFinite(start) || start < 1) return [];
+    const pagesOut: number[] = [];
+    for (let p = start; p <= Math.min(end, start + 3); p++) {
+      pagesOut.push(p);
+    }
+    return pagesOut;
+  };
+
+  const handleReextractTableWithAi = async (tbl: BpsTableResult) => {
+    if (!safePdfUrl || isReextractingAi) return;
+    const pageNumbers = parseTablePdfPages(tbl);
+    if (pageNumbers.length === 0) {
+      toast.info("Nomor halaman PDF tidak ditemukan pada judul tabel ini.");
+      return;
+    }
+    setIsReextractingAi(true);
+    try {
+      const res = await fetch(
+        buildPdfApiUrl("tables", {
+          searchQuery: tbl.title.replace(/\s*\(Hal\.\s*PDF[^)]*\)\s*$/i, "").trim(),
+          pageNumbers,
+          ai: true,
+        }),
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal mengekstrak ulang tabel dengan AI.");
+      }
+      const incoming: BpsTableResult[] = Array.isArray(data.tables) ? data.tables : [];
+      if (incoming.length === 0) {
+        toast.info("AI belum menemukan tabel yang lebih baik pada halaman ini.");
+        return;
+      }
+      const replacement = incoming[0];
+      const replacementQuality = Array.isArray(data.quality) ? data.quality[0] : null;
+      setExtractedTables((prev) =>
+        prev.map((item) => (item.id === tbl.id ? replacement : item)),
+      );
+      if (replacementQuality && typeof replacementQuality.score === "number") {
+        setTableQualityById((prev) => ({
+          ...prev,
+          [replacement.id]: {
+            score: replacementQuality.score,
+            isLowConfidence: Boolean(replacementQuality.isLowConfidence),
+            issues: Array.isArray(replacementQuality.issues) ? replacementQuality.issues : [],
+          },
+        }));
+      }
+      toast.success("Tabel berhasil diekstrak ulang dengan AI");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Gagal mengekstrak ulang tabel dengan AI.",
+      );
+    } finally {
+      setIsReextractingAi(false);
+    }
+  };
 
   const handleCopyExtractedTable = async (tbl: BpsTableResult) => {
     const cleanHeaders = buildUniqueExportHeaders(tbl.headers);
@@ -1069,6 +1160,16 @@ export function PdfReaderModal({
                     </p>
                   </div>
 
+                  {(activeTableQuality?.isLowConfidence || isScannedPdf) && (
+                    <p className="rounded-[10px] bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                      {isScannedPdf
+                        ? "PDF ini terindikasi hasil scan (teks minim). Gunakan Ekstrak Ulang AI jika angka kurang lengkap."
+                        : `Perlu dicek (${Math.round((activeTableQuality?.score ?? 0) * 100)}%): ${
+                            activeTableQuality?.issues.join(" ") || "struktur tabel mungkin kurang rapi."
+                          }`}
+                    </p>
+                  )}
+
                   {/* Baris aksi terpisah agar tidak menimpa judul */}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -1085,6 +1186,22 @@ export function PdfReaderModal({
                         {copiedTableId === activeExtractedTable.id ? "Tersalin" : "Salin Tabel"}
                       </span>
                     </button>
+
+                    {parseTablePdfPages(activeExtractedTable).length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isReextractingAi}
+                        onClick={() => void handleReextractTableWithAi(activeExtractedTable)}
+                        className={BTN_NEUTRAL}
+                      >
+                        {isReextractingAi ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Sparkles className="h-3.5 w-3.5 text-[#003c80] dark:text-sky-300" aria-hidden="true" />
+                        )}
+                        <span>{isReextractingAi ? "Memproses..." : "Ekstrak Ulang AI"}</span>
+                      </button>
+                    )}
 
                     <div ref={exportMenuRef} className="relative">
                       <button

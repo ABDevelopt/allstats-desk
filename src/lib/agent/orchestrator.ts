@@ -1,4 +1,5 @@
 import dns from "node:dns";
+import { answerClassificationLocally } from "@/lib/bps/ontology/classification-chat";
 import { guideDataRequest } from "@/lib/bps/ontology/data-guide";
 import { observationPeriod } from "./comparison-period";
 import { recordSearchFailure, searchDegraded, withSearchHealth } from "@/lib/bps/search-health";
@@ -6886,6 +6887,8 @@ function answerLocally(
   });
   const courtesy = courtesyReply(simple);
   if (courtesy) return reply(courtesy);
+  const classificationAnswer = answerClassificationLocally(message, memory);
+  if (classificationAnswer) return classificationAnswer;
   if (/^(?:(?:tolong|bantu) )?(?:(?:buat(?:kan)?|tulis(?:kan)?) (?:resep|puisi|cerpen|kode game)|(?:bagaimana )?cara (?:servis|memasak|memperbaiki)|terjemahkan)\b/.test(simple)
       && !/\b(?:bps|statistik|publikasi|indikator|sensus|survei|tabel)\b/.test(simple)
       && !resolveBpsOntology(simple).activated) {

@@ -33,6 +33,8 @@ cookie*.txt
 !data/ontology/bps-ontology.sqlite
 *.db
 /data/pdf-table-index/
+/data/pdf-tables/
+/data/telemetry/
 *.pem
 *.key
 allstats-desk-cpanel.zip

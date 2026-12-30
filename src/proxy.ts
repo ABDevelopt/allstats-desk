@@ -4,6 +4,7 @@ import {
   type Options as NoseconeOptions,
 } from "@nosecone/next";
 import { NextResponse, type NextRequest } from "next/server";
+import { isAdminEnabled, isAdminRequestIpAllowed } from "@/lib/security/admin-auth";
 
 const SAFE_REQUEST_ID_REGEX = /^[A-Za-z0-9._-]{1,128}$/;
 const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -158,6 +159,22 @@ export function proxy(request: NextRequest): NextResponse {
   const requestId = resolveRequestId(request);
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const securityHeaders = buildSecurityHeaders(nonce);
+
+  // Stealth fail-closed gate: return 404 when admin is disabled or IP is outside allowlist
+  if (
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/api/admin" ||
+    pathname.startsWith("/api/admin/")
+  ) {
+    if (!isAdminEnabled() || !isAdminRequestIpAllowed(request)) {
+      const hidden = new NextResponse("Not Found", {
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+      return applySecurityHeaders(hidden, securityHeaders, requestId, pathname);
+    }
+  }
 
   if (
     pathname.startsWith("/api/") &&

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  evaluateExtractedTableQuality,
   extractPdfRelevantPages,
   extractPublicationCatalogAndPrimaryTables,
   extractTableFromPublicationPdf,
@@ -12,8 +13,10 @@ import {
   filterIndexedTablesByQuery,
   getIndexedPdfTables,
   getPdfPreindexStatus,
+  getPdfTableDbStats,
   mergeTablesIntoPdfIndex,
   saveIndexedPdfTables,
+  searchPdfTablesFts,
 } from "@/lib/bps/pdf-table-index";
 import { parseBpsPublicationUrl } from "@/lib/bps/publication-match";
 import { resolvePublicationMetadata } from "@/lib/bps/webapi";
@@ -36,11 +39,12 @@ const PDF_IFRAME_CSP =
   "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'self'";
 
 const pdfQuerySchema = z.object({
-  url: z.string().trim().min(1).max(2048),
-  mode: z.enum(["preview", "text", "tables"]).default("preview"),
+  url: z.string().trim().max(2048).optional().default(""),
+  mode: z.enum(["preview", "text", "tables", "search"]).default("preview"),
   q: z.string().trim().max(500).default(""),
   pages: z.string().trim().max(64).optional().default(""),
   force: z.enum(["0", "1"]).optional().default("0"),
+  ai: z.enum(["0", "1"]).optional().default("0"),
   pubId: z.string().trim().max(128).optional().default(""),
   domain: z.string().trim().max(16).optional().default(""),
   title: z.string().trim().max(300).optional().default(""),
@@ -285,12 +289,45 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     q: query,
     pages: rawPages,
     force,
+    ai,
     pubId,
     domain,
     title,
     officialUrl,
   } = parsed.data;
-  if (!isSafeBpsHttpsUrl(rawUrl) || !isAllowedBpsPdfUrl(rawUrl)) {
+  if (mode === "search") {
+    if (!query.trim()) {
+      const stats = getPdfTableDbStats();
+      return NextResponse.json({
+        hits: [],
+        tables: [],
+        stats: {
+          publications: stats.publications,
+          tables: stats.tables,
+          lowConfidenceTables: stats.lowConfidenceTables,
+        },
+      });
+    }
+    const domainFilter = domain && /^\d{4}$/.test(domain) ? domain : undefined;
+    const hits = searchPdfTablesFts(query, { domain: domainFilter, limit: 15 });
+    return NextResponse.json({
+      query,
+      hits: hits.map((h) => ({
+        pubTitle: h.pubTitle,
+        domain: h.domain,
+        domainName: h.domainName,
+        officialUrl: h.officialUrl,
+        qualityScore: h.qualityScore,
+        isLowConfidence: h.isLowConfidence,
+        extractedBy: h.extractedBy,
+        tableId: h.table.id,
+        tableTitle: h.table.title,
+      })),
+      tables: hits.map((h) => h.table),
+    });
+  }
+
+  if (!rawUrl || !isSafeBpsHttpsUrl(rawUrl) || !isAllowedBpsPdfUrl(rawUrl)) {
     return NextResponse.json(
       { error: "URL PDF harus berasal dari domain *.bps.go.id." },
       { status: 400 },
@@ -386,7 +423,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const indexKey = buildPdfIndexKey(keyInput);
 
     // Index-first: serve pre-indexed tables instantly; if missing, enqueue background pre-indexing.
-    if (requestedPages.length === 0 && force !== "1") {
+    if (requestedPages.length === 0 && force !== "1" && ai !== "1") {
       const indexed = getIndexedPdfTables(keyInput);
       if (indexed) {
         const filtered = query.trim()
@@ -402,6 +439,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             ? `Menampilkan ${filtered.length} tabel terindeks yang cocok untuk "${query.trim()}" dari ${indexed.tables.length} tabel (${indexed.totalPages} hal.).`
             : indexed.summary,
           tables: filtered,
+          quality: filtered.map(evaluateExtractedTableQuality),
           catalog: indexed.catalog,
           matchedPageNumbers: indexed.matchedPageNumbers,
         });
@@ -446,6 +484,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           ...(officialUrl ? { officialUrl } : {}),
           pageNumbers: requestedPages,
           maxPages: 4,
+          forceAi: ai === "1",
         });
         if (res.tables.length > 0) {
           await mergeTablesIntoPdfIndex({
@@ -456,6 +495,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             totalPages: res.totalPages,
             incomingTables: res.tables,
             matchedPageNumbers: res.matchedPageNumbers,
+            meta: {
+              scannedPdf: res.scannedPdf,
+              quality: res.quality,
+              extractedBy: ai === "1" ? "ai" : "deterministic",
+            },
           });
         }
         return {
@@ -465,6 +509,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           totalPages: res.totalPages,
           summary: res.summary,
           tables: res.tables,
+          quality: res.quality ?? res.tables.map(evaluateExtractedTableQuality),
+          scannedPdf: Boolean(res.scannedPdf),
           matchedPageNumbers: res.matchedPageNumbers,
         };
       }
@@ -478,20 +524,28 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         maxTables: 20,
         extractAll: true,
         skipGeminiFallback: false,
+        forceAi: ai === "1",
       });
       if (indexKey) {
-        await saveIndexedPdfTables({
-          key: indexKey,
-          pubTitle,
-          domain: effectiveDomain,
-          ...(officialUrl ? { officialUrl } : {}),
-          totalPages: res.totalPages,
-          summary: res.summary,
-          catalog: res.catalog,
-          tables: res.tables,
-          matchedPageNumbers: res.matchedPageNumbers,
-          indexedAt: new Date().toISOString(),
-        });
+        await saveIndexedPdfTables(
+          {
+            key: indexKey,
+            pubTitle,
+            domain: effectiveDomain,
+            ...(officialUrl ? { officialUrl } : {}),
+            totalPages: res.totalPages,
+            summary: res.summary,
+            catalog: res.catalog,
+            tables: res.tables,
+            matchedPageNumbers: res.matchedPageNumbers,
+            indexedAt: new Date().toISOString(),
+          },
+          {
+            scannedPdf: res.scannedPdf,
+            quality: res.quality,
+            extractedBy: ai === "1" ? "ai" : "deterministic",
+          },
+        );
       }
       return {
         indexed: true,
@@ -500,6 +554,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         totalPages: res.totalPages,
         summary: res.summary,
         tables: res.tables,
+        quality: res.quality ?? res.tables.map(evaluateExtractedTableQuality),
+        scannedPdf: Boolean(res.scannedPdf),
         catalog: res.catalog,
         matchedPageNumbers: res.matchedPageNumbers,
       };

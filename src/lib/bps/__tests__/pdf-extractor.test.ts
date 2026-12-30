@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  cleanExtractedTableTitle,
   detectPdfPageOffset,
+  evaluateExtractedTableQuality,
   expandQuerySynonyms,
+  extractBpsTablesFromPages,
   extractPdfRelevantPages,
   extractPublicationCatalogAndPrimaryTables,
   extractTableFromPublicationPdf,
   findTocReferencedPages,
   isAllowedBpsPdfUrl,
+  isLikelyScannedPdf,
   parseBpsTableFromPageText,
+  parseIndonesianNumber,
   parsePdfTableCatalog,
   scorePageForQuery,
   selectPrimaryCatalogPages,
@@ -521,5 +526,165 @@ Keterangan:
     expect(catalog.find((c) => c.number === "9.9")).toBeUndefined();
     expect(catalog.every((c) => c.pdfPage > 1)).toBe(true);
     expect(catalog.every((c) => !c.title.includes("bps.go.id"))).toBe(true);
+  });
+
+  it("parses Indonesian formatted numbers accurately without modifying real values", () => {
+    expect(parseIndonesianNumber("1.234.567,89")).toBe(1234567.89);
+    expect(parseIndonesianNumber("4.478")).toBe(4478);
+    expect(parseIndonesianNumber("12,34")).toBe(12.34);
+    expect(parseIndonesianNumber("-0,07")).toBe(-0.07);
+    expect(parseIndonesianNumber("12,5%")).toBeNull();
+    expect(parseIndonesianNumber("-")).toBeNull();
+    expect(parseIndonesianNumber("...")).toBeNull();
+    expect(parseIndonesianNumber("n/a")).toBeNull();
+  });
+
+  it("detects likely scanned PDFs when extracted text is near empty", () => {
+    expect(isLikelyScannedPdf(["", "   ", "\n1\n"])).toBe(true);
+    expect(
+      isLikelyScannedPdf([
+        "Tabel 1.1 Jumlah Penduduk Menurut Kabupaten/Kota di Kalimantan Timur Tahun 2025",
+        "Balikpapan 740.000 Samarinda 860.000 Penajam Paser Utara 195.000",
+      ]),
+    ).toBe(false);
+  });
+
+  it("evaluates extracted table quality and catches header, width, density, and total mismatches", () => {
+    const clean = evaluateExtractedTableQuality({
+      id: "t-clean",
+      title: "Tabel 3.1 Jumlah Penduduk Menurut Kecamatan (Hal. PDF 10)",
+      domain: "6409",
+      source: "publication-pdf",
+      headers: ["Kecamatan", "2024", "2025"],
+      rows: [
+        ["Babulu", "38.200", "39.100"],
+        ["Penajam", "91.500", "93.400"],
+        ["Jumlah", "129.700", "132.500"],
+      ],
+    });
+    expect(clean.score).toBe(1);
+    expect(clean.isLowConfidence).toBe(false);
+    expect(clean.totalCheckMismatches).toEqual([]);
+
+    const broken = evaluateExtractedTableQuality({
+      id: "t-bad",
+      title: "Tabel 3.2 Jumlah Sekolah (Hal. PDF 12)",
+      domain: "6409",
+      source: "publication-pdf",
+      headers: ["Uraian", "Kolom 2", "Kolom 2"],
+      rows: [
+        ["Kecamatan A", "10", "20"],
+        ["Kecamatan B", "15"],
+        ["Jumlah", "99", "20"],
+      ],
+    });
+    expect(broken.isLowConfidence).toBe(true);
+    expect(broken.genericHeaderCount).toBe(2);
+    expect(broken.duplicateHeaderCount).toBe(1);
+    expect(broken.mismatchedRowWidthCount).toBe(1);
+    expect(broken.totalCheckMismatches.length).toBeGreaterThanOrEqual(1);
+
+    const percentTable = evaluateExtractedTableQuality({
+      id: "t-pct",
+      title: "Tabel 4.1 Persentase Penduduk Miskin (Hal. PDF 14)",
+      domain: "6409",
+      source: "publication-pdf",
+      unit: "Persen",
+      headers: ["Wilayah", "2024", "2025"],
+      rows: [
+        ["Kota A", "5,10", "4,90"],
+        ["Kota B", "7,20", "6,80"],
+        ["Jumlah", "6,15", "5,85"],
+      ],
+    });
+    expect(percentTable.totalCheckMismatches).toEqual([]);
+  });
+
+  it("merges consecutive Lanjutan continuation tables and deduplicates repeated rows", () => {
+    const page10 = [
+      "Tabel 3.1 Jumlah Penduduk Menurut Kecamatan, 2024-2025",
+      "Kecamatan 2024 2025",
+      "(1) (2) (3)",
+      "Babulu 38.200 39.100",
+      "Waru 21.100 21.600",
+    ].join("\n");
+    const page11 = [
+      "Lanjutan Tabel 3.1",
+      "Kecamatan 2024 2025",
+      "(1) (2) (3)",
+      "Waru 21.100 21.600",
+      "Penajam 91.500 93.400",
+      "Sepaku 42.300 44.000",
+      "Sumber: BPS",
+    ].join("\n");
+
+    const merged = extractBpsTablesFromPages({
+      selectedPages: [
+        { page: 10, text: page10, score: 100 },
+        { page: 11, text: page11, score: 100 },
+      ],
+      pubTitle: "Kabupaten Penajam Paser Utara Dalam Angka 2025",
+      domain: "6409",
+      domainName: "Penajam Paser Utara",
+      officialUrl: "https://ppukab.bps.go.id/id/publication/2025/test.html",
+      totalPages: 120,
+    });
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.title).toContain("(Hal. PDF 10-11)");
+    expect(merged[0]?.rows.map((r) => r[0])).toEqual(["Babulu", "Waru", "Penajam", "Sepaku"]);
+    expect(merged[0]?.notes).toContain("Sumber: BPS");
+  });
+
+  it("cleans bilingual duplicate titles, section subheadings, and stub header leaks", () => {
+    expect(
+      cleanExtractedTableTitle(
+        "Table 1.2.1 Jumlah Hari Hujan Menurut Stasiun di Kabupaten Purbalingga (hari), 2021–2025 Number of Raindays by Station in Purbalingga Regency (days), 2021–2025 Stasiun Station 2021 2023 2024 2025",
+      ),
+    ).toBe(
+      "Table 1.2.1 Jumlah Hari Hujan Menurut Stasiun di Kabupaten Purbalingga (hari), 2021–2025",
+    );
+    expect(
+      cleanExtractedTableTitle(
+        "Table 2.1.1 Jumlah Kecamatan Menurut Kabupaten/Kota, 2020–2024 Number of Districts by Regency/Municipality, 2020–2024 2.1 WILAYAH ADMINISTRATIF ADMINISTRATIVE AREA",
+      ),
+    ).toBe("Table 2.1.1 Jumlah Kecamatan Menurut Kabupaten/Kota, 2020–2024");
+    expect(
+      cleanExtractedTableTitle(
+        "Tabel 3.1.7 Jumlah Penduduk Migrasi Menurut Desa/Kelurahan di Kecamatan Purbalingga, 2025 Desa/Kelurahan Jumlah Migrasi Netto Masuk Keluar",
+      ),
+    ).toBe("Tabel 3.1.7 Jumlah Penduduk Migrasi Menurut Desa/Kelurahan di Kecamatan Purbalingga, 2025");
+    expect(
+      cleanExtractedTableTitle(
+        "Tabel 2 Tingkat Inflasi Month to month (m-to-m), Year to date (y-to-d), dan Year on year (y-on-y) Provinsi Kalimantan Timur bulan November (persen), 2024–2026 Tingkat Inflasi 2024 2025 2026",
+      ),
+    ).toBe(
+      "Tabel 2 Tingkat Inflasi Month to month (m-to-m), Year to date (y-to-d), dan Year on year (y-on-y) Provinsi Kalimantan Timur bulan November (persen), 2024–2026",
+    );
+  });
+
+  it("stops title collection at Desa/Kelurahan and Stasiun headers so headers stay intact", () => {
+    const pageText = [
+      "Tabel 3.1.7 Jumlah Penduduk Migrasi Menurut Desa/Kelurahan di Kecamatan Purbalingga, 2025",
+      "Desa/Kelurahan Jumlah Migrasi Netto Masuk Keluar",
+      "(1) (2) (3) (4)",
+      "Bojong 100 120 20",
+      "Kembaran 80 95 15",
+      "Sumber: BPS",
+    ].join("\n");
+
+    const parsed = parseBpsTableFromPageText({
+      pageText,
+      pageNumber: 71,
+      pubTitle: "Kecamatan Purbalingga Dalam Angka 2025",
+      domain: "3303",
+      domainName: "Purbalingga",
+      officialUrl: "https://purbalinggakab.bps.go.id/id/publication/2025/test.html",
+      totalPages: 120,
+    });
+    expect(parsed?.title).toBe(
+      "Tabel 3.1.7 Jumlah Penduduk Migrasi Menurut Desa/Kelurahan di Kecamatan Purbalingga, 2025 (Hal. PDF 71)",
+    );
+    expect(parsed?.headers[0]).toBe("Desa/Kelurahan");
   });
 });

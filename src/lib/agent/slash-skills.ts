@@ -107,6 +107,26 @@ export const SLASH_SKILLS: SlashSkillDef[] = [
     systemDirective:
       "Prioritize cross-region or multi-period comparison. Resolve each mentioned region with resolve_region, retrieve matching dynamic data (get_dynamic_variables -> get_dynamic_data) or strategic indicators for each region/period, and synthesize a unified Markdown comparison table highlighting the latest period values side-by-side.",
   },
+  {
+    command: "/kbli",
+    aliases: ["/kbli2025"],
+    label: "Kode KBLI 2025",
+    description: "Cari kode KBLI 2025 dari nama usaha atau cek detail kode tertentu.",
+    preferredTab: "resources",
+    examplePrompt: "/kbli warung makan",
+    systemDirective:
+      "Resolve KBLI 2025 business classification codes using resolve_bps_concept with scheme='kbli2025'. Return a concise Markdown table of matching 5-digit codes, names, and categories.",
+  },
+  {
+    command: "/kbji",
+    aliases: ["/kbji2026"],
+    label: "Kode KBJI 2026",
+    description: "Cari kode KBJI 2026 dari nama pekerjaan atau cek detail kode jabatan.",
+    preferredTab: "resources",
+    examplePrompt: "/kbji guru SD",
+    systemDirective:
+      "Resolve KBJI 2026 occupation classification codes using resolve_bps_concept with scheme='kbji2026'. Return a concise Markdown table of matching 6-digit codes, names, and major groups.",
+  },
 ];
 
 const SKILL_BY_TOKEN = new Map<string, SlashSkillDef>(

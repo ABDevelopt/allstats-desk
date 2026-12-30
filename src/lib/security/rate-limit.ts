@@ -11,7 +11,9 @@ export type RateLimitPreset =
   | "cover"
   | "dynamic"
   | "export"
-  | "ontology";
+  | "ontology"
+  | "adminAuth"
+  | "telemetry";
 
 interface RateLimitConfig {
   points: number;
@@ -28,6 +30,8 @@ const PRESET_CONFIGS: Record<RateLimitPreset, RateLimitConfig> = {
   dynamic: { points: 30, duration: 60, keyPrefix: "rl:dynamic" },
   export: { points: 20, duration: 60, keyPrefix: "rl:export" },
   ontology: { points: 60, duration: 60, keyPrefix: "rl:ontology" },
+  adminAuth: { points: 5, duration: 60, keyPrefix: "rl:admin:auth" },
+  telemetry: { points: 30, duration: 60, keyPrefix: "rl:telemetry" },
 };
 
 function createLimiters(): Record<RateLimitPreset, RateLimiterMemory> {
@@ -40,6 +44,8 @@ function createLimiters(): Record<RateLimitPreset, RateLimiterMemory> {
     dynamic: new RateLimiterMemory(PRESET_CONFIGS.dynamic),
     export: new RateLimiterMemory(PRESET_CONFIGS.export),
     ontology: new RateLimiterMemory(PRESET_CONFIGS.ontology),
+    adminAuth: new RateLimiterMemory(PRESET_CONFIGS.adminAuth),
+    telemetry: new RateLimiterMemory(PRESET_CONFIGS.telemetry),
   };
 }
 

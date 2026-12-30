@@ -808,6 +808,8 @@ describe("Security Regression Suite", () => {
         expect(cachedJson.fromIndex).toBe(true);
         expect(cachedJson.tables).toHaveLength(1);
       } finally {
+        const { resetPdfTableIndexForTest } = await import("@/lib/bps/pdf-table-index");
+        resetPdfTableIndexForTest();
         if (prevIdxDir === undefined) delete process.env.PDF_TABLE_INDEX_DIR;
         else process.env.PDF_TABLE_INDEX_DIR = prevIdxDir;
         fs.rmSync(tmpIdxDir, { recursive: true, force: true });

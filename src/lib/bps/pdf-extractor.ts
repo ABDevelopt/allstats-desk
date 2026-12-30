@@ -669,12 +669,25 @@ export async function extractPdfRelevantPages(
   };
 }
 
+export interface PdfTableQualityReport {
+  score: number;
+  isLowConfidence: boolean;
+  issues: string[];
+  genericHeaderCount: number;
+  duplicateHeaderCount: number;
+  mismatchedRowWidthCount: number;
+  valueDensity: number;
+  totalCheckMismatches: Array<{ columnIndex: number; header: string; reported: number; computed: number }>;
+}
+
 export interface PdfExtractionOutput {
   summary: string;
   tables: BpsTableResult[];
   matchedPageNumbers: number[];
   totalPages: number;
   excerpts: Array<{ page: number; excerpt: string }>;
+  scannedPdf?: boolean;
+  quality?: PdfTableQualityReport[];
 }
 
 export interface PdfCatalogExtractionOutput extends PdfExtractionOutput {
@@ -682,13 +695,69 @@ export interface PdfCatalogExtractionOutput extends PdfExtractionOutput {
 }
 
 const VALUE_CELL_RE =
-  /^(?:-?\d+(?:[.,]\d+)*(?:%|(?:[a-d]|\*{1,2}))?|[-–—]+|\*+|n\/a|~?0)$/i;
+  /^(?:-?\d+(?:[.,]\d+)*(?:%|(?:[a-d]|\*{1,2}))?|[-–—]+|\.{2,}|…+|\*+|n\/a|~?0)$/i;
 const TABLE_TITLE_START_RE =
-  /^(?:Tabel|Table)\s+([0-9]+(?:\.[0-9]+)*[a-zA-Z]?)\s+(.+)$/i;
+  /^(?:(?:Lanjutan|Continued)\s+)?(?:Tabel|Table)\s+([0-9]+(?:\.[0-9]+)*[a-zA-Z]?)(?:\s+(.+)|\s*\((?:Lanjutan|Continued)\))?$/i;
+const CONTINUATION_TITLE_RE =
+  /^(?:(?:Lanjutan|Continued)\s+(?:Tabel|Table)\s+([0-9]+(?:\.[0-9]+)*[a-zA-Z]?)|(?:Tabel|Table)\s+([0-9]+(?:\.[0-9]+)*[a-zA-Z]?)\s+.*(?:\(Lanjutan\)|\(Continued\)|Lanjutan|Continued)\b)/i;
+const NON_ADDITIVE_LABEL_RE =
+  /\b(?:persen(?:tase)?|%|rasio|ratio|indeks|index|rata-rata|average|mean|median|ipm|ihk|gini|tpt|tpak|ntp|ntn|tingkat|laju|pertumbuhan|inflasi|deflasi|kepadatan|umur\s+harapan|harapan\s+lama|rata-rata\s+lama|pengeluaran\s+per\s+kapita)\b/i;
+const TOTAL_ROW_LABEL_RE =
+  /^(?:jumlah|total|indonesia|keseluruhan|provinsi\s+kalimantan\s+timur|kalimantan\s+timur|kota\s+total)(?:\s*\/.*)?$/i;
+const STRICT_TOTAL_ROW_LABEL_RE = /^(?:jumlah|total|keseluruhan)(?:\s*\/.*)?$/i;
+const SCANNED_AVG_CHARS_THRESHOLD = 60;
 const BILINGUAL_SOURCE_LINE_RE =
   /^(?:sumber|catatan|note|source|keterangan)(?:\s*\/\s*(?:source|sumber|note|catatan|description))?(?:\s*:|\s*$)/i;
 const STUB_HEADER_FIRST_WORD_RE =
-  /^(?:provinsi|karakteristik|wilayah|daerah|kabupaten(?:\/kota)?|kota|kelompok|uraian|indikator|jenis|klasifikasi|tahun|bulan|no\.?)(?:\/(?:province|characteristics?|region|indicators?|classification|year|month))?$/i;
+  /^(?:provinsi|karakteristik|wilayah|daerah|kabupaten(?:\/kota)?|kota|kecamatan|desa(?:\/kelurahan)?|kelurahan(?:\/desa)?|stasiun|komponen|komoditas|sektor|subsektor|golongan|fasilitas|instansi|lembaga|kegiatan|produk|pekerjaan|status|ketinggian|triwulan|semester|kuartal|kelompok|uraian|indikator|jenis|klasifikasi|tahun|bulan|no\.?)(?:\/(?:province|characteristics?|region|district|villages?|subdistricts?|station|components?|commodit(?:y|ies)|sectors?|indicators?|classification|year|month))?$/i;
+const STUB_HEADER_PHRASE_RE =
+  /^(?:partai\s+politik|tingkat\s+pendidikan|tingkat\s+inflasi|status\s+tanah|pendidikan\s+terakhir|lapangan\s+usaha|kelompok\s+umur|jenis\s+kelamin|kabupaten\/kota|desa\/kelurahan|kelurahan\/desa|ihk\s+inflasi|andil\s+inflasi|tingkat$)/i;
+const SECTION_NUMBER_SUBHEADING_RE = /^\d+\.\d+(?:\.\d+)?\s+[A-Z]{3,}/;
+const ENGLISH_DUPLICATE_TITLE_CUT_RE =
+  /((?:19|20)\d{2}(?:\s*(?:[–—-]|dan|s\.?d\.?)\s*(?:19|20)\d{2})?)\s+(?:Number\s+of|Population\b|Total\s+Area|Non\s+Wet\s+Land|Percentage\s+of|Number\s+and|Gross\s+Regional|Consumer\s+Price|Human\s+Development|Labor\s+Force|Unemployment\s+Rate|Inflation\s+Rate|Rainfall|Raindays|Average\s+|Distribution\s+of|Quantity\s+of|Value\s+of|Volume\s+of|Production\s+of|Harvested\s+Area|Growth\s+Rate|Proportion\s+of|Prevalence\s+of|Ratio\s+of|Index\s+of|State\s+Civil|Regional\s+House)\b[\s\S]*$/i;
+const DENSE_HEADER_YEARS_RE = /(?:(?:19|20)\d{2}\d?\s+){2,}(?:19|20)\d{2}\d?$/;
+
+function isTableHeaderBoundaryLine(line: string, prevTitle = ""): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+  if (SECTION_NUMBER_SUBHEADING_RE.test(trimmed)) return true;
+  if (DENSE_HEADER_YEARS_RE.test(trimmed)) return true;
+  const looksLikeTitleContinuation =
+    /^(?:tahun\s+(?:ajaran\s+)?(?:19|20)\d{2}|(?:19|20)\d{2}[–—-](?:19|20)\d{2}|provinsi\s+dan\s+|kabupaten\/kota\s+wilayah\s+)/i.test(
+      trimmed,
+    ) && /(?:,|menurut|berdasarkan|dan|ajaran|\d{4})$/i.test(prevTitle);
+  if (looksLikeTitleContinuation) return false;
+  const firstWord = trimmed.split(/\s+/)[0] ?? "";
+  return STUB_HEADER_FIRST_WORD_RE.test(firstWord) || STUB_HEADER_PHRASE_RE.test(trimmed);
+}
+
+/**
+ * Cleans extracted BPS table titles by stripping trailing bilingual English duplicate
+ * titles, section subheadings, and column header fragments that leaked past line wrapping.
+ */
+export function cleanExtractedTableTitle(rawTitle: string): string {
+  let clean = rawTitle.replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  // Strip trailing numbered section subheadings like "2.1 WILAYAH ADMINISTRATIF ..."
+  const secMatch = /\s+\d+\.\d+(?:\.\d+)?\s+[A-Z]{3,}\b/.exec(clean);
+  if (secMatch && secMatch.index >= 20) {
+    clean = clean.slice(0, secMatch.index).trim();
+  }
+  // Cut trailing English duplicate title right after the Indonesian year marker
+  const engMatch = ENGLISH_DUPLICATE_TITLE_CUT_RE.exec(clean);
+  if (engMatch && engMatch.index >= 12) {
+    clean = clean.slice(0, engMatch.index + engMatch[1].length).trim();
+  }
+  // Cut trailing leaked Indonesian stub/column headers after a year marker
+  const headerLeakMatch =
+    /((?:19|20)\d{2}(?:\s*(?:[–—-]|dan)\s*(?:19|20)\d{2})?)\s+(?:Stasiun|Kecamatan|Desa\/Kelurahan|Kelurahan\/Desa|Partai\s+Politik|Tingkat\s+Pendidikan|Tingkat\s+Inflasi|Status\s+Tanah|Pendidikan\s+Terakhir|Kabupaten\/Kota\s+Regency)\b[\s\S]*$/i.exec(
+      clean,
+    );
+  if (headerLeakMatch && headerLeakMatch.index >= 12) {
+    clean = clean.slice(0, headerLeakMatch.index + headerLeakMatch[1].length).trim();
+  }
+  return clean.replace(/[,;:\s]+$/g, "").replace(/\s+/g, " ").trim();
+}
 const COLUMN_MARKER_LINE_RE =
   /^(?:\(1\)\s+)?\(2\)\s+\(3\)(?:\s+\(\d+\))*\s*$|^\(1\)\s+\(2\)(?:\s+\(\d+\))*\s*$/;
 const TOC_PAGE_NUMBER_TAIL_RE =
@@ -793,9 +862,7 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
         if (
           isTocNoiseOrUrlLine(nextLine) ||
           COLUMN_MARKER_LINE_RE.test(nextLine) ||
-          /^(?:provinsi|karakteristik|wilayah|kabupaten|kota|tahun|bulan|kelompok|umur|uraian|jenis|no\.?|kode)\b/i.test(
-            nextLine,
-          ) ||
+          isTableHeaderBoundaryLine(nextLine, titleParts[titleParts.length - 1] ?? "") ||
           VALUE_CELL_RE.test(nextLine.split(/\s+/).at(-1) ?? "")
         ) {
           break;
@@ -806,11 +873,7 @@ export function parsePdfTableCatalog(pages: string[]): BpsPdfTableCatalogItem[] 
           break;
         }
       }
-      const fullTitle = titleParts
-        .join(" ")
-        .replace(/[,;:\s]+$/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
+      const fullTitle = cleanExtractedTableTitle(titleParts.join(" "));
       const normNum = num.toLowerCase();
       if (fullTitle && !directByNumber.has(normNum)) {
         directByNumber.set(normNum, { pdfPage: i + 1, title: fullTitle });
@@ -1161,10 +1224,15 @@ function buildDeterministicHeaders(
     );
   const firstTokens = (explicitStubLine ?? cleaned[0]).split(/\s+/);
   const rawFirst = firstTokens[0] ?? "";
+  const lowerFirst = rawFirst.toLowerCase();
   const stubHeader = STUB_HEADER_FIRST_WORD_RE.test(rawFirst)
-    ? rawFirst.toLowerCase() === "kabupaten/kota"
+    ? lowerFirst === "kabupaten/kota"
       ? "Kabupaten/Kota"
-      : rawFirst.split("/")[0] || rawFirst
+      : lowerFirst === "desa/kelurahan"
+        ? "Desa/Kelurahan"
+        : lowerFirst === "kelurahan/desa"
+          ? "Kelurahan/Desa"
+          : rawFirst.split("/")[0] || rawFirst
     : cleaned[0].length <= 24 && cleaned.length > 1
       ? cleaned[0]
       : "Uraian";
@@ -1267,7 +1335,7 @@ export function parseBpsTableFromPageText(options: {
 
   let titleStartIdx = -1;
   for (let i = Math.max(0, markerIdx - 22); i < markerIdx; i++) {
-    if (/^Tabel\s+[0-9]+/i.test(lines[i])) {
+    if (/^(?:(?:Lanjutan|Continued)\s+)?Tabel\s+[0-9]+/i.test(lines[i])) {
       titleStartIdx = i;
       break;
     }
@@ -1284,17 +1352,8 @@ export function parseBpsTableFromPageText(options: {
 
   for (let i = titleStartIdx + 1; i < markerIdx; i++) {
     const line = lines[i];
-    const firstWord = line.split(/\s+/)[0] ?? "";
     const prevTitle = titleParts[titleParts.length - 1] ?? "";
-    const looksLikeTitleContinuation =
-      /^(?:tahun\s+(?:ajaran\s+)?(?:19|20)\d{2}|(?:19|20)\d{2}[–—-](?:19|20)\d{2}|provinsi\s+dan\s+|kabupaten\/kota\s+wilayah\s+)/i.test(
-        line,
-      ) && /(?:,|menurut|berdasarkan|dan|ajaran|\d{4})$/i.test(prevTitle);
-    const looksLikeBrsMetricHeader =
-      /^(?:IHK\s+Inflasi|Tingkat$|Andil\s+Inflasi)/i.test(line);
-    const looksLikeStubStart =
-      (STUB_HEADER_FIRST_WORD_RE.test(firstWord) || looksLikeBrsMetricHeader) &&
-      !looksLikeTitleContinuation;
+    const looksLikeStubStart = isTableHeaderBoundaryLine(line, prevTitle);
 
     if (looksLikeStubStart) {
       headerStartIdx = i;
@@ -1313,7 +1372,7 @@ export function parseBpsTableFromPageText(options: {
     if (skippingBilingualTitle) {
       // Wait for stub header line or column header tokens after English duplicate title / pre-header source
       if (
-        STUB_HEADER_FIRST_WORD_RE.test(firstWord) ||
+        isTableHeaderBoundaryLine(line) ||
         /^(?:Negeri|Perkotaan|20\d{2})/i.test(line)
       ) {
         headerStartIdx = i;
@@ -1327,7 +1386,7 @@ export function parseBpsTableFromPageText(options: {
     headerStartIdx = i + 1;
   }
 
-  const rawTableTitle = titleParts.join(" ").replace(/\s+/g, " ").trim();
+  const rawTableTitle = cleanExtractedTableTitle(titleParts.join(" "));
   const headerLines = lines
     .slice(headerStartIdx, markerIdx)
     .filter((l) => !BILINGUAL_SOURCE_LINE_RE.test(l));
@@ -1456,6 +1515,268 @@ export function parseBpsTableFromPageText(options: {
   };
 }
 
+export function parseIndonesianNumber(raw: string | number | null | undefined): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  const cleaned = raw
+    .trim()
+    .replace(/(?:[a-d]|\*{1,2})$/i, "")
+    .replace(/\s+/g, "");
+  if (!cleaned || /^[-–—]+$/.test(cleaned) || /^\.{2,}$|^…+$/.test(cleaned) || /^n\/a$/i.test(cleaned)) {
+    return null;
+  }
+  if (cleaned.includes("%")) return null;
+  if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(cleaned)) {
+    const n = Number(cleaned.replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  if (/^-?\d+(?:,\d+)$/.test(cleaned)) {
+    const n = Number(cleaned.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  if (/^-?\d+(?:\.\d+)?$/.test(cleaned)) {
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+export function isLikelyScannedPdf(pages: string[]): boolean {
+  if (pages.length === 0) return false;
+  const sample = pages.slice(0, Math.min(pages.length, 15));
+  let totalChars = 0;
+  for (const p of sample) {
+    totalChars += p.replace(/\s+/g, "").length;
+  }
+  return totalChars / sample.length < SCANNED_AVG_CHARS_THRESHOLD;
+}
+
+function isMissingCellValue(cell: string | number | null | undefined): boolean {
+  if (cell === null || cell === undefined) return true;
+  if (typeof cell === "number") return !Number.isFinite(cell);
+  const t = cell.trim();
+  return !t || /^[-–—]+$|^\.{2,}$|^…+$|^n\/a$|^\*+$/i.test(t);
+}
+
+export function evaluateExtractedTableQuality(table: BpsTableResult): PdfTableQualityReport {
+  const issues: string[] = [];
+  const headerCount = table.headers.length;
+  let score = 1;
+
+  const genericHeaderCount = table.headers.filter((h) => /^kolom\s+\d+$/i.test(h.trim())).length;
+  if (genericHeaderCount > 0) {
+    score -= Math.min(0.45, genericHeaderCount * 0.15);
+    issues.push(`${genericHeaderCount} header kolom masih generik (Kolom N).`);
+  }
+
+  const normalizedHeaders = table.headers
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  const duplicateHeaderCount =
+    normalizedHeaders.length - new Set(normalizedHeaders).size;
+  if (duplicateHeaderCount > 0) {
+    score -= Math.min(0.25, duplicateHeaderCount * 0.12);
+    issues.push(`${duplicateHeaderCount} nama header kolom duplikat.`);
+  }
+
+  let mismatchedRowWidthCount = 0;
+  let totalValueCells = 0;
+  let populatedValueCells = 0;
+  for (const row of table.rows) {
+    if (row.length !== headerCount) mismatchedRowWidthCount += 1;
+    for (let c = 1; c < Math.min(row.length, headerCount); c++) {
+      totalValueCells += 1;
+      if (!isMissingCellValue(row[c])) populatedValueCells += 1;
+    }
+  }
+
+  if (mismatchedRowWidthCount > 0) {
+    const ratio = table.rows.length > 0 ? mismatchedRowWidthCount / table.rows.length : 1;
+    score -= Math.min(0.35, 0.12 + ratio * 0.25);
+    issues.push(`${mismatchedRowWidthCount} baris memiliki jumlah kolom tidak seragam.`);
+  }
+
+  const valueDensity = totalValueCells > 0 ? populatedValueCells / totalValueCells : 0;
+  if (totalValueCells > 0 && valueDensity < 0.35) {
+    score -= 0.3;
+    issues.push(`Kepadatan nilai rendah (${Math.round(valueDensity * 100)}% sel terisi).`);
+  }
+
+  // Reconcile additive "Jumlah" / "Total" rows when every component row is cleanly numeric
+  const totalCheckMismatches: PdfTableQualityReport["totalCheckMismatches"] = [];
+  const isNonAdditiveTable =
+    NON_ADDITIVE_LABEL_RE.test(table.title) ||
+    NON_ADDITIVE_LABEL_RE.test(table.unit ?? "");
+
+  if (!isNonAdditiveTable && table.rows.length >= 3) {
+    const totalIndices = table.rows
+      .map((r, idx) => ({
+        idx,
+        label: String(r[0] ?? "").replace(/\s+/g, " ").trim(),
+      }))
+      .filter((entry) => STRICT_TOTAL_ROW_LABEL_RE.test(entry.label));
+
+    if (totalIndices.length === 1) {
+      const totalIdx = totalIndices[0].idx;
+      const componentRows = table.rows.filter(
+        (r, idx) =>
+          idx !== totalIdx &&
+          !TOTAL_ROW_LABEL_RE.test(String(r[0] ?? "").replace(/\s+/g, " ").trim()),
+      );
+      if (componentRows.length >= 2) {
+        for (let c = 1; c < headerCount; c++) {
+          const header = table.headers[c] ?? `Kolom ${c + 1}`;
+          if (NON_ADDITIVE_LABEL_RE.test(header)) continue;
+          const reported = parseIndonesianNumber(table.rows[totalIdx]?.[c]);
+          if (reported === null || reported === 0) continue;
+
+          let sum = 0;
+          let allNumeric = true;
+          for (const row of componentRows) {
+            const val = parseIndonesianNumber(row[c]);
+            if (val === null) {
+              allNumeric = false;
+              break;
+            }
+            sum += val;
+          }
+          if (!allNumeric) continue;
+
+          const tolerance = Math.max(0.5, Math.abs(reported) * 0.01);
+          if (Math.abs(reported - sum) > tolerance) {
+            totalCheckMismatches.push({
+              columnIndex: c,
+              header,
+              reported,
+              computed: Number(sum.toFixed(2)),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  if (totalCheckMismatches.length > 0) {
+    score -= Math.min(0.25, totalCheckMismatches.length * 0.12);
+    issues.push(
+      `Rekonsiliasi baris Jumlah/Total tidak cocok pada ${totalCheckMismatches.length} kolom.`,
+    );
+  }
+
+  const boundedScore = Math.max(0, Math.min(1, Number(score.toFixed(2))));
+  return {
+    score: boundedScore,
+    isLowConfidence: boundedScore < 0.72,
+    issues,
+    genericHeaderCount,
+    duplicateHeaderCount,
+    mismatchedRowWidthCount,
+    valueDensity: Number(valueDensity.toFixed(2)),
+    totalCheckMismatches,
+  };
+}
+
+function normalizeExtractedTableRows(
+  headers: string[],
+  rawRows: Array<Array<string | number | null>>,
+): (string | number | null)[][] {
+  const width = headers.length;
+  const normalized: (string | number | null)[][] = [];
+  for (const row of rawRows) {
+    if (!Array.isArray(row)) continue;
+    const cleaned = row.slice(0, width).map((cell) => {
+      if (cell === null || cell === undefined) return null;
+      if (typeof cell === "number") return Number.isFinite(cell) ? cell : null;
+      const t = cell.replace(/\s+/g, " ").trim();
+      return t || null;
+    });
+    while (cleaned.length < width) cleaned.push(null);
+    if (cleaned.every((c) => c === null)) continue;
+    normalized.push(cleaned);
+  }
+  return normalized;
+}
+
+function extractTableNumberFromTitle(title: string): string | null {
+  const m = /(?:Tabel|Table)\s+([0-9]+(?:\.[0-9]+)*[a-zA-Z]?)\b/i.exec(title);
+  return m ? m[1].toLowerCase() : null;
+}
+
+function extractPageRangeFromTitle(title: string): { start: number; end: number } | null {
+  const m = /\(Hal\.\s*PDF\s+(\d+)(?:\s*[-–]\s*(\d+))?\)/i.exec(title);
+  if (!m) return null;
+  const start = Number.parseInt(m[1], 10);
+  const end = m[2] ? Number.parseInt(m[2], 10) : start;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return { start, end };
+}
+
+function expandTablePageNumbers(title: string): number[] {
+  const range = extractPageRangeFromTitle(title);
+  if (!range) return [];
+  const pages: number[] = [];
+  for (let p = range.start; p <= Math.min(range.end, range.start + 15); p++) {
+    pages.push(p);
+  }
+  return pages;
+}
+
+function mergeContinuationTables(tables: BpsTableResult[]): BpsTableResult[] {
+  if (tables.length < 2) return tables;
+  const merged: BpsTableResult[] = [];
+
+  for (const current of tables) {
+    const prev = merged[merged.length - 1];
+    if (!prev) {
+      merged.push(current);
+      continue;
+    }
+
+    const prevNum = extractTableNumberFromTitle(prev.title);
+    const currNum = extractTableNumberFromTitle(current.title);
+    const prevRange = extractPageRangeFromTitle(prev.title);
+    const currRange = extractPageRangeFromTitle(current.title);
+    const isContinuationMarker = CONTINUATION_TITLE_RE.test(current.title);
+    const isConsecutivePage =
+      prevRange !== null &&
+      currRange !== null &&
+      currRange.start === prevRange.end + 1;
+    const isSameTableNumber =
+      prevNum !== null && currNum !== null && prevNum === currNum;
+    const isSameWidth = prev.headers.length === current.headers.length;
+
+    if (
+      isSameWidth &&
+      isConsecutivePage &&
+      (isSameTableNumber || (isContinuationMarker && (!currNum || currNum === prevNum)))
+    ) {
+      const existingRowKeys = new Set(
+        prev.rows.map((r) => r.map((c) => String(c ?? "").trim().toLowerCase()).join("|")),
+      );
+      const appendedRows = current.rows.filter(
+        (r) => !existingRowKeys.has(r.map((c) => String(c ?? "").trim().toLowerCase()).join("|")),
+      );
+      const baseTitle = prev.title.replace(/\s*\(Hal\.\s*PDF\s+\d+(?:\s*[-–]\s*\d+)?\)\s*$/i, "").trim();
+      const updatedTitle = `${baseTitle} (Hal. PDF ${prevRange.start}-${currRange.end})`;
+      const mergedNotes = [prev.notes, current.notes]
+        .filter((n): n is string => Boolean(n && n.trim()))
+        .join(" ")
+        .trim();
+
+      merged[merged.length - 1] = {
+        ...prev,
+        title: updatedTitle,
+        rows: [...prev.rows, ...appendedRows],
+        ...(mergedNotes ? { notes: mergedNotes } : {}),
+      };
+    } else {
+      merged.push(current);
+    }
+  }
+
+  return merged;
+}
+
 export function extractBpsTablesFromPages(options: {
   selectedPages: SelectedPdfPage[];
   pubTitle: string;
@@ -1481,7 +1802,7 @@ export function extractBpsTablesFromPages(options: {
       results.push(parsed);
     }
   }
-  return results;
+  return mergeContinuationTables(results);
 }
 
 interface GeminiPdfTableSchema {
@@ -1512,6 +1833,7 @@ export async function extractTableFromPublicationPdf(options: {
   geminiApiKey?: string;
   maxPages?: number;
   pageNumbers?: number[];
+  forceAi?: boolean;
 }): Promise<PdfExtractionOutput> {
   const {
     pdfUrl,
@@ -1524,6 +1846,7 @@ export async function extractTableFromPublicationPdf(options: {
     geminiApiKey,
     maxPages = 6,
     pageNumbers,
+    forceAi = false,
   } = options;
 
   if (!isAllowedBpsPdfUrl(pdfUrl)) {
@@ -1531,6 +1854,7 @@ export async function extractTableFromPublicationPdf(options: {
   }
 
   const { bytes, pages } = await fetchAndCachePdf(pdfUrl, cacheKey);
+  const scannedPdf = isLikelyScannedPdf(pages);
 
   let selected: SelectedPdfPage[];
   if (Array.isArray(pageNumbers) && pageNumbers.length > 0) {
@@ -1648,29 +1972,35 @@ ${pageTextContext}
                 Array.isArray(t.rows) &&
                 t.rows.length > 0,
             )
-            .map((t, idx) => ({
-              id: `pdf-${Buffer.from(pubTitle).toString("base64url").slice(0, 12)}-${idx + 1}`,
-              title: `${t.title || pubTitle} (Hal. PDF ${
-                t.pageNumbers?.length ? t.pageNumbers.join(", ") : pageList
-              })`,
-              domain,
-              domainName,
-              source: "publication-pdf",
-              ...(t.unit ? { unit: t.unit } : {}),
-              headers: t.headers!,
-              rows: t.rows!,
-              notes: [
-                t.notes,
-                `Diekstrak dari PDF Publikasi "${pubTitle}" (halaman PDF: ${
+            .map((t, idx) => {
+              const cleanHeaders = t.headers!.map((h) => String(h ?? "").replace(/\s+/g, " ").trim());
+              const cleanRows = normalizeExtractedTableRows(cleanHeaders, t.rows!);
+              return {
+                id: `pdf-${Buffer.from(pubTitle).toString("base64url").slice(0, 12)}-${idx + 1}`,
+                title: `${t.title || pubTitle} (Hal. PDF ${
                   t.pageNumbers?.length ? t.pageNumbers.join(", ") : pageList
-                } dari ${pages.length} hal.).`,
-              ]
-                .filter(Boolean)
-                .join(" "),
-              officialUrl: safeOfficialUrl,
-            }));
+                })`,
+                domain,
+                domainName,
+                source: "publication-pdf" as const,
+                ...(t.unit ? { unit: t.unit } : {}),
+                headers: cleanHeaders,
+                rows: cleanRows,
+                notes: [
+                  t.notes,
+                  `Diekstrak dengan AI dari PDF Publikasi "${pubTitle}" (halaman PDF: ${
+                    t.pageNumbers?.length ? t.pageNumbers.join(", ") : pageList
+                  } dari ${pages.length} hal.).`,
+                ]
+                  .filter(Boolean)
+                  .join(" "),
+                officialUrl: safeOfficialUrl,
+              };
+            })
+            .filter((t) => t.rows.length > 0);
 
           if (tables.length > 0) {
+            const quality = tables.map(evaluateExtractedTableQuality);
             return {
               summary:
                 parsed.summary?.trim() ||
@@ -1679,6 +2009,8 @@ ${pageTextContext}
               matchedPageNumbers,
               totalPages: pages.length,
               excerpts,
+              scannedPdf,
+              quality,
             };
           }
         }
@@ -1700,23 +2032,32 @@ ${pageTextContext}
   });
 
   if (deterministicTables.length > 0) {
+    const quality = deterministicTables.map(evaluateExtractedTableQuality);
     return {
-      summary: `Berhasil mengekstrak ${deterministicTables.length} tabel dari publikasi PDF "${pubTitle}" (hal. ${matchedPageNumbers.join(", ")}).`,
+      summary: `Berhasil mengekstrak ${deterministicTables.length} tabel dari publikasi PDF "${pubTitle}" (hal. ${matchedPageNumbers.join(", ")}).${
+        forceAi ? " (Menggunakan ekstraksi teks karena AI tidak tersedia atau mengembalikan kosong.)" : ""
+      }`,
       tables: deterministicTables,
       matchedPageNumbers,
       totalPages: pages.length,
       excerpts,
+      scannedPdf,
+      quality,
     };
   }
 
   return {
-    summary: `Ditemukan ${selected.length} halaman relevan (hal. ${matchedPageNumbers.join(
-      ", ",
-    )} dari ${pages.length} hal.) pada publikasi PDF "${pubTitle}".`,
+    summary: scannedPdf
+      ? `Publikasi PDF "${pubTitle}" terindikasi berupa hasil scan/gambar (teks sangat minim). Coba fitur Ekstrak Ulang AI pada halaman tertentu.`
+      : `Ditemukan ${selected.length} halaman relevan (hal. ${matchedPageNumbers.join(
+          ", ",
+        )} dari ${pages.length} hal.) pada publikasi PDF "${pubTitle}".`,
     tables: [],
     matchedPageNumbers,
     totalPages: pages.length,
     excerpts,
+    scannedPdf,
+    quality: [],
   };
 }
 
@@ -1816,6 +2157,7 @@ export async function extractPublicationCatalogAndPrimaryTables(options: {
   maxTables?: number;
   extractAll?: boolean;
   skipGeminiFallback?: boolean;
+  forceAi?: boolean;
 }): Promise<PdfCatalogExtractionOutput> {
   const {
     pdfUrl,
@@ -1828,6 +2170,7 @@ export async function extractPublicationCatalogAndPrimaryTables(options: {
     maxTables = 3,
     extractAll = false,
     skipGeminiFallback = false,
+    forceAi = false,
   } = options;
 
   if (!isAllowedBpsPdfUrl(pdfUrl)) {
@@ -1835,6 +2178,7 @@ export async function extractPublicationCatalogAndPrimaryTables(options: {
   }
 
   const { pages } = await fetchAndCachePdf(pdfUrl, cacheKey);
+  const scannedPdf = isLikelyScannedPdf(pages);
   const catalog = parsePdfTableCatalog(pages);
 
   const chosen = extractAll
@@ -1880,44 +2224,83 @@ export async function extractPublicationCatalogAndPrimaryTables(options: {
     officialUrl: safeOfficialUrl,
     totalPages: pages.length,
   });
+  const deterministicQuality = deterministicTables.map(evaluateExtractedTableQuality);
+  const hasLowConfidenceDeterministic = deterministicQuality.some((q) => q.isLowConfidence);
 
-  const extracted: PdfExtractionOutput =
-    deterministicTables.length > 0
-      ? {
-          summary: `Berhasil mengekstrak ${deterministicTables.length} tabel dari publikasi PDF "${pubTitle}" (hal. ${matchedPageNumbers.join(", ")}).`,
-          tables: deterministicTables,
-          matchedPageNumbers,
-          totalPages: pages.length,
-          excerpts,
-        }
-      : skipGeminiFallback
-        ? {
-            summary: `Ditemukan ${catalog.length} entri katalog tabel pada publikasi PDF "${pubTitle}".`,
-            tables: [],
-            matchedPageNumbers,
-            totalPages: pages.length,
-            excerpts,
-          }
-        : await extractTableFromPublicationPdf({
-          pdfUrl,
-          cacheKey,
-          pubTitle,
-          query: chosen.map((c) => c.title).join("; ") || query,
-          domain,
-          domainName,
-          officialUrl,
-          maxPages: Math.max(1, Math.min(6, chosenPages.length || 3)),
-          ...(chosenPages.length > 0 ? { pageNumbers: chosenPages.slice(0, 6) } : {}),
-        });
+  const shouldTryGemini =
+    !skipGeminiFallback &&
+    (forceAi ||
+      deterministicTables.length === 0 ||
+      scannedPdf ||
+      hasLowConfidenceDeterministic);
+
+  let extracted: PdfExtractionOutput;
+  if (deterministicTables.length > 0 && !shouldTryGemini) {
+    extracted = {
+      summary: `Berhasil mengekstrak ${deterministicTables.length} tabel dari publikasi PDF "${pubTitle}" (hal. ${matchedPageNumbers.join(", ")}).`,
+      tables: deterministicTables,
+      matchedPageNumbers,
+      totalPages: pages.length,
+      excerpts,
+      scannedPdf,
+      quality: deterministicQuality,
+    };
+  } else if (skipGeminiFallback && deterministicTables.length === 0) {
+    extracted = {
+      summary: scannedPdf
+        ? `Publikasi PDF "${pubTitle}" terindikasi berupa hasil scan/gambar (teks minim).`
+        : `Ditemukan ${catalog.length} entri katalog tabel pada publikasi PDF "${pubTitle}".`,
+      tables: [],
+      matchedPageNumbers,
+      totalPages: pages.length,
+      excerpts,
+      scannedPdf,
+      quality: [],
+    };
+  } else {
+    const aiResult = await extractTableFromPublicationPdf({
+      pdfUrl,
+      cacheKey,
+      pubTitle,
+      query: chosen.map((c) => c.title).join("; ") || query,
+      domain,
+      domainName,
+      officialUrl,
+      forceAi,
+      maxPages: Math.max(1, Math.min(6, chosenPages.length || 3)),
+      ...(chosenPages.length > 0 ? { pageNumbers: chosenPages.slice(0, 6) } : {}),
+    });
+    // Prefer deterministic tables if AI returned empty or strictly lower average quality than valid deterministic output
+    const aiAvgScore =
+      aiResult.quality && aiResult.quality.length > 0
+        ? aiResult.quality.reduce((acc, q) => acc + q.score, 0) / aiResult.quality.length
+        : 0;
+    const detAvgScore =
+      deterministicQuality.length > 0
+        ? deterministicQuality.reduce((acc, q) => acc + q.score, 0) / deterministicQuality.length
+        : 0;
+    if (
+      !forceAi &&
+      deterministicTables.length > 0 &&
+      (aiResult.tables.length === 0 || aiAvgScore < detAvgScore)
+    ) {
+      extracted = {
+        summary: `Berhasil mengekstrak ${deterministicTables.length} tabel dari publikasi PDF "${pubTitle}" (hal. ${matchedPageNumbers.join(", ")}).`,
+        tables: deterministicTables,
+        matchedPageNumbers,
+        totalPages: pages.length,
+        excerpts,
+        scannedPdf,
+        quality: deterministicQuality,
+      };
+    } else {
+      extracted = aiResult;
+    }
+  }
 
   const extractedPageSet = new Set(
-    deterministicTables.length > 0
-      ? deterministicTables
-          .map((t) => {
-            const m = /\(Hal\.\s*PDF\s+(\d+)\)/i.exec(t.title);
-            return m ? Number.parseInt(m[1], 10) : -1;
-          })
-          .filter((p) => p > 0)
+    extracted.tables.length > 0
+      ? extracted.tables.flatMap((t) => expandTablePageNumbers(t.title))
       : extracted.matchedPageNumbers,
   );
   const baseCatalog: BpsPdfTableCatalogItem[] =
@@ -1925,10 +2308,10 @@ export async function extractPublicationCatalogAndPrimaryTables(options: {
       ? catalog
       : deterministicTables.map((t) => {
           const numMatch = /\b(?:Tabel|Table)\s+([0-9]+(?:\.[0-9]+)*[a-zA-Z]?)\b/i.exec(t.title);
-          const pageMatch = /\(Hal\.\s*PDF\s+(\d+)\)/i.exec(t.title);
+          const pageMatch = /\(Hal\.\s*PDF\s+(\d+)(?:\s*[-–]\s*\d+)?\)/i.exec(t.title);
           const cleanTitle = t.title
             .replace(/^\s*(?:Tabel|Table)\s+[0-9]+(?:\.[0-9]+)*[a-zA-Z]?\s+/i, "")
-            .replace(/\s*\(Hal\.\s*PDF\s+\d+\)\s*$/i, "")
+            .replace(/\s*\(Hal\.\s*PDF\s+\d+(?:\s*[-–]\s*\d+)?\)\s*$/i, "")
             .trim();
           return {
             ...(numMatch ? { number: numMatch[1] } : {}),

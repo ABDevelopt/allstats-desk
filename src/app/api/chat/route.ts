@@ -15,7 +15,8 @@ import {
   verifyHistorySession,
   type SignedHistoryTurn,
 } from "@/lib/security/history-token";
-import { createRequestLogger } from "@/lib/security/logger";
+import { createRequestLogger, hashClientIp } from "@/lib/security/logger";
+import { recordSearchDb } from "@/lib/telemetry/usage-db";
 import {
   chatConcurrencyLimit,
   checkRateLimit,
@@ -29,6 +30,7 @@ const MAX_CHAT_BODY_BYTES = 32 * 1024;
 
 const chatRequestSchema = z.object({
   message: z.string(),
+  messageId: z.string().trim().max(128).optional(),
   history: z.unknown().optional(),
   historyToken: z.unknown().optional(),
 });
@@ -156,9 +158,23 @@ export async function POST(req: Request): Promise<Response> {
       : normalizeUntrustedUserHistory(parsed.data.history);
 
   const wantsStream = req.headers.get("accept")?.includes("text/event-stream") ?? false;
+  const startedAt = Date.now();
+  const visitorHash = hashClientIp(getClientIp(req));
 
   const finalizeResponse = async (payload: AgentResponsePayload) => {
     const sanitizedPayload = sanitizePayloadForHttp(payload);
+    recordSearchDb({
+      visitorHash,
+      messageId: parsed.data.messageId,
+      query: message,
+      responseText: sanitizedPayload.answer,
+      domainCode: sanitizedPayload.resolvedDomain?.domain_id,
+      mode: sanitizedPayload.mode,
+      activeSkill: sanitizedPayload.activeSkill,
+      durationMs: Date.now() - startedAt,
+      tableCount: sanitizedPayload.tables.length,
+      status: "ok",
+    });
     const nextTurns: Array<{ role: string; content: string }> = [
       ...history.map((item) => ({ role: item.role, content: item.content })),
       { role: "user", content: message },
@@ -202,6 +218,13 @@ export async function POST(req: Request): Promise<Response> {
           const finalBody = await finalizeResponse(payload);
           sendEvent("done", finalBody);
         } catch (err) {
+          recordSearchDb({
+            visitorHash,
+            messageId: parsed.data.messageId,
+            query: message,
+            durationMs: Date.now() - startedAt,
+            status: isAbortError(err) || req.signal.aborted ? "aborted" : "error",
+          });
           if (!isAbortError(err) && !req.signal.aborted) {
             const log = createRequestLogger({
               requestId: req.headers.get("x-request-id"),
@@ -251,6 +274,13 @@ export async function POST(req: Request): Promise<Response> {
 
     return NextResponse.json(finalBody, { status: 200 });
   } catch (err) {
+    recordSearchDb({
+      visitorHash,
+      messageId: parsed.data.messageId,
+      query: message,
+      durationMs: Date.now() - startedAt,
+      status: isAbortError(err) || req.signal.aborted ? "aborted" : "error",
+    });
     if (isAbortError(err) || req.signal.aborted) {
       return NextResponse.json(
         { error: "Permintaan dibatalkan." },

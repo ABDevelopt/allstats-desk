@@ -409,6 +409,22 @@ export function parseClassificationQuery(
   return { scheme: forcedScheme, code: null, textQuery: trimmed };
 }
 
+/**
+ * Removes corrupted trailing curriculum dumps found in rare raw KBJI records
+ * and caps displayed labels at a readable length.
+ */
+export function sanitizeClassificationLabel(raw: string): string {
+  let clean = raw.replace(/\s+/g, " ").trim();
+  const junkIdx = clean.search(/\bA\.\s*PENDIDIKAN\s+MENENGAH\s*:/i);
+  if (junkIdx > 0) {
+    clean = clean.slice(0, junkIdx).trim();
+  }
+  if (clean.length > 220) {
+    clean = `${clean.slice(0, 217).trimEnd()}...`;
+  }
+  return clean;
+}
+
 function mapClassificationRow(
   row: Record<string, unknown>,
   score: number,
@@ -420,8 +436,8 @@ function mapClassificationRow(
     level: String(row.level ?? ""),
     depth: Number(row.depth ?? 0),
     parentCode: row.parent_code ? String(row.parent_code) : null,
-    label: String(row.label ?? ""),
-    description: row.description ? String(row.description) : null,
+    label: sanitizeClassificationLabel(String(row.label ?? "")),
+    description: row.description ? sanitizeClassificationLabel(String(row.description)) : null,
     correspondsTo: safeParseJsonArray(row.corresponds_to_json),
     score,
   };
@@ -602,8 +618,8 @@ export function listOntologyRecordsFromStore(options: {
         level: r.level,
         depth: r.depth,
         parentCode: r.parent_code ?? null,
-        label: r.label,
-        description: r.description ?? null,
+        label: sanitizeClassificationLabel(String(r.label ?? "")),
+        description: r.description ? sanitizeClassificationLabel(String(r.description)) : null,
         correspondsTo: safeParseJsonArray(r.corresponds_to_json),
       })),
     };

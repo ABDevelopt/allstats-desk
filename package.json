@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "benchmark:desk": "vitest run --config scripts/desk/benchmark.config.mjs",
+    "pdf:prewarm": "node scripts/pdf-prewarm.mjs",
     "ontology:export": "node scripts/export-ontology.mjs",
     "ontology:validate": "node scripts/validate-ontology.mjs",
     "reranker:warmup": "node scripts/warmup-reranker.mjs",

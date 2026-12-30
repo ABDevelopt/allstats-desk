@@ -4,11 +4,25 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { isSafeBpsHttpsUrl } from "../security/url";
 import {
+  evaluateExtractedTableQuality,
   extractPublicationCatalogAndPrimaryTables,
   isAllowedBpsPdfUrl,
   tokenizeQuery,
 } from "./pdf-extractor";
+import {
+  completePdfJobDb,
+  enqueuePdfJobDb,
+  failPdfJobDb,
+  getPdfTableDbStats,
+  getPublicationFromDb,
+  resetPdfTableDbForTest,
+  savePublicationToDb,
+  searchPdfTablesFts,
+  type PdfTableSaveMeta,
+} from "./pdf-table-db";
 import type { BpsPdfTableCatalogItem, BpsTableResult } from "./types";
+
+export { getPdfTableDbStats, searchPdfTablesFts };
 
 const DEFAULT_INDEX_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const MAX_MEMORY_ENTRIES = 40;
@@ -137,7 +151,7 @@ function recordMissingDiskKey(key: string): void {
 
 /**
  * Performs an O(1) synchronous lookup in the local PDF table pre-index
- * (in-memory LRU backed by `data/pdf-table-index/<hash>.json`). Never performs network I/O.
+ * (in-memory LRU backed by SQLite + legacy JSON auto-migration). Never performs network I/O.
  */
 export function getIndexedPdfTables(
   input: PdfTableIndexKeyInput,
@@ -153,6 +167,13 @@ export function getIndexedPdfTables(
   const missingAt = missingDiskKeys.get(key);
   if (missingAt !== undefined && Date.now() - missingAt < MISSING_DISK_TTL_MS) {
     return null;
+  }
+
+  const fromDb = getPublicationFromDb(key);
+  if (fromDb) {
+    missingDiskKeys.delete(key);
+    storeInMemory(fromDb);
+    return fromDb;
   }
 
   try {
@@ -182,6 +203,11 @@ export function getIndexedPdfTables(
       recordMissingDiskKey(key);
       return null;
     }
+    // Opportunistically migrate legacy JSON index entry into SQLite + FTS5
+    savePublicationToDb(parsed, {
+      quality: parsed.tables.map(evaluateExtractedTableQuality),
+      extractedBy: "deterministic",
+    });
     missingDiskKeys.delete(key);
     storeInMemory(parsed);
     return parsed;
@@ -191,10 +217,12 @@ export function getIndexedPdfTables(
 }
 
 /**
- * Atomically persists a pre-indexed PDF publication record to memory and disk.
+ * Atomically persists a pre-indexed PDF publication record to memory and SQLite FTS5
+ * (falling back to atomic JSON only if SQLite is unavailable).
  */
 export async function saveIndexedPdfTables(
   record: PdfTableIndexRecord,
+  meta?: PdfTableSaveMeta,
 ): Promise<boolean> {
   if (!record.key) return false;
   const safeOfficialUrl =
@@ -208,6 +236,18 @@ export async function saveIndexedPdfTables(
     ...(safeOfficialUrl ? { officialUrl: safeOfficialUrl } : {}),
     indexedAt: record.indexedAt || new Date().toISOString(),
   };
+
+  const savedToDb = savePublicationToDb(normalized, {
+    scannedPdf: meta?.scannedPdf,
+    quality: meta?.quality ?? normalized.tables.map(evaluateExtractedTableQuality),
+    extractedBy: meta?.extractedBy ?? "deterministic",
+  });
+  if (savedToDb) {
+    storeInMemory(normalized);
+    missingDiskKeys.delete(record.key);
+    failedKeys.delete(record.key);
+    return true;
+  }
 
   let tmpPath = "";
   try {
@@ -247,6 +287,7 @@ export async function mergeTablesIntoPdfIndex(options: {
   totalPages: number;
   incomingTables: BpsTableResult[];
   matchedPageNumbers: number[];
+  meta?: PdfTableSaveMeta;
 }): Promise<void> {
   const key = buildPdfIndexKey(options.keyInput);
   if (!key || options.incomingTables.length === 0) return;
@@ -283,6 +324,10 @@ export async function mergeTablesIntoPdfIndex(options: {
     tables: mergedTables,
     matchedPageNumbers: Array.from(pageSet).sort((a, b) => a - b),
     indexedAt: new Date().toISOString(),
+  }, {
+    scannedPdf: options.meta?.scannedPdf,
+    extractedBy: options.meta?.extractedBy,
+    quality: mergedTables.map(evaluateExtractedTableQuality),
   });
 }
 
@@ -381,6 +426,7 @@ async function runSingleJob(job: PdfTablePreindexJob): Promise<void> {
   if (!key) return;
   try {
     let record: PdfTableIndexRecord | null = null;
+    let saveMeta: PdfTableSaveMeta | undefined;
     if (job.runner) {
       record = await job.runner();
     } else {
@@ -397,6 +443,11 @@ async function runSingleJob(job: PdfTablePreindexJob): Promise<void> {
         extractAll: true,
         skipGeminiFallback: true,
       });
+      saveMeta = {
+        scannedPdf: result.scannedPdf,
+        quality: result.quality,
+        extractedBy: "deterministic",
+      };
       record = {
         key,
         pubTitle: job.pubTitle,
@@ -413,12 +464,16 @@ async function runSingleJob(job: PdfTablePreindexJob): Promise<void> {
     }
 
     if (record) {
-      await saveIndexedPdfTables(record);
+      await saveIndexedPdfTables(record, saveMeta);
+      if (!job.runner) completePdfJobDb(key);
     } else {
       recordFailedKey(key, "empty-result");
+      if (!job.runner) failPdfJobDb(key, "empty-result");
     }
   } catch (err) {
-    recordFailedKey(key, err instanceof Error ? err.message : String(err));
+    const message = err instanceof Error ? err.message : String(err);
+    recordFailedKey(key, message);
+    if (!job.runner) failPdfJobDb(key, message);
   }
 }
 
@@ -480,9 +535,28 @@ export function enqueuePdfTablePreindex(job: PdfTablePreindexJob): PdfPreindexSt
     return "idle";
   }
 
+  if (!job.runner) {
+    enqueuePdfJobDb({
+      key,
+      pdfUrl: job.pdfUrl,
+      pubTitle: job.pubTitle,
+      domain: job.domain,
+      domainName: job.domainName,
+      query: job.query,
+      officialUrl: job.officialUrl,
+      pubId: job.pubId,
+      force: job.force,
+    });
+  }
   pendingQueue.push(job);
   setImmediate(pumpQueue);
   return "indexing";
+}
+
+export function evictPdfIndexMemoryKey(key: string): void {
+  memoryIndex.delete(key);
+  missingDiskKeys.delete(key);
+  failedKeys.delete(key);
 }
 
 export function resetPdfTableIndexForTest(): void {
@@ -492,4 +566,5 @@ export function resetPdfTableIndexForTest(): void {
   failedKeys.clear();
   pendingQueue.length = 0;
   activeWorkers = 0;
+  resetPdfTableDbForTest();
 }
